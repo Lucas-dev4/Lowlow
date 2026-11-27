@@ -1,7 +1,11 @@
 -- =============================================================================
--- init.lua — Neovim do RICE // minimal
--- Arquivo único, sem distro. Plugins: lazy.nvim, pywal.nvim e lualine.
+-- init.lua — Neovim do RICE // minimal (Neovim 0.12 ou mais novo)
+-- Arquivo único, sem distro. Os plugins vêm pelo vim.pack, o gerenciador que já
+-- vem no Neovim: só pywal.nvim (cores do wallpaper) e which-key (mapa de atalhos).
+-- Na primeira abertura baixa os dois e já carrega, sem precisar fechar e reabrir.
 -- Foco: C/C++ e Assembly (NASM x86-64 e ARM), mas serve para qualquer linguagem.
+--
+-- Esqueceu um atalho? F1 mostra todos. No modo normal, Espaço abre o menu.
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------
@@ -18,7 +22,8 @@ opt.wrap = false              -- código longo não quebra a linha
 opt.mouse = "a"               -- mouse em todos os modos
 opt.termguicolors = true      -- cores de 24 bits (necessário para o pywal)
 opt.shortmess:append("I")     -- sem tela de boas-vindas
-opt.showmode = false          -- o modo já aparece na lualine
+opt.showmode = false          -- o modo já aparece na barra de baixo
+opt.laststatus = 3            -- uma barra só, embaixo de todas as janelas
 opt.undofile = true           -- desfazer continua funcionando depois de fechar
 opt.swapfile = false          -- o autosave já protege o trabalho
 opt.updatetime = 300
@@ -26,6 +31,9 @@ opt.ignorecase = true         -- busca sem diferenciar maiúsculas...
 opt.smartcase = true          -- ...a não ser que você digite uma maiúscula
 opt.splitright = true
 opt.splitbelow = true
+
+-- Espaço é a tecla do menu (modo normal). Precisa vir antes de qualquer atalho.
+vim.g.mapleader = " "
 
 -- Indentação com TAB real, a convenção mais comum em C e Assembly.
 opt.expandtab = false
@@ -57,31 +65,31 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 
 -- -----------------------------------------------------------------------------
--- 3. lazy.nvim (instala sozinho na primeira abertura)
+-- 3. Plugins pelo vim.pack (instala e carrega na mesma abertura)
 -- -----------------------------------------------------------------------------
-local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-if not vim.uv.fs_stat(lazypath) then
-	local out = vim.fn.system({
-		"git", "clone", "--filter=blob:none", "--branch=stable",
-		"https://github.com/folke/lazy.nvim.git", lazypath,
-	})
-	if vim.v.shell_error ~= 0 then
-		vim.api.nvim_echo({ { "Falha ao instalar o lazy.nvim:\n" .. out, "ErrorMsg" } }, true, {})
-		return
+-- O vim.pack.add espera o download terminar antes de seguir, então o resto do
+-- arquivo já encontra os plugins. As versões ficam em nvim-pack-lock.json, ao
+-- lado deste arquivo. Para atualizar: :RiceUpdate (mostra o que muda; :w confirma).
+-- Sem internet (ou sem git), abre com o tema embutido e sem o mapa de atalhos.
+if vim.pack then
+	local ok, err = pcall(vim.pack.add, {
+		"https://github.com/AlphaTechnolog/pywal.nvim",
+		{ src = "https://github.com/folke/which-key.nvim", version = vim.version.range("3") },
+	}, { confirm = false })   -- confirm = false: não pergunta antes de instalar
+	if not ok then
+		vim.notify("Não consegui instalar os plugins (precisa de git e internet):\n" .. tostring(err), vim.log.levels.WARN)
 	end
+	vim.api.nvim_create_user_command("RiceUpdate", function() vim.pack.update() end,
+		{ desc = "Procura atualizações dos plugins" })
+else
+	vim.notify("Este init.lua pede o Neovim 0.12 ou mais novo (vim.pack)", vim.log.levels.WARN)
 end
-opt.rtp:prepend(lazypath)
 
-require("lazy").setup({
-	spec = {
-		{ "AlphaTechnolog/pywal.nvim", name = "pywal", lazy = false, priority = 1000 },
-		{ "nvim-lualine/lualine.nvim", lazy = false },
-	},
-	install = { colorscheme = { "habamax" } },
-	checker = { enabled = false },          -- não procura atualizações sozinho
-	change_detection = { enabled = false },
-	rocks = { enabled = false },            -- nenhum plugin aqui precisa de luarocks
-})
+-- Carrega um plugin se ele estiver instalado; sem ele, devolve nil.
+local function plugin(name)
+	local ok, mod = pcall(require, name)
+	return ok and mod or nil
+end
 
 -- -----------------------------------------------------------------------------
 -- 4. Tema: cores do wallpaper + fundo transparente
@@ -103,49 +111,61 @@ local function transparent()
 	end
 end
 
--- Tema da lualine com as cores do pywal, sem nenhum fundo.
-local function lualine_theme(c)
-	local function mode(color)
-		return {
-			a = { fg = color, bg = "NONE", gui = "bold" },
-			b = { fg = c.color7, bg = "NONE" },
-			c = { fg = c.foreground, bg = "NONE" },
-		}
-	end
-	return {
-		normal = mode(c.color4),
-		insert = mode(c.color2),
-		visual = mode(c.color6),
-		replace = mode(c.color1),
-		command = mode(c.color5),
-		inactive = mode(c.color8),
+-- Barra de baixo, sem plugin: modo, branch, arquivo, avisos, TAB/SPC, tipo e posição.
+-- A cor do modo vem do pywal (ou do tema embutido); o fundo é transparente.
+local mode_names = {
+	n = { "NORMAL", "RiceModeNormal" }, i = { "INSERT", "RiceModeInsert" },
+	v = { "VISUAL", "RiceModeVisual" }, V = { "V-LINE", "RiceModeVisual" }, ["\22"] = { "V-BLOCK", "RiceModeVisual" },
+	s = { "SELECT", "RiceModeVisual" }, S = { "S-LINE", "RiceModeVisual" },
+	R = { "REPLACE", "RiceModeReplace" }, c = { "COMMAND", "RiceModeCommand" }, t = { "TERMINAL", "RiceModeInsert" },
+}
+
+local function statusline_colors(c)
+	local groups = {
+		RiceModeNormal = c and c.color4, RiceModeInsert = c and c.color2, RiceModeVisual = c and c.color6,
+		RiceModeReplace = c and c.color1, RiceModeCommand = c and c.color5,
 	}
+	local fallback = { RiceModeNormal = "Function", RiceModeInsert = "String", RiceModeVisual = "Special",
+		RiceModeReplace = "Error", RiceModeCommand = "Constant" }
+	for group, color in pairs(groups) do
+		if color then
+			vim.api.nvim_set_hl(0, group, { fg = color, bold = true })
+		else
+			vim.api.nvim_set_hl(0, group, { link = fallback[group] })
+		end
+	end
 end
 
-local function lualine_setup(colors)
-	require("lualine").setup({
-		options = {
-			theme = colors and lualine_theme(colors) or "auto",
-			icons_enabled = false,
-			section_separators = "",
-			component_separators = "|",
-			globalstatus = true,
-		},
-		sections = {
-			lualine_a = { "mode" },
-			lualine_b = { "branch", "diff" },
-			lualine_c = { { "filename", path = 1, symbols = { modified = "[+]", readonly = "[ro]" } } },
-			lualine_x = {
-				"diagnostics",
-				-- Mostra se o buffer indenta com TAB ou espaços.
-				function() return vim.bo.expandtab and "SPC" or "TAB" end,
-				"filetype",
-			},
-			lualine_y = { "progress" },
-			lualine_z = { "location" },
-		},
-	})
+-- A branch do git de cada arquivo, lida uma vez ao abrir (sem travar a digitação).
+vim.api.nvim_create_autocmd({ "BufEnter", "FocusGained" }, {
+	callback = function(args)
+		local name = vim.api.nvim_buf_get_name(args.buf)
+		if name == "" or vim.bo[args.buf].buftype ~= "" or vim.fn.executable("git") == 0 then return end
+		vim.system({ "git", "-C", vim.fn.fnamemodify(name, ":h"), "branch", "--show-current" }, { text = true },
+			vim.schedule_wrap(function(out)
+				if vim.api.nvim_buf_is_valid(args.buf) then
+					vim.b[args.buf].rice_branch = out.code == 0 and vim.trim(out.stdout) or nil
+					vim.cmd.redrawstatus()
+				end
+			end))
+	end,
+})
+
+function _G.rice_statusline()
+	local mode = mode_names[vim.fn.mode():sub(1, 1)] or { vim.fn.mode(), "RiceModeNormal" }
+	local parts = { "%#" .. mode[2] .. "# " .. mode[1] .. " %*" }
+	if vim.b.rice_branch and vim.b.rice_branch ~= "" then table.insert(parts, " " .. vim.b.rice_branch .. " |") end
+	table.insert(parts, " %f%m%r %=")
+	local count = vim.diagnostic.count(0)
+	local errors, warns = count[vim.diagnostic.severity.ERROR] or 0, count[vim.diagnostic.severity.WARN] or 0
+	if errors > 0 then table.insert(parts, "%#DiagnosticError#E" .. errors .. "%* ") end
+	if warns > 0 then table.insert(parts, "%#DiagnosticWarn#W" .. warns .. "%* ") end
+	-- Mostra se o buffer indenta com TAB ou espaços.
+	table.insert(parts, (vim.bo.expandtab and "SPC" or "TAB") .. " | " .. (vim.bo.filetype ~= "" and vim.bo.filetype or "-"))
+	table.insert(parts, " | %p%% | %l:%c ")
+	return table.concat(parts)
 end
+opt.statusline = "%!v:lua.rice_statusline()"
 
 -- O pywal.nvim pinta comentários, setas de TAB e o número da linha com a color1.
 -- No rice a color1 é o vermelho de erro, então esses grupos vão para tons calmos.
@@ -160,15 +180,16 @@ local function calm(c)
 end
 
 local function apply_theme()
-	if vim.fn.filereadable(wal_file) == 1 then
-		require("pywal").setup()
-		local colors = require("pywal.core").get_colors()
+	local pywal, core = plugin("pywal"), plugin("pywal.core")
+	if pywal and core and vim.fn.filereadable(wal_file) == 1 then
+		pywal.setup()
+		local colors = core.get_colors()
 		calm(colors)
-		lualine_setup(colors)
+		statusline_colors(colors)
 	else
-		-- Sem o arquivo do rice, usa um tema embutido em vez de quebrar.
+		-- Sem o arquivo do rice (ou sem o plugin), usa um tema embutido em vez de quebrar.
 		vim.cmd.colorscheme("habamax")
-		lualine_setup(nil)
+		statusline_colors(nil)
 	end
 	transparent()
 end
@@ -223,7 +244,7 @@ vim.api.nvim_create_autocmd("TextChangedI", {
 -- 5b. Modo inserção ao entrar
 -- -----------------------------------------------------------------------------
 -- Abrir o Neovim, um arquivo ou voltar para uma janela editável já entra no insert.
--- Janelas especiais (saída, ajuda, lazy) ficam no modo normal.
+-- Janelas especiais (saída, ajuda, mapa de atalhos) ficam no modo normal.
 vim.api.nvim_create_autocmd({ "VimEnter", "BufEnter", "WinEnter" }, {
 	callback = function(args)
 		local bo = vim.bo[args.buf]
@@ -966,3 +987,36 @@ local function external_terminal()
 end
 
 map({ "n", "i", "x" }, "<C-t>", external_terminal, { desc = "Terminal externo em ~/Vscode" })
+
+-- -----------------------------------------------------------------------------
+-- 11. Mapa de atalhos (which-key) e menu do Espaço
+-- -----------------------------------------------------------------------------
+-- F1, em qualquer modo, mostra todos os atalhos do modo atual com a descrição.
+-- No modo normal, Espaço abre um menu curto; esperar um pouco mostra as opções.
+map("n", "<leader>s", "<Cmd>update<CR>", { desc = "Salvar" })
+map("n", "<leader>q", "<Cmd>confirm qa<CR>", { desc = "Sair" })
+map("n", "<leader>o", "<Cmd>Org<CR>", { desc = "Organizar a indentação (:Org)" })
+map("n", "<leader>r", run_file, { desc = "Compilar e rodar (Ctrl+R)" })
+map("n", "<leader>i", toggle_input, { desc = "Caixa de entrada (Alt+I)" })
+map("n", "<leader>e", toggle_tests, { desc = "Saída esperada (Alt+O)" })
+map("n", "<leader>1", function() go(1) end, { desc = "Ir para o código" })
+map("n", "<leader>2", function() go(2) end, { desc = "Ir para a entrada" })
+map("n", "<leader>3", function() go(3) end, { desc = "Ir para a saída" })
+map("n", "<leader>t", external_terminal, { desc = "Terminal externo (Ctrl+T)" })
+map("n", "<leader>c", apply_theme, { desc = "Recarregar as cores do wallpaper" })
+map("n", "<leader>u", "<Cmd>RiceUpdate<CR>", { desc = "Atualizar os plugins" })
+
+local wk = plugin("which-key")
+if wk then
+	wk.setup({
+		preset = "modern",
+		icons = { mappings = false },   -- sem ícones: o texto basta
+		-- Só o menu do Espaço abre sozinho; o resto (g, z, ", ') só pelo F1.
+		triggers = { { "<leader>", mode = "n" } },
+	})
+	map({ "n", "i", "x" }, "<F1>", function() wk.show({ global = true }) end, { desc = "Mapa de atalhos" })
+	map("n", "<leader>?", function() wk.show({ global = true }) end, { desc = "Mapa de todos os atalhos" })
+else
+	-- Sem o which-key, F1 ainda lista os atalhos (os criados aqui têm descrição).
+	map({ "n", "i", "x" }, "<F1>", "<Cmd>verbose map<CR>", { desc = "Lista de atalhos" })
+end

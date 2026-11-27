@@ -42,7 +42,7 @@ FILES = [
     ('config/fish/functions/fastfetch.fish', '.config/fish/functions/fastfetch.fish'),
     ('config/fastfetch/config.jsonc', '.config/fastfetch/config.jsonc'),
     ('config/nvim/init.lua', '.config/nvim/init.lua'),
-    ('config/nvim/lazy-lock.json', '.config/nvim/lazy-lock.json'),
+    ('config/nvim/nvim-pack-lock.json', '.config/nvim/nvim-pack-lock.json'),
     ('config/yazi/yazi.toml', '.config/yazi/yazi.toml'),
     ('config/nemo/actions/rice-neovim.nemo_action', '.local/share/nemo/actions/rice-neovim.nemo_action'),
     ('config/autostart/rice-minimal.desktop', '.config/autostart/rice-minimal.desktop'),
