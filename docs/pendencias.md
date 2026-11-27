@@ -68,3 +68,21 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 
 - **Textos em inglês nos programas:** as linhas do `lw doctor` (`Waybar active`, `Kitty opacity`…), os menus da TUI do `lw` (`COLOR PALETTE`, `Restore previous palette`), as dicas de algumas telas (`move`, `apply`, `search`) e `wallpapers --help`. Os READMEs mostram como o programa imprime hoje.
 - **A sugestão do doctor** ainda diz `run rice sync` (`[ WARN ] Neovim colors`). Funciona (o `rice` é apelido), mas o nome atual é `lw sync`.
+
+## Noite de 2026-11-26 (sessão 7C, Neovim com vim.pack e escolha de editor)
+
+### Decidido sem confirmar
+
+- **Contrato de módulo ganhou o campo `when`** (`"chave=valor"` de uma config do próprio módulo) nas dependências. Sem ele não dava para o `lw setup` escolher entre Neovim e VSCode com as dependências no manifesto. Mudança pequena no núcleo (`modules.py` valida, `doctor.py` filtra, `settings.set_value` grava a chave), documentada em `docs/modulos.md`. Se preferir outro desenho (um módulo EDITOR, por exemplo), é só trocar.
+- **Escolher VSCode só troca as dependências.** O `install.py` continua instalando a config do Neovim, o `EDITOR` do `uwsm/env` e a ação "Abrir no Neovim" do Nemo ficam como estão, e o VSCode não recebe as cores do tema.
+- **VSCode = pacote `code` do extra (Code - OSS).** O da Microsoft é o `visual-studio-code-bin` do AUR. Os dois dão o comando `code`, então qualquer um conta como instalado.
+- **A lualine saiu,** trocada por uma barra nativa com as mesmas informações, menos o `diff` (linhas +/− do git). A barra continua com o modo, a branch, o arquivo, erros e avisos, TAB/SPC, o tipo e a posição.
+- **O which-key só abre sozinho com o `Espaço` (modo normal).** O `F1` mostra tudo em qualquer modo. Os popups automáticos do `g`, `z` e `"` ficaram desligados para não aparecer nada enquanto se digita.
+- **O F1 deixou de abrir o `:help`.** O `:help` continua pelo comando.
+- **Sem print na `config/nvim/README.md`:** não há como tirar foto do Kitty offscreen sem abrir janela na sessão.
+
+### Achado e não mexido
+
+- **`test_install.test_live_system_has_nothing_pending` falha até alguém instalar.** O `~/.config/nvim` real ainda tem o `init.lua` antigo e não tem o `nvim-pack-lock.json`. Esta noite eu não podia mexer nele. É a única pendência que o `install.plan()` mostra. Para fechar: `python3 scripts/install.py --apply`.
+- **Sobras do lazy.nvim:** `~/.config/nvim/lazy-lock.json` e `~/.local/share/nvim/lazy/` continuam no sistema (o install não apaga). Não atrapalham; dá para apagar à mão.
+- **No headless, o `vim.pack` instala mesmo com `confirm = true`** (não há quem pergunte). Por isso o teste automático não pega quem tirar o `confirm = false`. Quem conferiu a primeira abertura com interface de verdade foi o teste manual, num pty.
