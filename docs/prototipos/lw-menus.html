@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LW · lançador, painel e notificações</title>
+<style>
+:root{
+  --bg:#12100e; --panel:#171513; --raise:#1d1a17; --line:#2a2622; --line-2:#3a342e;
+  --fg:#c9c1b6; --dim:#6f675e; --faint:#4a443e; --accent:#e8a46b; --accent-a:rgba(232,164,107,.10);
+  --hot:#f3cfa9; --ok:#b5d97a; --warn:#e86b6b; --yel:#e8c86b; --blue:#6bc4e8;
+  --font:"JetBrainsMono Nerd Font Mono","JetBrains Mono","Iosevka",monospace;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#0b0a09}
+body{font:12.5px/1.55 var(--font);color:var(--fg);-webkit-font-smoothing:antialiased}
+button{background:none;border:0;font:inherit;color:inherit;cursor:pointer}
+#stage{position:absolute;left:50%;top:50%;width:1280px;height:760px;transform-origin:center}
+/* "desktop" de fundo */
+.desk{position:absolute;inset:0;overflow:hidden;border:1px solid var(--line);
+  background:radial-gradient(circle at 72% 28%,#6d4126,#2a1a12 42%,#0e0c0a 80%)}
+.desk::after{content:'';position:absolute;inset:0;pointer-events:none;z-index:50;
+  background:repeating-linear-gradient(transparent 0 2px,rgba(0,0,0,.08) 2px 3px);mix-blend-mode:multiply}
+.bar{position:absolute;top:0;left:0;right:0;height:26px;display:flex;align-items:center;gap:14px;padding:0 12px;
+  background:rgba(18,16,14,.82);border-bottom:1px solid var(--line);color:var(--dim);font-size:11.5px;z-index:5}
+.bar .ws b{color:var(--accent);font-weight:400}
+.bar .sp{flex:1}
+.bar .bell{cursor:pointer}.bar .bell.has{color:var(--accent)}
+.win{position:absolute;background:rgba(18,16,14,.78);border:1px solid var(--line-2);color:var(--faint);padding:8px 10px;font-size:11px}
+/* seletor de demo */
+.demo{position:absolute;left:12px;bottom:10px;display:flex;gap:6px;z-index:60;align-items:center}
+.chip{padding:1px 9px;border:1px solid var(--line-2);color:var(--dim);background:rgba(18,16,14,.85)}
+.chip:hover{color:var(--fg)}.chip.on{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.demo .hint{color:var(--faint);font-size:11px;margin-left:8px}
+/* camada escura atrás dos menus */
+.veil{position:absolute;inset:0;background:rgba(8,7,6,.55);opacity:0;pointer-events:none;transition:opacity 160ms var(--ease);z-index:10}
+.veil.on{opacity:1;pointer-events:auto}
+.pop{position:absolute;opacity:0;pointer-events:none;transform:translateY(-8px) scale(.98);transition:all 180ms var(--ease);z-index:20}
+.pop.on{opacity:1;pointer-events:auto;transform:none}
+.box{background:var(--panel);border:1px solid var(--line-2);box-shadow:0 30px 70px -20px rgba(0,0,0,.7);position:relative}
+.corner{position:absolute;color:var(--faint);font-size:11px;line-height:1}
+.corner.tl{top:4px;left:6px}.corner.tr{top:4px;right:6px}
+.ttl{color:var(--faint);font-size:10.5px;letter-spacing:1.5px;display:flex;justify-content:space-between}
+.kbd{border:1px solid var(--line-2);padding:0 5px;color:var(--dim);font-size:10.5px}
+.foot{border-top:1px solid var(--line);padding:6px 14px;color:var(--faint);font-size:11px;display:flex;gap:14px}
+.foot .k{color:var(--dim)}
+
+/* ---------- LANÇADOR ---------- */
+#launch{left:50%;top:120px;width:720px;margin-left:-360px}
+.q{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.q .p{color:var(--accent);font-weight:700}
+.q input{flex:1;background:none;border:0;outline:0;font:inherit;font-size:15px;color:var(--fg)}
+.q .mode{color:var(--bg);background:var(--accent);padding:0 6px;font-size:11px}
+.lbody{display:grid;grid-template-columns:1fr 230px;min-height:330px}
+.res{padding:6px 0;max-height:330px;overflow:auto;scrollbar-width:none}
+.grp{color:var(--faint);font-size:10.5px;letter-spacing:1.5px;padding:8px 16px 3px}
+.it{display:grid;grid-template-columns:22px 1fr auto;gap:8px;padding:5px 16px;color:var(--dim);border-left:2px solid transparent;cursor:pointer;align-items:center}
+.it .ic{color:var(--faint);text-align:center}
+.it .sub{color:var(--faint);font-size:11px}
+.it.sel{background:var(--accent-a);border-left-color:var(--accent);color:var(--fg)}
+.it.sel .ic{color:var(--accent)}
+.it mark{background:none;color:var(--accent)}
+.prev{border-left:1px solid var(--line);padding:14px;color:var(--dim);font-size:11.5px}
+.prev .big{color:var(--fg);font-size:14px;margin:6px 0}
+.prev .cmd{margin-top:10px;border:1px dashed var(--line-2);padding:6px 8px;color:var(--dim);white-space:pre-wrap;word-break:break-all}
+.prev .cmd b{color:var(--accent);font-weight:400}
+.calc{font-size:26px;color:var(--accent);margin-top:8px}
+
+/* ---------- PAINEL RÁPIDO ---------- */
+#quick{right:12px;top:34px;width:400px}
+.qp{padding:14px}
+.tg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.t{border:1px solid var(--line-2);padding:8px 10px;cursor:pointer;transition:all 140ms}
+.t .n{color:var(--fg)}.t .s{color:var(--faint);font-size:11px}
+.t.on{border-color:var(--accent);background:var(--accent-a)}.t.on .s{color:var(--accent)}
+.t.sel{outline:1px solid var(--hot);outline-offset:2px}
+.sl{display:grid;grid-template-columns:70px 1fr 40px;gap:10px;align-items:center;padding:5px 0;color:var(--dim)}
+.sl .v{text-align:right;color:var(--fg)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;background:var(--raise);outline:0}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:14px;background:var(--accent);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:10px;height:14px;background:var(--accent);border:0;border-radius:0}
+.np{border:1px solid var(--line);padding:10px;margin-top:12px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center}
+.np .tr{color:var(--fg)}.np .ar{color:var(--faint);font-size:11px}
+.np .ctl{grid-row:span 2;display:flex;gap:10px;color:var(--dim)}
+.np .ctl span{cursor:pointer}.np .ctl span:hover{color:var(--accent)}
+.np .pr{grid-column:1/-1;height:3px;background:var(--raise);position:relative;margin-top:4px}
+.np .pr i{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
+.pw{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
+.pb{border:1px solid var(--line-2);padding:6px 0;text-align:center;color:var(--dim);position:relative;overflow:hidden;cursor:pointer;user-select:none}
+.pb:hover{color:var(--fg)}
+.pb .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(232,107,107,.25)}
+.pb.danger:hover{border-color:var(--warn)}
+.pb span{position:relative}
+.bat{display:flex;justify-content:space-between;color:var(--dim);margin-top:10px;font-size:11.5px}
+
+/* ---------- NOTIFICAÇÕES ---------- */
+#toasts{position:absolute;right:12px;top:34px;width:360px;display:flex;flex-direction:column;gap:8px;z-index:30}
+.toast{background:var(--panel);border:1px solid var(--line-2);border-left:2px solid var(--accent);padding:10px 12px;position:relative;overflow:hidden;
+  animation:tin 220ms var(--ease);box-shadow:0 20px 50px -20px rgba(0,0,0,.7)}
+.toast.crit{border-left-color:var(--warn)}
+.toast.out{animation:tout 200ms var(--ease) forwards}
+@keyframes tin{from{opacity:0;transform:translateX(30px)}to{opacity:1;transform:none}}
+@keyframes tout{to{opacity:0;transform:translateX(30px);height:0;padding:0;margin:0}}
+.toast .h{display:flex;justify-content:space-between;color:var(--faint);font-size:10.5px;letter-spacing:1px}
+.toast .h .app{color:var(--accent)}.toast.crit .h .app{color:var(--warn)}
+.toast .b{color:var(--fg);margin-top:3px}.toast .d{color:var(--dim);font-size:11.5px}
+.toast .acts{display:flex;gap:6px;margin-top:8px}
+.btn{border:1px solid var(--accent);color:var(--accent);padding:1px 10px;font-size:11.5px}
+.btn:hover{background:var(--accent);color:var(--bg)}.btn.mute{border-color:var(--line-2);color:var(--dim)}
+.toast .life{position:absolute;left:0;bottom:0;height:2px;background:var(--accent);opacity:.6}
+.toast:hover .life{animation-play-state:paused !important}
+#center{right:12px;top:34px;width:380px;bottom:50px}
+#center .box{height:100%;display:flex;flex-direction:column}
+.chead{padding:12px 14px;border-bottom:1px solid var(--line)}
+.dnd{display:flex;justify-content:space-between;margin-top:8px;color:var(--dim);cursor:pointer}
+.dnd b{font-weight:400;color:var(--faint)}.dnd.on b{color:var(--accent)}
+.clist{flex:1;overflow:auto;padding:6px 14px;scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+.cg{color:var(--faint);font-size:10.5px;letter-spacing:1.5px;margin:10px 0 4px;display:flex;justify-content:space-between}
+.cg span:last-child{cursor:pointer}.cg span:last-child:hover{color:var(--warn)}
+.ci{border-left:2px solid var(--line-2);padding:4px 8px;margin-bottom:6px;color:var(--dim)}
+.ci .b{color:var(--fg)}.ci .tm{float:right;color:var(--faint);font-size:11px}
+.empty{color:var(--faint);text-align:center;margin-top:40px}
+.note{position:absolute;left:12px;top:40px;width:330px;color:var(--dim);font-size:11.5px;background:rgba(18,16,14,.85);border:1px solid var(--line);padding:10px 12px;z-index:4}
+.note b{color:var(--accent);font-weight:400}
+</style></head><body>
+<div id="stage"><div class="desk">
+  <div class="bar"><span class="ws">[ 1 ] <b>[ 2 ]</b> [ 3 ]</span><span>kitty</span><span class="sp"></span>
+    <span>♪ cliamp</span><span>CPU 6%</span><span>VOL <span id="bvol">55</span>%</span><span class="bell" id="bell" title="central de notificações">◉ <span id="bn">0</span></span><span id="clk">—</span></div>
+  <div class="win" style="left:380px;top:60px;width:500px;height:300px">kitty<br><span style="color:var(--accent)">❯</span> _</div>
+  <div class="win" style="left:900px;top:60px;width:360px;height:640px">nvim</div>
+  <div class="win" style="left:380px;top:380px;width:500px;height:320px">cliamp</div>
+  <div class="note" id="note"></div>
+
+  <div class="veil" id="veil"></div>
+
+  <!-- LANÇADOR -->
+  <div class="pop" id="launch"><div class="box"><span class="corner tl">┌</span><span class="corner tr">┐</span>
+    <div class="q"><span class="p">❯</span><input id="qi" placeholder="buscar apps, arquivos, comandos…" autocomplete="off"><span class="mode" id="mode">APPS</span></div>
+    <div class="lbody"><div class="res" id="res"></div><div class="prev" id="prev"></div></div>
+    <div class="foot"><span><span class="k">↑↓</span> mover</span><span><span class="k">⏎</span> abrir</span><span><span class="k">&gt;</span> comando</span><span><span class="k">=</span> conta</span><span><span class="k">/</span> arquivo</span><span><span class="k">!</span> web</span><span><span class="k">esc</span> fechar</span></div>
+  </div></div>
+
+  <!-- PAINEL RÁPIDO -->
+  <div class="pop" id="quick"><div class="box"><span class="corner tl">┌</span><span class="corner tr">┐</span>
+    <div class="qp">
+      <div class="ttl"><span>PAINEL RÁPIDO</span><span>lucas@cachy · <span id="upt">4h 12m</span></span></div>
+      <div class="tg" id="tg"></div>
+      <div style="margin-top:12px">
+        <div class="sl"><span>volume</span><input type="range" id="vol" min="0" max="100" value="55"><span class="v" id="volv">55%</span></div>
+        <div class="sl"><span>brilho</span><input type="range" id="bri" min="5" max="100" value="70"><span class="v" id="briv">70%</span></div>
+        <div class="sl"><span>saída</span><span style="color:var(--fg)" id="sink">Caixa de som (P2)</span><span class="kbd" style="justify-self:end;cursor:pointer" id="sinkb">trocar</span></div>
+      </div>
+      <div class="np"><div><div class="tr" id="npt">Estrela Cadente</div><div class="ar">cliamp · ~/Músicas</div></div>
+        <div class="ctl"><span id="prev2">⏮</span><span id="pp">⏸</span><span id="next2">⏭</span></div>
+        <div class="pr"><i id="npp" style="width:34%"></i></div></div>
+      <div class="bat"><span>bateria —</span><span>rede: cabo · 1 Gb/s</span></div>
+      <div class="pw">
+        <div class="pb" data-a="bloquear"><span>bloquear</span></div>
+        <div class="pb" data-a="suspender"><span>suspender</span></div>
+        <div class="pb danger" data-a="reiniciar" data-hold="1"><div class="fill"></div><span>reiniciar</span></div>
+        <div class="pb danger" data-a="desligar" data-hold="1"><div class="fill"></div><span>desligar</span></div>
+      </div>
+      <div style="color:var(--faint);font-size:11px;margin-top:6px">reiniciar e desligar: segure 1 s (evita clique sem querer)</div>
+    </div>
+    <div class="foot"><span><span class="k">←→↑↓</span> mover</span><span><span class="k">espaço</span> ligar</span><span><span class="k">-/+</span> volume</span><span><span class="k">esc</span> fechar</span></div>
+  </div></div>
+
+  <!-- CENTRAL DE NOTIFICAÇÕES -->
+  <div class="pop" id="center"><div class="box"><span class="corner tl">┌</span><span class="corner tr">┐</span>
+    <div class="chead"><div class="ttl"><span>NOTIFICAÇÕES</span><span style="cursor:pointer" id="clr">limpar tudo</span></div>
+      <div class="dnd" id="dnd"><span>não perturbe</span><b>[ off ]</b></div></div>
+    <div class="clist" id="clist"></div>
+    <div class="foot"><span><span class="k">d</span> não perturbe</span><span><span class="k">c</span> limpar</span><span><span class="k">esc</span> fechar</span></div>
+  </div></div>
+
+  <div id="toasts"></div>
+
+  <div class="demo">
+    <button class="chip" data-d="launch">SUPER+ESPAÇO · lançador</button>
+    <button class="chip" data-d="quick">SUPER+CTRL+ESPAÇO · painel</button>
+    <button class="chip" data-d="notif">NOTIFICAÇÕES</button>
+    <span class="hint" id="dh"></span>
+  </div>
+</div></div>
+<script>
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+function fit(){ const s=Math.min(innerWidth/1300,innerHeight/780); $('#stage').style.transform=`translate(-50%,-50%) scale(${s})`; }
+addEventListener('resize',fit); fit();
+setInterval(()=>$('#clk').textContent=new Date().toTimeString().slice(0,5),1000);
+let open=null, demo='launch';
+const NOTES={
+ launch:'<b>Super+Espaço</b> · lançador. Digite pra filtrar. Prefixos: <b>&gt;</b> comandos do LW, <b>=</b> conta, <b>/</b> arquivo, <b>!</b> busca na web. Sem prefixo: apps primeiro, depois atalhos do LW.<br><br>Teclas: 1/2/3 trocam de demo · Esc fecha.',
+ quick:'<b>Super+Ctrl+Espaço</b> · painel rápido. Liga/desliga Wi-Fi, Bluetooth, não perturbe, luz noturna, microfone, modo jogo; volume, brilho, saída de áudio, o que toca no cliamp e energia.<br><br>Setas movem entre os botões, espaço liga.',
+ notif:'<b>Notificações</b> · chegam no canto (passe o mouse pra segurar), crítica fica até você fechar. O sino na barra abre a central com o histórico por app e o <b>não perturbe</b>.<br><br>Botões abaixo disparam exemplos.'};
+function setDemo(d){ demo=d; $$('.demo .chip').forEach(c=>c.classList.toggle('on',c.dataset.d===d)); $('#note').innerHTML=NOTES[d];
+  close(); if(d==='launch') show('launch'); if(d==='quick') show('quick');
+  $('#dh').innerHTML=d==='notif'?'<button class="chip" id="n1">+ normal</button> <button class="chip" id="n2">+ crítica</button> <button class="chip" id="n3">+ com ação</button> <button class="chip" id="n4">abrir central</button>':'';
+  if(d==='notif'){ $('#n1').onclick=()=>fire(0); $('#n2').onclick=()=>fire(1); $('#n3').onclick=()=>fire(2); $('#n4').onclick=()=>show('center'); fire(2); setTimeout(()=>fire(0),900); } }
+function show(id){ close(); open=id; $('#'+id).classList.add('on'); if(id!=='center') $('#veil').classList.add('on');
+  if(id==='launch'){ $('#qi').value=''; render(); setTimeout(()=>$('#qi').focus(),50); }
+  if(id==='quick'){ qsel=0; drawT(); }
+  if(id==='center'){ $('#toasts').innerHTML=''; drawC(); } }
+function close(){ document.activeElement&&document.activeElement.blur(); if(!open) return; $('#'+open).classList.remove('on'); $('#veil').classList.remove('on'); open=null; }
+$('#veil').onclick=close;
+$$('.demo .chip[data-d]').forEach(c=>c.onclick=()=>setDemo(c.dataset.d));
+
+/* ---------------- LANÇADOR ---------------- */
+const APPS=[['kitty','terminal','','kitty'],['Firefox','navegador','','firefox'],['Nemo','arquivos (janela)','','nemo'],['Yazi','arquivos (terminal)','','kitty -e yazi'],
+ ['Neovim','editor','','kitty -e nvim'],['Steam','jogos','','steam'],['Discord','conversa','','discord'],['OBS Studio','gravar tela','','obs'],['Calculadora','contas','','gnome-calculator'],['Configurações do LW','LW · SISTEMA','◆','lw gui']];
+const LWC=[['lw setup','módulos e dependências','◆'],['lw doctor','verificar o sistema','◆'],['lw wallpaper list','trocar wallpaper','◆'],['lw profile set refined','perfil refined','◆'],
+ ['lw music','abrir MÚSICA','◆'],['lw games','abrir JOGOS','◆'],['lw backups list','ver backups','◆'],['lw lock now','bloquear a tela','◆']];
+const FILES=['~/Projetos/rice-minimal/README.md','~/Projetos/rice-minimal/docs/modulos.md','~/Documentos/PUC/AED/lista3.c','~/Documentos/PUC/AED/arvore_avl.c','~/Imagens/Wallpapers/dunes.png','~/Downloads/centuries-demo.log'];
+let items=[], sel=0;
+function hl(t,q){ if(!q) return t; const i=t.toLowerCase().indexOf(q.toLowerCase()); return i<0?t:t.slice(0,i)+'<mark>'+t.slice(i,i+q.length)+'</mark>'+t.slice(i+q.length); }
+function fz(t,q){ q=q.toLowerCase(); t=t.toLowerCase(); if(t.includes(q)) return 2; let j=0; for(const c of t){ if(c===q[j]) j++; if(j===q.length) return 1; } return 0; }
+function render(){ const raw=$('#qi').value, m=raw[0], q=['>','=','/','!'].includes(m)?raw.slice(1).trim():raw.trim();
+  const mode={'>':'COMANDO','=':'CONTA','/':'ARQUIVO','!':'WEB'}[m]||'APPS'; $('#mode').textContent=mode;
+  items=[]; let h='';
+  const add=(grp,list)=>{ if(!list.length) return; h+=`<div class="grp">${grp}</div>`; list.forEach(x=>{ items.push(x); h+=`<div class="it" data-i="${items.length-1}"><span class="ic">${x.ic}</span><span>${hl(x.t,q)} <span class="sub">${x.s}</span></span><span class="sub">${x.k||''}</span></div>`; }); };
+  if(mode==='CONTA'){ let r; try{ r=q?Function('"use strict";return ('+q.replace(/[^-+*/().%\d\s^]/g,'').replace(/\^/g,'**')+')')():'' }catch(e){ r='?' }
+    add('RESULTADO',[{t:q||'digite uma conta',s:'',ic:'=',k:'⏎ copia',calc:r}]); }
+  else if(mode==='WEB'){ add('BUSCAR NA WEB',[{t:q||'…',s:'no navegador',ic:'!',k:'⏎',web:1}]); }
+  else if(mode==='ARQUIVO'){ add('ARQUIVOS',FILES.filter(f=>!q||fz(f,q)).slice(0,8).map(f=>({t:f.split('/').pop(),s:f.slice(0,f.lastIndexOf('/')),ic:'▤',file:f}))); }
+  else if(mode==='COMANDO'){ add('COMANDOS DO LW',LWC.filter(c=>!q||fz(c[0]+' '+c[1],q)).map(c=>({t:c[0],s:c[1],ic:c[2],run:c[0]}))); }
+  else { const a=APPS.map(x=>({t:x[0],s:x[1],ic:x[2]||'▸',run:x[3],sc:q?fz(x[0]+' '+x[1],q):1})).filter(x=>x.sc).sort((a,b)=>b.sc-a.sc);
+    add(q?'APPS':'RECENTES',a.slice(0,q?8:6));
+    if(q){ add('LW',LWC.filter(c=>fz(c[0]+' '+c[1],q)).slice(0,3).map(c=>({t:c[0],s:c[1],ic:c[2],run:c[0]})));
+           add('ARQUIVOS',FILES.filter(f=>fz(f,q)).slice(0,3).map(f=>({t:f.split('/').pop(),s:f.slice(0,f.lastIndexOf('/')),ic:'▤',file:f}))); } }
+  if(!items.length) h='<div class="grp">NADA ENCONTRADO</div><div class="it" style="cursor:default"><span class="ic">!</span><span>buscar "'+q+'" na web <span class="sub">⏎</span></span><span></span></div>';
+  $('#res').innerHTML=h; sel=0; $$('#res .it[data-i]').forEach(e=>{ e.onmouseenter=()=>pick(+e.dataset.i); e.onclick=()=>{ pick(+e.dataset.i); go(); }; }); pick(0); }
+function pick(i){ if(!items.length){ $('#prev').innerHTML='<div class="ttl"><span>DICA</span></div><div style="margin-top:8px">tente <span style="color:var(--accent)">&gt;</span> pra comandos do LW ou <span style="color:var(--accent)">=</span> pra contas</div>'; return; }
+  sel=(i+items.length)%items.length; $$('#res .it[data-i]').forEach(e=>e.classList.toggle('sel',+e.dataset.i===sel));
+  const x=items[sel]; let p='';
+  if(x.calc!==undefined) p=`<div class="ttl"><span>CONTA</span></div><div class="calc">${x.calc===''?'—':x.calc}</div><div class="cmd">⏎ copia o resultado</div>`;
+  else if(x.web) p=`<div class="ttl"><span>WEB</span></div><div class="big">${x.t}</div><div class="cmd"><b>$</b> xdg-open "https://duckduckgo.com/?q=${encodeURIComponent(x.t)}"</div>`;
+  else if(x.file) p=`<div class="ttl"><span>ARQUIVO</span></div><div class="big">${x.t}</div><div>${x.s}</div><div class="cmd"><b>⏎</b> abre no app padrão\n<b>ctrl+⏎</b> abre no nvim\n<b>alt+⏎</b> mostra no Nemo</div>`;
+  else p=`<div class="ttl"><span>${x.ic==='◆'?'LW':'APP'}</span></div><div class="big">${x.t}</div><div>${x.s}</div><div class="cmd"><b>$</b> ${x.run}</div>`;
+  $('#prev').innerHTML=p; const el=$(`#res .it[data-i="${sel}"]`); el&&el.scrollIntoView({block:'nearest'}); }
+function go(){ const x=items[sel]; if(!x) return; close(); fireCustom('lançador',x.calc!==undefined?'copiado: '+x.calc:x.file?'abrindo '+x.t:x.web?'buscando na web':'abrindo '+x.t,'',false); }
+$('#qi').addEventListener('input',render);
+$('#qi').addEventListener('keydown',e=>{ if(e.key==='ArrowDown'){ e.preventDefault(); pick(sel+1); } else if(e.key==='ArrowUp'){ e.preventDefault(); pick(sel-1); }
+  else if(e.key==='Enter'){ go(); } else if(e.key==='Escape'){ close(); } e.stopPropagation(); });
+
+/* ---------------- PAINEL RÁPIDO ---------------- */
+const T=[['Wi-Fi','off · cabo ligado',0],['Bluetooth','Fone WH-CH520',1],['Não perturbe','off',0],['Luz noturna','desligada',0],['Microfone','ativo',1],['Modo jogo','off',0]];
+const TS={'Wi-Fi':['casa_5G','off'],'Bluetooth':['Fone WH-CH520','desligado'],'Não perturbe':['notificações seguram','off'],'Luz noturna':['4500 K até 06:00','desligada'],'Microfone':['ativo','mudo'],'Modo jogo':['sem animações, sem notif.','off']};
+let qsel=0;
+function drawT(){ $('#tg').innerHTML=T.map((t,i)=>`<div class="t${t[2]?' on':''}${open==='quick'&&i===qsel?' sel':''}" data-i="${i}"><div class="n">${t[0]}</div><div class="s">${t[1]}</div></div>`).join('');
+  $$('#tg .t').forEach(e=>e.onclick=()=>{ qsel=+e.dataset.i; tog(qsel); }); }
+function tog(i){ const t=T[i]; t[2]=1-t[2]; t[1]=TS[t[0]][t[2]?0:1]; if(t[0]==='Não perturbe') setDnd(!!t[2]); drawT(); }
+const vol=$('#vol'), bri=$('#bri');
+vol.oninput=()=>{ $('#volv').textContent=vol.value+'%'; $('#bvol').textContent=vol.value; };
+bri.oninput=()=>$('#briv').textContent=bri.value+'%';
+const SINKS=['Caixa de som (P2)','Headset USB','Fone WH-CH520 (BT)']; let sk=0;
+$('#sinkb').onclick=()=>{ sk=(sk+1)%SINKS.length; $('#sink').textContent=SINKS[sk]; };
+let playing=1, np=34; $('#pp').onclick=()=>{ playing=1-playing; $('#pp').textContent=playing?'⏸':'▶'; };
+const TR=['Estrela Cadente','Mar Aberto','Vento Norte']; let ti=0;
+$('#next2').onclick=()=>{ ti=(ti+1)%3; $('#npt').textContent=TR[ti]; np=0; }; $('#prev2').onclick=()=>{ ti=(ti+2)%3; $('#npt').textContent=TR[ti]; np=0; };
+setInterval(()=>{ if(playing){ np=(np+.4)%100; $('#npp').style.width=np+'%'; } },300);
+$$('.pb').forEach(b=>{ let t,st;
+  const end=()=>{ clearInterval(t); const f=$('.fill',b); if(f) f.style.width='0'; };
+  b.onpointerdown=()=>{ if(!b.dataset.hold){ close(); fireCustom('sessão',b.dataset.a+' (simulado)','',false); return; }
+    st=performance.now(); t=setInterval(()=>{ const p=Math.min(100,(performance.now()-st)/10); $('.fill',b).style.width=p+'%'; if(p>=100){ end(); close(); fireCustom('sessão',b.dataset.a+' (simulado)','segurou 1 s',true); } },16); };
+  b.onpointerup=end; b.onpointerleave=end; });
+
+/* ---------------- NOTIFICAÇÕES ---------------- */
+const SAMPLES=[
+ {app:'cliamp',b:'Tocando agora',d:'Vento Norte · ~/Músicas',crit:false},
+ {app:'lw doctor',b:'Bateria do fone em 10%',d:'Fone WH-CH520 vai desligar logo',crit:true},
+ {app:'JOGOS',b:'Download do Centuries terminou',d:'Demo · 1,2 GB',crit:false,acts:['JOGAR','depois']}];
+let hist=[], dnd=false, unread=0;
+function fire(i){ const s=SAMPLES[i]; fireCustom(s.app,s.b,s.d,s.crit,s.acts); }
+function fireCustom(app,b,d,crit,acts){
+  const t=new Date().toTimeString().slice(0,5); hist.unshift({app,b,d,t}); unread++; $('#bn').textContent=unread; $('#bell').classList.add('has');
+  if(open==='center') drawC();
+  if((dnd&&!crit)||open==='center') return;
+  const el=document.createElement('div'); el.className='toast'+(crit?' crit':'');
+  el.innerHTML=`<div class="h"><span class="app">${app.toUpperCase()}</span><span>${t} · ✕</span></div><div class="b">${b}</div>${d?`<div class="d">${d}</div>`:''}${acts?`<div class="acts">${acts.map((a,j)=>`<button class="btn${j?' mute':''}">${a}</button>`).join('')}</div>`:''}${crit?'':'<div class="life"></div>'}`;
+  $('#toasts').prepend(el);
+  const kill=()=>{ el.classList.add('out'); setTimeout(()=>el.remove(),220); };
+  el.querySelector('.h span:last-child').onclick=kill; $$('.btn',el).forEach(x=>x.onclick=kill);
+  if(!crit){ const life=$('.life',el); life.animate([{width:'100%'},{width:'0%'}],{duration:5000,fill:'forwards'}).onfinish=kill;
+    el.onmouseenter=()=>life.getAnimations().forEach(a=>a.pause()); el.onmouseleave=()=>life.getAnimations().forEach(a=>a.play()); }
+  if($('#toasts').children.length>4) $('#toasts').lastChild.remove(); }
+function drawC(){ unread=0; $('#bn').textContent=0; $('#bell').classList.remove('has');
+  if(!hist.length){ $('#clist').innerHTML='<div class="empty">nada por aqui ✓</div>'; return; }
+  const g={}; hist.forEach(h=>(g[h.app]=g[h.app]||[]).push(h));
+  $('#clist').innerHTML=Object.entries(g).map(([a,l])=>`<div class="cg"><span>${a.toUpperCase()} · ${l.length}</span><span data-a="${a}">✕</span></div>`+l.map(h=>`<div class="ci"><span class="tm">${h.t}</span><div class="b">${h.b}</div>${h.d?`<div>${h.d}</div>`:''}</div>`).join('')).join('');
+  $$('#clist .cg span[data-a]').forEach(x=>x.onclick=()=>{ hist=hist.filter(h=>h.app!==x.dataset.a); drawC(); }); }
+function setDnd(v){ dnd=v; $('#dnd').classList.toggle('on',v); $('#dnd b').textContent=v?'[ on ]':'[ off ]'; const t=T.find(t=>t[0]==='Não perturbe'); t[2]=v?1:0; t[1]=TS['Não perturbe'][v?0:1]; drawT(); }
+$('#dnd').onclick=()=>setDnd(!dnd); $('#clr').onclick=()=>{ hist=[]; drawC(); }; $('#bell').onclick=()=>open==='center'?close():show('center');
+
+/* ---------------- TECLADO ---------------- */
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){ close(); return; }
+  if(open==='quick'){ const c=3; if(e.key==='ArrowRight'){ qsel=(qsel+1)%6; } else if(e.key==='ArrowLeft'){ qsel=(qsel+5)%6; } else if(e.key==='ArrowDown'){ qsel=(qsel+c)%6; } else if(e.key==='ArrowUp'){ qsel=(qsel+6-c)%6; }
+    else if(e.key===' '||e.key==='Enter'){ e.preventDefault(); tog(qsel); return; } else if(e.key==='-'||e.key==='+'||e.key==='='){ vol.value=+vol.value+(e.key==='-'?-5:5); vol.oninput(); return; } else return; e.preventDefault(); drawT(); return; }
+  if(open==='center'){ if(e.key==='d') setDnd(!dnd); if(e.key==='c'){ hist=[]; drawC(); } return; }
+  if(e.key==='1') setDemo('launch'); if(e.key==='2') setDemo('quick'); if(e.key==='3') setDemo('notif');
+});
+drawT(); setDemo('launch');
+</script></body></html>
