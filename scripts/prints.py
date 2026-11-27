@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+# prints.py — gera os prints das telas principais do LW para o README (docs/prints/*.png).
+# Abre o gui/ no Quickshell sem tela (QT_QPA_PLATFORM=offscreen), num HOME e num
+# XDG_RUNTIME_DIR temporários, com dados inventados: wallpapers gerados, jogos de mentira e um
+# cliamp falso tocando uma faixa que não existe. Não encosta na sessão, no som, no cliamp real
+# nem no ~/.config de verdade; só lê a paleta atual do Noctalia (as cores do print).
+#
+#   python3 scripts/prints.py              grava em docs/prints/
+#   python3 scripts/prints.py PASTA        grava em outra pasta
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PALETTE = Path.home()/'.config/noctalia/palettes/RiceMinimal.json'
+WIDTH, HEIGHT = 1440, 900
+
+# (seção, tela, arquivo): as telas que aparecem no README.
+SHOTS = [
+    ('system', 0, 'sistema-wallpapers.png'),
+    ('music', 0, 'musica-tocando.png'),
+    ('music', 2, 'musica-equalizador.png'),
+    ('games', 0, 'jogos-biblioteca.png'),
+    ('games', 1, 'jogos-backlog.png'),
+    ('games', 2, 'jogos-desempenho.png'),
+]
+
+# O cliamp falso: sempre tocando a mesma faixa inventada, com o EQ num preset.
+CLIAMP = '''#!{python}
+import json, os, sys, time
+args = sys.argv[1:]
+track = {{'path': {song!r}, 'title': 'Faixa de Exemplo', 'artist': 'Artista Inventado', 'album': 'Álbum de Teste'}}
+state = {{'state': 'playing', 'playlist_revision': 1, 'duration': 214, 'position': 81, 'volume': 0,
+          'seekable': True, 'shuffle': False, 'repeat': 'off', 'speed': 1,
+          'eq_preset': 'Rock', 'eq_bands': [4, 3, 1, -1, -2, 0, 2, 3, 4, 4], 'track': track}}
+if args[:1] == ['--daemon']:
+    time.sleep(60)
+elif args[:2] == ['remote', 'events']:
+    print(json.dumps({{'event': 'runtime.state', 'data': state}}), flush=True)
+    window = os.getppid()
+    while os.getppid() == window: time.sleep(0.2)
+elif args[:2] == ['remote', 'call']:
+    op = args[2]
+    result = {{}}
+    if op == 'queue.list':
+        names = ['Faixa de Exemplo', 'Outra Faixa', 'Terceira Faixa', 'Mais Uma', 'A Última']
+        result = {{'tracks': [dict(track, title=n, path=track['path'].replace('a.mp3', f'{{i}}.mp3'))
+                              for i, n in enumerate(names)], 'total': len(names)}}
+    elif op == 'runtime.snapshot':
+        result = {{'snapshot': state}}
+    print(json.dumps({{'ok': True, 'result': result}}))
+'''
+
+# Jogos inventados: títulos que não existem, horas e sessões para o DESEMPENHO ter o que mostrar.
+GAMES = [
+    ('Cavernas de Sal', 'playing', 31.5, 60),
+    ('Rota Nove', 'done', 18.2, 100),
+    ('Pequeno Farol', 'want', 0, 0),
+    ('Lua de Ferro', 'want', 0, 0),
+    ('Jardim Quadrado', 'done', 7.4, 100),
+    ('Deriva', 'dropped', 2.1, 15),
+    ('Torre do Relógio', 'playing', 12.0, 35),
+    ('Neve Baixa', 'want', 0, 0),
+]
+
+
+def fake_home(home):
+    """Monta o HOME de mentira: programas falsos, wallpapers, jogos e a config do LW."""
+    bin_dir = home/'bin'
+    for name in ('bin', 'run', '.config/lw', '.config/waypaper', 'Músicas', 'Imagens/Wallpapers', 'Jogos'):
+        (home/name).mkdir(parents=True, exist_ok=True)
+    (home/'run').chmod(0o700)
+    # Nada daqui chega ao som, ao Noctalia nem ao Hyprland.
+    for name in ('pactl', 'wpctl', 'noctalia', 'cava', 'playerctl', 'ffprobe', 'hyprctl', 'waypaper', 'notify-send'):
+        (bin_dir/name).write_text('#!/bin/sh\nexit 1\n')
+        (bin_dir/name).chmod(0o755)
+    song = home/'Músicas/a.mp3'
+    song.write_text('')
+    (bin_dir/'cliamp').write_text(CLIAMP.format(python=sys.executable, song=str(song)))
+    (bin_dir/'cliamp').chmod(0o755)
+    (home/'.config/lw/config.toml').write_text('[system]\nfullscreen = true\n')
+    walls = home/'Imagens/Wallpapers'
+    (home/'.config/waypaper/config.ini').write_text(f'[Settings]\nfolder = {walls}\nbackend = none\n')
+    wallpapers(walls)
+    games(home)
+    shutil.copy(PALETTE, home/'palette.json') if PALETTE.exists() else None
+    # A tela offscreen: sem ela a janela fica com 1×1 px.
+    (home/'telas.json').write_text(json.dumps({'screens': [{'name': 'LW', 'x': 0, 'y': 0, 'width': WIDTH, 'height': HEIGHT,
+                                                           'logicalDpi': 96, 'logicalBaseDpi': 96, 'dpr': 1}]}))
+    return bin_dir
+
+
+def wallpapers(folder):
+    """Seis wallpapers gerados: degradês em tons diferentes (precisa do Pillow)."""
+    try:
+        from PIL import Image
+    except ImportError:
+        return
+    tones = [((18, 24, 38), (70, 90, 140)), ((30, 18, 22), (150, 70, 60)), ((14, 28, 22), (60, 130, 90)),
+             ((26, 22, 34), (120, 90, 160)), ((20, 20, 20), (110, 110, 110)), ((34, 28, 16), (170, 130, 60))]
+    for i, (a, b) in enumerate(tones):
+        image = Image.new('RGB', (640, 360))
+        for y in range(360):
+            t = y / 359
+            image.paste(tuple(int(a[c] + (b[c] - a[c]) * t) for c in range(3)), (0, y, 640, y + 1))
+        image.save(folder/f'degrade-{i + 1}.png')
+
+
+def games(home):
+    """O games.json de mentira, com um executável vazio para cada jogo (o scan não os marca sumidos)."""
+    now = int(time.time())
+    out = []
+    for i, (title, status, hours, progress) in enumerate(GAMES):
+        exe = home/'Jogos'/f'jogo{i}.exe'
+        exe.write_text('')
+        sessions, left = [], hours * 3600
+        day = 0
+        while left > 0:
+            length = min(left, 5400)
+            start = now - (day * 2 + 1) * 86400
+            sessions.append({'start': int(start), 'end': int(start + length)})
+            left -= length
+            day += 1
+        game = {'id': f'wine:exemplo{i}', 'title': title, 'source': 'wine', 'exe': str(exe),
+                'launch': f'wine {exe}', 'cover': '', 'status': status, 'hours': hours, 'progress': progress,
+                'est_hours': max(25, round(hours * 1.6)), 'fav': i == 0, 'order': i, 'sessions': sessions, 'notes': '',
+                'last_played': sessions[0]['end'] if sessions else None, 'missing': False, 'proton': False}
+        if status == 'done':
+            game['done_at'] = now - (i + 2) * 86400
+        out.append(game)
+    data = home/'.local/share/lw'
+    data.mkdir(parents=True, exist_ok=True)
+    (data/'games.json').write_text(json.dumps({'games': out, 'scanned_at': now}, ensure_ascii=False))
+
+
+def main(argv):
+    target = Path(argv[1]) if len(argv) > 1 else ROOT/'docs/prints'
+    target.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as temp:
+        home = Path(temp)
+        bin_dir = fake_home(home)
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(('LW_', 'RICE_', 'HYPRLAND_', 'XDG_')) and k not in ('WAYLAND_DISPLAY', 'DISPLAY', 'DBUS_SESSION_BUS_ADDRESS')}
+        env.update(HOME=str(home), XDG_CONFIG_HOME=str(home/'.config'), XDG_RUNTIME_DIR=str(home/'run'),
+                   PATH=f'{bin_dir}:{os.environ["PATH"]}', RICE_CLIAMP=str(bin_dir/'cliamp'),
+                   RICE_MUSIC_VOLUME='cliamp', RICE_GUI_MOTION='0', QT_QPA_PLATFORM=f'offscreen:configfile={home/"telas.json"}')
+        if (home/'palette.json').exists():
+            env['RICE_GUI_PALETTE'] = str(home/'palette.json')
+        log = open(home/'qs.log', 'w')
+        qs = subprocess.Popen(['qs', '-p', str(ROOT/'gui')], env=dict(env, LW_START_GROUP='system'),
+                              stdout=log, stderr=subprocess.STDOUT)
+
+        def ipc(*args):
+            # Sempre pelo PID desta janela: nunca alcança um LW aberto na sessão.
+            return subprocess.run(['qs', 'ipc', '--pid', str(qs.pid), 'call', 'lw', *args], env=env,
+                                  capture_output=True, text=True, timeout=10).stdout.strip()
+
+        try:
+            end = time.time() + 20
+            while time.time() < end and not ipc('state').startswith('{'):
+                time.sleep(0.2)
+            for section, index, name in SHOTS:
+                ipc('go', section)
+                ipc('open', str(index))
+                time.sleep(3)
+                path = target/name
+                path.unlink(missing_ok=True)
+                ipc('shot', str(path))
+                end = time.time() + 10
+                while time.time() < end and not path.exists():
+                    time.sleep(0.2)
+                print(('ok   ' if path.exists() else 'falhou ') + str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path))
+        finally:
+            qs.kill()
+            qs.wait()
+            log.close()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

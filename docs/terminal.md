@@ -1,0 +1,22 @@
+# Terminal, Waybar e aparência
+
+O que acompanha o LW fora da janela: a barra, as cores que seguem o wallpaper e as ferramentas do terminal.
+
+## Waybar
+
+O módulo `custom/lw` (`extras/lwbar.py`) mostra, à esquerda do CPU, o jogo em sessão (`● 0:12 título`) ou o que o cliamp toca (`▶`/`❚❚ faixa — artista`), e some quando nada roda. Clique abre o LW em JOGOS ou MÚSICA; clique direito pausa ou continua o cliamp.
+
+A barra é transparente, com módulos ASCII (`[ 1 ]`, `CPU 12% |`) e texto que se adapta à região do wallpaper atrás dela; a Waybar roda supervisionada por `scripts/session.py`, que esconde só a barra do Noctalia e a devolve se a Waybar cair.
+
+## Aparência que segue o wallpaper
+
+Trocar o wallpaper (no LW, no Waypaper ou na TUI) gera uma paleta escura e pouco saturada com o Matugen (os destaques usam uma versão viva da cor do wallpaper, a mesma no LW, no Kitty, na Waybar e nos painéis do Noctalia) e publica tudo de uma vez, com trava e cache: Noctalia (`~/.config/noctalia/palettes/RiceMinimal.json`), Kitty, Fish, Neovim (pywal), Waybar, yazi, cliamp, fzf, bat, a tela de bloqueio e a de login. A geração anterior fica guardada e volta com `lw palette restore`. Dois perfis: **Minimal** (sem animações nem efeitos do Hyprland) e **Refined** (animações Lua, Waybar com brilho); `lw profile set minimal|refined`. Detalhes: [extras/theme/README.md](../extras/theme/README.md), [extras/wallpapers/README.md](../extras/wallpapers/README.md).
+
+## Terminal
+
+### Neovim
+
+`config/nvim/init.lua` é um arquivo único com lazy.nvim, pywal.nvim e lualine (versões fixadas em `config/nvim/lazy-lock.json`). O LW escreve as cores do terminal em `~/.cache/wal/colors-wal.vim` a cada troca de wallpaper, e o Neovim aberto recarrega na hora. Fundo transparente, números fixos, indentação com TAB real, `:Org` para reindentar, autosave (ao sair do modo inserção, trocar de buffer, editar no modo normal e 300 ms depois de parar de digitar), pares automáticos para `( [ { ' "`, seleção com `Shift+setas`, `Alt+↑/↓` para mover linhas e atalhos estilo VSCode. `Ctrl+R` salva, compila e roda o arquivo (C, C++, NASM, GAS/ARM, Python, Lua e shell) e mostra a saída num painel à direita, fechado com `q`. `Alt+I` abre ou fecha, acima da saída e maior que ela, a caixa de entrada do arquivo: o texto dela vai para o programa como teclado (stdin), fica guardado por arquivo em `~/.local/state/nvim/rice-run/` e o `Ctrl+R` também funciona de dentro dela. O compilador nunca recebe a entrada. Se existirem exemplos na pasta do arquivo (`a.cpp` → `a1.in`/`a1.out`, `a2.in`/`a2.out`...), o `Ctrl+R` roda o programa com cada `.in`, compara com o `.out` ignorando espaços no fim da linha e linhas vazias no final, e mostra `OK` ou `ERRO` por caso, com diff (`-` esperado, `+` obtido) ou a mensagem do sanitizer; nesse modo a caixa de entrada é ignorada e cada caso tem limite de 10 s. Na caixa de entrada dá para pôr vários casos separados por uma linha `---`; `Alt+O` abre, no mesmo lugar, a caixa da saída esperada (também separada por `---`, guardada junto da entrada em `~/.local/state/nvim/rice-run/`). Com saída esperada preenchida ou mais de um caso na entrada, o `Ctrl+R` roda e compara caso a caso, e isso tem prioridade sobre os `a1.in` da pasta. `Alt+I` e `Alt+O` trocam entre as duas caixas, e repetir o mesmo atalho fecha. C++ compila com `-std=c++20 -O2 -Wall -Wextra -Wshadow -fsanitize=address,undefined -g`, e o UBSan para no primeiro erro (`UBSAN_OPTIONS=halt_on_error=1`). Arquivos que o `Ctrl+R` roda já abrem com entrada e saída à direita, e trocar de arquivo troca a entrada mostrada. `Alt+←` vai para o código e `Alt+→` para a entrada; na coluna da direita, `Alt+↑`/`Alt+↓` alternam entre entrada e saída, e no código continuam movendo a linha. O Neovim abre no modo inserção, e voltar ao código ou à entrada também entra nele; a saída fica no modo normal e não aceita digitação. `Ctrl+T` abre um Kitty em `~/Vscode`. Não há terminal embutido.
+### Fish, bat, fzf e fastfetch
+
+No Fish, `vim` abre o Neovim do projeto. `bat` (e o `man`, que usa o bat) segue as cores ANSI do Kitty com `BAT_THEME=ansi`. O `fzf` recebe a paleta do wallpaper, fundo transparente e marcas em ASCII (`>`, `*`, `-`). O `fastfetch` usa `config/fastfetch/config.jsonc` (logo ASCII, chaves no formato `[ OS     ]`) e a função `fastfetch` do Fish passa o tom do wallpaper. Tudo é atualizado a cada troca de paleta pelo `colors.fish`.
