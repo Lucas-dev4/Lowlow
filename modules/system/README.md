@@ -1,65 +1,288 @@
 # SISTEMA
 
-A base do LW: wallpaper, paleta, atalhos, perfil, bloqueio, tela de login, backups e diagnóstico. É obrigatório, não pode ser desligado.
+A base do LW: wallpaper, cores, atalhos, perfil, tela de bloqueio, tela de login, backups e diagnóstico. É o único módulo que não dá para desligar.
 
 Abre com `Super+BackSpace` ou `lw gui`.
 
+![SISTEMA: wallpapers](../../docs/prints/sistema-wallpapers.png)
+
+## O que faz
+
+Junta num lugar só tudo que muda a cara do sistema. Trocar o wallpaper gera uma paleta nova (Matugen) e espalha as cores para o LW, Kitty, Fish, Neovim, Waybar, Yazi, cliamp, tela de bloqueio e tela de login, tudo de uma vez e com trava. A paleta anterior fica guardada e volta com um clique. Os atalhos do Hyprland são editados com checagem de conflito e backup. Nada aqui mexe em senha, PAM ou boot.
+
+Na barra lateral fica o CURRENT (wallpaper, cores e perfil de agora); no rodapé, `SYNC ALL` (reaplica tudo em ordem) e `LOG` (o que cada troca fez, ao vivo).
+
 ## Telas
 
-| Tela | Para quê |
-|---|---|
-| WALLPAPERS | escolher e aplicar o wallpaper (a paleta vem junto) |
-| SHORTCUTS | ver, gravar e apagar atalhos do Hyprland |
-| PROFILES | trocar entre Minimal e Refined |
-| PALETTE | ver, gerar de novo e restaurar a paleta |
-| DOCTOR | conferir a sessão, os programas e os arquivos |
-| BACKUPS | listar backups e o comando que restaura cada um |
-| LOCK | aparência da tela de bloqueio (senha e PAM nunca mudam) |
-| GREETER | enviar o tema para a tela de login |
+### WALLPAPERS
 
-Na barra lateral fica o CURRENT (wallpaper, paleta e perfil de agora); no rodapé, SYNC ALL e LOG.
+A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato. Aplicar troca a imagem e gera as cores novas.
+
+**Exemplo:** quero um wallpaper escuro e só os meus favoritos. Aperto `F` para filtrar os favoritos, ando com as setas, `Enter` aplica. Achei um bom fora dos favoritos? `f` marca.
+
+### SHORTCUTS
+
+Todos os atalhos do Hyprland (os do sistema e os do projeto), agrupados, com uma descrição legível de cada um. Dá para gravar uma combinação nova, mudar o comando (quando é texto) e apagar.
+
+**Exemplo:** quero o Kitty em `Super+T`. Acho o atalho do Kitty com `/kitty`, aperto `r` e depois `Super+T`. Se a combinação já existir, ele avisa o conflito antes de gravar; se gravar, guarda um backup.
+
+### PROFILES
+
+Os dois perfis de aparência, mostrando só o que muda entre eles: **Minimal** (sem animações) e **Refined** (animações do Hyprland e do Noctalia).
+
+**Exemplo:** quero as animações de volta. `←`/`→` até Refined, `Enter`. Não gostei? `r` volta ao anterior.
+
+### PALETTE
+
+As cores de agora (base, ANSI do terminal e as da Waybar), uma prévia da Waybar e do Kitty, e a paleta anterior. Os botões de SCHEME geram as cores de novo com outro estilo do Matugen (neutral, tonal-spot, vibrant, expressive).
+
+**Exemplo:** as cores ficaram apagadas demais. Clico em `vibrant`. Piorou? `r` (RESTORE PREVIOUS, pede um segundo clique) volta. Clicar numa cor copia o hex.
+
+### DOCTOR
+
+O `lw doctor` com o progresso de verdade: uma linha por checagem, agrupadas, com `[ OK ]`, `[ WARN ]` ou `[ FAIL ]` e o motivo.
+
+**Exemplo:** a barra sumiu. Abro DOCTOR, `r` roda de novo, e vejo `[ FAIL ] Waybar active`. Aí é `Super+Ctrl+Alt+B` para reiniciar a Waybar.
+
+### BACKUPS
+
+Cada backup que existe, com o tipo e o comando certo para restaurar. Perfil e paleta anteriores voltam ali mesmo; restauração completa e tela de login ficam no terminal.
+
+**Exemplo:** uma instalação deixou algo estranho. Acho o `install-…` mais recente, `y` copia o comando, colo no terminal e rodo primeiro sem `--apply` para ver o que voltaria.
+
+### LOCK
+
+A prévia da tela de bloqueio com as cores atuais, o escurecimento do fundo (55 a 85%) e o teste real. Senha e PAM nunca mudam.
+
+**Exemplo:** o bloqueio ficou claro demais. `←`/`→` sobem o escurecimento; `t` faz um teste de verdade (a tela trava, a senha é a de sempre). Só depois de um teste no layout atual de monitores o `ACTIVATE` libera.
+
+### GREETER
+
+Compara o tema que está na tela de login com o tema atual, envia na hora e liga ou desliga o envio automático a cada troca de wallpaper.
+
+**Exemplo:** troquei o wallpaper e a tela de login ficou com as cores velhas. `s` envia agora; `a` liga o automático para não precisar mais.
+
+## Atalhos
+
+| Tecla | Onde | Faz |
+|---|---|---|
+| `Super+BackSpace` | qualquer lugar | abre o LW em SISTEMA (de novo, fecha) |
+| `Alt+1` | no LW | vai para SISTEMA |
+| `1`…`8` | SISTEMA | escolhe a tela |
+| `Ctrl+J` | no LW | esconde sem fechar |
+| `q` / `Esc` | no LW | fecha |
+| setas, `Enter` | WALLPAPERS | anda, aplica |
+| `f` / `F` / `/` | WALLPAPERS | favorita, filtra favoritos, busca |
+| `r` / `Enter` / `Del` / `/` | SHORTCUTS | grava combinação, edita, apaga, busca |
+| `←`/`→`, `Enter`, `r` | PROFILES | escolhe, aplica, volta o anterior |
+| `c` / `g` / `r` | PALETTE | compara, gera de novo, volta a anterior |
+| `r`, `←`/`→` | DOCTOR | roda de novo, troca de grupo |
+| `y` / `/` | BACKUPS | copia o comando, busca |
+| `←`/`→`, `t` | LOCK | escurecimento, teste real |
+| `s` / `a` | GREETER | envia, liga/desliga o automático |
+| `Super+Ctrl+Alt+W` | qualquer lugar | Waypaper (outro jeito de trocar o wallpaper) |
+| `Super+Ctrl+Alt+S` | qualquer lugar | `supers`, os atalhos no terminal |
+
+## Comandos `lw`
+
+Todos aceitam `--json` (menos `bt` e `wallpaper thumbs`) e devolvem `{"ok", "action", "data", "warnings"}`.
+
+Resumo do estado:
+
+```sh
+lw status --json
+```
+
+```json
+{"ok": true, "action": "status", "data": {"profile": "minimal", "generation": "current",
+ "generator": "matugen", "wallpaper": {"selected": "…/noite.png", "in_sync": true},
+ "lock": {"enabled": false, "tested": false}}, "warnings": []}
+```
+
+Wallpaper: listar e aplicar.
+
+```sh
+lw wallpaper list --json
+```
+
+```sh
+lw wallpaper apply ~/Imagens/Wallpapers/noite.png
+```
+
+Paleta: ver, gerar de novo com outro estilo, voltar a anterior.
+
+```sh
+lw palette show --json
+```
+
+```json
+{"ok": true, "action": "palette show", "data": {"generation": "current", "scheme": "neutral",
+ "colors": {"background": "#111612", "foreground": "#d9dfd5", "accent": "#a6b898", …},
+ "previous": null, "can_restore": false}, "warnings": []}
+```
+
+```sh
+lw palette regenerate --scheme vibrant
+```
+
+```sh
+lw palette restore
+```
+
+Perfil:
+
+```sh
+lw profile get --json
+```
+
+```json
+{"ok": true, "action": "profile get", "data": {"profile": "minimal", "choices": ["minimal", "refined"],
+ "differences": [{"setting": "hyprland animations", "minimal": "off", "refined": "on"}, …]}, "warnings": []}
+```
+
+```sh
+lw profile set refined
+```
+
+Reaplicar tudo em ordem (o `SYNC ALL`):
+
+```sh
+lw sync
+```
+
+Atalhos: listar, checar conflitos, ver e restaurar backups.
+
+```sh
+lw shortcuts list --json
+```
+
+```sh
+lw shortcuts check --json
+```
+
+```sh
+lw shortcuts backups --json
+```
+
+Tela de login:
+
+```sh
+lw greeter status --json
+```
+
+```sh
+lw greeter sync
+```
+
+```sh
+lw greeter auto on
+```
+
+Bloqueio (o `trial` trava a tela de verdade, por isso pede `--confirm`):
+
+```sh
+lw lock status --json
+```
+
+```sh
+lw lock dim 70
+```
+
+```sh
+lw lock trial --confirm
+```
+
+Backups:
+
+```sh
+lw backups list --json
+```
+
+```json
+{"ok": true, "action": "backups list", "data": {"backups": [{"name": "install-20261124-215626-347426",
+ "kind": "files", "command": "python3 scripts/restore.py backups/install-20261124-215626-347426", …}]}, "warnings": []}
+```
+
+Diagnóstico:
+
+```sh
+lw doctor
+```
+
+```
+[ OK ] Waybar active — 1297
+[ OK ] Kitty opacity — 0.85
+[ WARN ] Neovim colors (pywal.nvim) — missing; run rice sync
+```
+
+Bluetooth no terminal (`Enter` conecta, `s` procura, `p` pareia, `t` confia, `d` esquece, `o` liga o adaptador):
+
+```sh
+lw bt
+```
 
 ## Dependências
 
 Obrigatórias (valem também para o núcleo do LW):
 
-```
+```sh
 sudo pacman -S --needed quickshell hyprland noctalia matugen waypaper kitty fish neovim lua python-pillow ttf-jetbrains-mono-nerd
 ```
 
-Opcionais: `waybar` (a barra), `wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETTE e BACKUPS), `bluez-utils` (`lw bt`).
-
 O `waypaper` está no repositório do CachyOS; no Arch puro ele vem do AUR.
 
-**Noctalia e Quickshell:** o LW usa o `noctalia` do extra (shell próprio, sem Quickshell; é quem responde ao `noctalia msg`) e o `quickshell` do extra, para a janela. O `noctalia-shell` (repositório cachyos e AUR) é outro programa: depende do `noctalia-qs`, um fork do Quickshell que conflita com o `quickshell`. Com o `noctalia-qs` ou o `noctalia-shell` instalados, o `lw doctor` mostra o conflito e o `lw setup` não pede nem `quickshell` nem `noctalia`: a troca é à mão.
+Opcionais:
 
-`lw setup` mostra o que falta de cada módulo e instala depois de confirmar; `lw modules deps sistema` mostra o mesmo no terminal.
+```sh
+sudo pacman -S --needed waybar wireplumber wl-clipboard bluez-utils
+```
 
-## Comandos
+`waybar` (a barra), `wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETTE e BACKUPS), `bluez-utils` (`lw bt`).
 
-Todos aceitam `--json`, menos `bt` e `wallpaper thumbs`.
+Para ver o que falta, com o comando pronto:
 
-| Comando | O que faz |
-|---|---|
-| `lw status` | resumo: perfil, paleta, wallpaper, bloqueio |
-| `lw wallpaper list` · `apply ARQUIVO` · `thumbs` | lista, aplica, gera miniaturas (uma linha JSON por imagem) |
-| `lw palette show` · `regenerate [--scheme NOME]` · `restore` | paleta atual, gerar de novo, voltar a anterior |
-| `lw profile get` · `set minimal\|refined` · `restore` | perfil de aparência |
-| `lw greeter status` · `sync` · `auto on\|off` | tema na tela de login |
-| `lw sync` | reaplica tudo em ordem (o SYNC ALL) |
-| `lw shortcuts list` · `check` · `backups` · `set` · `delete` · `restore` | atalhos do Hyprland, com backup |
-| `lw backups list` | backups e como restaurar cada um |
-| `lw lock status` · `check` · `update` · `dim NÍVEL` · `restore` | aparência do bloqueio |
-| `lw lock trial --confirm` · `activate --confirm` | teste real e ativação (o `trial` bloqueia a tela) |
-| `lw bt` | menu de Bluetooth no terminal |
+```sh
+lw modules deps sistema
+```
+
+## Problemas comuns
+
+**O `lw setup` não pede `quickshell` nem `noctalia`, e o doctor fala em conflito.** Você tem o `noctalia-shell` (ou o `noctalia-qs`) instalado. Ele é outro programa e usa um fork do Quickshell que conflita com o `quickshell` que o LW precisa. A troca é à mão: tire o `noctalia-shell` e instale `noctalia` e `quickshell` do repositório extra.
+
+**Troquei o wallpaper e alguma coisa ficou com a cor velha.** Uma troca feita por fora (direto pelo Noctalia, por exemplo) pula o gancho do tema. Reaplique tudo:
+
+```sh
+lw sync
+```
+
+**Fish ou Neovim abertos antes da instalação não mudam de cor.** Abra um novo. No Neovim já aberto, `:source ~/.config/nvim/init.lua` uma vez.
+
+**O `ACTIVATE` do LOCK não libera.** Ele só libera depois de um `TRIAL LOCK` no layout atual de monitores; ligar ou tirar um monitor invalida o teste. Faça o teste de novo.
+
+**A tela de bloqueio deu problema e não consigo entrar.** Vá para um TTY (`Ctrl+Alt+F3`), entre e rode:
+
+```sh
+lw lock-restore
+```
+
+**Gravar atalho em SHORTCUTS não pega a combinação com Super.** Enquanto grava, o LW entra num submapa vazio do Hyprland (`lw-record`) para a combinação chegar na janela. Se ele não estiver carregado, recarregue o Hyprland (`hyprctl reload`). Toda combinação precisa de Super. `Esc` cancela, e depois de 10 s ele cancela sozinho.
+
+**O doctor diz que um arquivo não bate com o repositório.** Alguém editou o arquivo instalado em vez do do projeto. Veja a diferença e reinstale:
+
+```sh
+python3 scripts/install.py
+```
 
 ## Onde fica
 
-- Telas e gancho: `gui/screens/` (`SystemModule.qml`)
-- Comandos: `extras/cmd_system.py`; a lógica continua em `extras/theme/`, `shortcuts.py`, `lockscreen.py`, `backups.py` e `bluetooth.py`
+- Telas: `gui/screens/` (o gancho é `SystemModule.qml`)
+- Comandos: `extras/cmd_system.py`; a lógica em `extras/theme/`, `shortcuts.py`, `lockscreen.py`, `backups.py`, `doctor.py` e `bluetooth.py`
 - Config, em `~/.config/lw/config.toml` (vale na próxima abertura do LW):
 
 ```toml
 [system]
 fullscreen = true     # o padrão; false abre a janela flutuante
 ```
+
+- Estado: `~/.local/state/rice-minimal/theme/` (paletas, `actions.jsonl` do LOG, esquema escolhido) e `~/.local/state/rice-minimal/gui/` (favoritos e descrições de atalhos)
+- Miniaturas: `~/.cache/rice-minimal/thumbs` (pode apagar à vontade)

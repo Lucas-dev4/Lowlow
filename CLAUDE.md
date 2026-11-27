@@ -27,6 +27,7 @@ O LW está virando um produto modular. Ordem e prompts em `SESSOES.md`; o contra
 - Uma tarefa por sessão. Em tarefa grande: **plano primeiro, espere meu ok, depois código.**
 - Dados pessoais (caminhos como `~/Músicas`, `~/Jogos/ROMs`, listas de jogos) saem do código para `~/.config/lw/config.toml`, com o valor atual como padrão.
 - Se o contrato de módulo não der conta de algo, pare e me diga; não contorne mexendo no núcleo.
+- Toda sessão que criar ou mudar um módulo atualiza o README dele (`modules/<id>/README.md`) seguindo o modelo de `docs/modelo-modulo.md`.
 - No fim da sessão: testes passando (fora a baseline), um commit na branch `modulos` com mensagem em pt-BR no estilo do log (`feat(musica): …`, `refactor(lw): …`), e um resumo de 5 linhas do que mudou e do que ficou pendente.
 
 ## Estilo

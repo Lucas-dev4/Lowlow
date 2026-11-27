@@ -1,62 +1,261 @@
 # JOGOS
 
-Biblioteca, backlog e tempo de jogo: Steam, jogos de Windows (Wine ou Proton-GE), Hydra e emuladores.
+Biblioteca, backlog e tempo de jogo num lugar só: Steam, jogos de Windows (Wine ou Proton-GE), downloads do Hydra e emuladores, com horas contadas por sessão e recomendações do que jogar.
 
 Abre com `Super+G` ou `lw games`.
 
+![JOGOS: biblioteca](../../docs/prints/jogos-biblioteca.png)
+
+## O que faz
+
+Ao entrar em JOGOS, o LW procura jogos em segundo plano: Steam (todas as bibliotecas, com capas e horas), Hydra, ROMs (uma subpasta por console) e o que você adicionou à mão. A procura só acrescenta e atualiza; status, horas e notas nunca mudam, e jogo que some fica marcado como sumido.
+
+Lançar um jogo pelo LW abre uma sessão: um vigia separado conta o tempo enquanto o jogo roda, mesmo com o LW fechado, e fecha a sessão quando o jogo fecha. Uma sessão por vez. A Waybar mostra o jogo e o tempo (`● 0:12 título`).
+
+Os dados ficam em `~/.local/share/lw/games.json`, e só o `extras/games.py` escreve nele (com trava e escrita atômica).
+
 ## Telas
 
-| Tela | Para quê |
-|---|---|
-| BIBLIOTECA | a grade de capas: buscar, filtrar, abrir a ficha, adicionar (`a`), instalar (`i`), procurar de novo (`r`) |
-| BACKLOG | quero jogar, jogando, zerado e largado; arrastar ou `Shift+setas` muda a coluna e a prioridade |
-| DESEMPENHO | horas, semanas, mais jogados, zerados e recomendações |
-| EMULADORES | resolução, tela cheia, vsync, FPS e o controle de cada emulador |
+### BIBLIOTECA
 
-A ficha do jogo, INSTALAR e a tela de lançamento abrem por cima da janela. Na barra lateral ficam as fontes e a sessão de agora. Entrar em JOGOS procura jogos uma vez por janela.
+A grade de capas com filtros (todos, jogando, quero jogar, zerado, largado), busca, o último jogado em destaque com `▶ JOGAR` e os números do topo (horas, zerados). Abrir um jogo mostra a ficha: horas, sessões, notas, como ele roda (Proton-GE, gamescope, mangohud, gamemode) e os dados do IGDB.
 
-## Sessão
+**Exemplo:** baixei um jogo pelo Hydra. Aperto `i` (INSTALAR): ele aparece em "prontos para jogar", `Enter` escolhe o executável certo e o jogo entra com prefixo próprio e Proton-GE ligado. Se for um instalador (`setup.exe`), o mesmo `Enter` roda a instalação num prefixo novo e depois pergunta qual `.exe` é o jogo.
 
-Ao lançar, o LW põe `LW_GAME_ID` no ambiente do jogo e inicia um vigia separado (`games.py watch`). A sessão abre quando um processo com essa variável aparece e fecha quando o último some. A contagem segue com o LW fechado; se o vigia morrer, a sessão volta ou fecha na próxima abertura. Uma sessão por vez. Não há tempo mínimo; o fim tem até 2 s de erro. Abaixo de 1 h a ficha, a BIBLIOTECA e o DESEMPENHO mostram minutos, e uma sessão que termina com o LW fechado é avisada quando ele abre.
+### BACKLOG
 
-Jogo da Steam é lançado sem o `LW_GAME_ID`, porque uma Steam fechada abre por esse comando, o herdaria e ficaria aberta depois do jogo. A sessão dele vive enquanto existir o `reaper SteamLaunch AppId=<ID>` que a Steam põe na frente do jogo, ou um processo com o `SteamAppId`; o PARAR nunca alcança o cliente.
+Quatro colunas: quero jogar, jogando, zerado e largado. A ordem dentro de cada coluna é a prioridade.
 
-Emulador que esconde o próprio ambiente (o Ryujinx) conta pelo `sh` que o LW deixa na frente dele com o `LW_GAME_ID`; o PARAR alcança os processos escondidos da sessão que o LW criou para aquele jogo, e só dela.
+![JOGOS: backlog](../../docs/prints/jogos-backlog.png)
+
+**Exemplo:** terminei um jogo. Seleciono ele e aperto `Shift+→` até "zerado"; a data fica gravada. Quero jogar outro logo em seguida? `Shift+↑` sobe ele no topo de "quero jogar". Arrastar com o mouse também funciona.
+
+### DESEMPENHO
+
+Horas jogadas, zerados, 100%, sessões, horas no mês e média por semana; as últimas 8 semanas em barras; os mais jogados; zerados e 100% com data. Embaixo, recomendações: do seu backlog (os dos gêneros em que você mais joga, os mais curtos primeiro) e de fora (jogos parecidos, pelo IGDB, com o motivo e um aviso se talvez não rodem no seu PC).
+
+![JOGOS: desempenho](../../docs/prints/jogos-desempenho.png)
+
+**Exemplo:** quero saber o que jogar agora. Olho "próximo do backlog". Uma sugestão de fora que já joguei? Passo o mouse e clico em `✓ joguei`; uma que não quero, `✕ não quero`. Clicar na sugestão abre a página dela no IGDB.
+
+### EMULADORES
+
+Ajustes rápidos de PCSX2, Dolphin, PPSSPP, RetroArch, Ryujinx, shadPS4 e Azahar, gravados na configuração de cada um (com backup): resolução, tela cheia, vsync e FPS na tela. O painel CONTROLE mostra o controle conectado, a bateria e se ele tem mapeamento.
+
+**Exemplo:** meu controle genérico não funciona nos jogos. Aperto `t` para ver se os botões chegam; se chegam, `m` mapeia passo a passo (aperte o botão pedido, `s` pula, `Esc` cancela) e grava em `~/.local/share/lw/controllers.txt`. Vale a partir do próximo jogo.
+
+## Atalhos
+
+| Tecla | Onde | Faz |
+|---|---|---|
+| `Super+G` | qualquer lugar | abre o LW em JOGOS (de novo, fecha; a sessão de jogo nunca para) |
+| `Alt+3` | no LW | vai para JOGOS |
+| `1`…`4` | JOGOS | escolhe a tela |
+| setas / `Enter` | BIBLIOTECA | anda, abre a ficha |
+| `Tab` / `/` | BIBLIOTECA | troca o filtro, busca |
+| `i` / `a` / `r` | BIBLIOTECA | instalar, adicionar à mão, procurar de novo |
+| `Enter` (na ficha) | BIBLIOTECA | joga |
+| setas / `Enter` | BACKLOG | anda, abre a ficha |
+| `Shift+←→` / `Shift+↑↓` | BACKLOG | muda de coluna, muda a prioridade |
+| clique / passar o mouse | DESEMPENHO | abre no IGDB; `✓ joguei` / `✕ não quero` |
+| `↑↓` / `←→` | EMULADORES | emulador, resolução |
+| `f` / `v` / `p` | EMULADORES | tela cheia, vsync, FPS na tela |
+| `c` / `t` / `m` | EMULADORES | controle como player 1, testar, mapear |
+
+## Comandos `lw`
+
+Todos aceitam `--json`, menos o `emu pad-watch`, que imprime uma linha JSON por evento.
+
+Abrir o LW em JOGOS:
+
+```sh
+lw games
+```
+
+Procurar jogos em todas as fontes:
+
+```sh
+lw game scan --json
+```
+
+A biblioteca:
+
+```sh
+lw game list --json
+```
+
+```json
+{"ok": true, "action": "game list", "data": {"games": [{"id": "wine:exemplo0", "title": "Cavernas de Sal",
+  "source": "wine", "status": "playing", "hours": 31.5, "est_hours": 50, "fav": true,
+  "sessions": [{"start": 1795637473, "end": 1795642873}, …], …}, …]}, "warnings": []}
+```
+
+O que está rodando agora:
+
+```sh
+lw game running --json
+```
+
+```json
+{"ok": true, "action": "game running", "data": {"running": []}, "warnings": []}
+```
+
+Adicionar um jogo de Windows à mão:
+
+```sh
+lw game add --exe ~/Games/jogo/jogo.exe --title "Nome do Jogo"
+```
+
+Mudar um campo (status, notas, prefixo, id da Steam para as correções do Proton, id do IGDB):
+
+```sh
+lw game set ID status=done
+```
+
+```sh
+lw game set ID steam_appid=123456
+```
+
+Lançar e parar:
+
+```sh
+lw game launch ID
+```
+
+```sh
+lw game stop ID
+```
+
+Instaladores de Windows nas pastas de download, e instalar um:
+
+```sh
+lw game installers --json
+```
+
+```sh
+lw game install ~/Downloads/setup.exe --name "Nome do Jogo"
+```
+
+O que dá para usar no lançamento:
+
+```sh
+lw game tools --json
+```
+
+```json
+{"ok": true, "action": "game tools", "data": {"gamemode": true, "mangohud": true, "proton": true, "gamescope": true}, "warnings": []}
+```
+
+Capas, tempo para zerar e jogos parecidos pelo IGDB (precisa da chave, veja Problemas comuns):
+
+```sh
+lw game meta --json
+```
+
+O seu hardware e os jogos da lista contra ele:
+
+```sh
+lw compat scan --json
+```
+
+```json
+{"ok": true, "action": "compat scan", "data": {"cpu": "Intel(R) Core(TM) i5-10400F CPU @ 2.90GHz", "threads": 12,
+  "ram_gb": 23.3, "gpu": "NVIDIA Corporation TU106 [GeForce GTX 1650]", "vram_gb": 4.0,
+  "disk": {"free_gb": 11.7, "source": "home", …}}, "warnings": []}
+```
+
+```sh
+lw compat check --json
+```
+
+Emuladores e controle:
+
+```sh
+lw emu list --json
+```
+
+```json
+{"ok": true, "action": "emu list", "data": {"emulators": [{"id": "pcsx2", "name": "PCSX2", "system": "PS2",
+  "installed": false, "has_config": false, "settings": [{"key": "res", "label": "resolução", "value": 1, …}, …]}, …]}, "warnings": []}
+```
+
+```sh
+lw emu set pcsx2 res 3
+```
+
+```sh
+lw emu pads --json
+```
 
 ## Dependências
 
-Nenhuma é obrigatória: sem elas a lista abre, e só some o que está ao lado.
+Nenhuma é obrigatória: sem elas a biblioteca abre, e só some o que está ao lado.
 
-```
+```sh
 sudo pacman -S --needed wine umu-launcher steam gamemode mangohud gamescope retroarch dolphin-emu ppsspp ryujinx pciutils zenity
 ```
 
 `wine` (instalar e rodar sem Proton), `umu-launcher` (Proton-GE), `steam`, `gamemode`/`mangohud`/`gamescope` (opções da ficha), `retroarch` (NES a PS1), `dolphin-emu` (GameCube e Wii), `ppsspp` (PSP), `ryujinx` (Switch), `pciutils` (placa de vídeo no `lw compat`), `zenity` (escolher arquivos).
 
-O `ryujinx` está no repositório do CachyOS; no Arch puro ele vem do AUR. PCSX2, Azahar e shadPS4 entram como AppImage em `emulator_dirs`.
+Para jogos de 32 bits com mangohud e gamemode:
 
-## Comandos
+```sh
+sudo pacman -S --needed lib32-mangohud lib32-gamemode
+```
 
-Todos aceitam `--json`, menos `emu pad-watch`, que imprime uma linha JSON por evento.
+O `ryujinx` está no repositório do CachyOS; no Arch puro ele vem do AUR. PCSX2, Azahar e shadPS4 entram como AppImage em `~/Jogos/Emuladores` (o mais novo de cada).
 
-| Comando | O que faz |
-|---|---|
-| `lw games` | abre o LW em JOGOS |
-| `lw game scan` · `list` · `running` | procura jogos em todas as fontes; a biblioteca; o que está rodando |
-| `lw game add --exe ARQUIVO [--prefix PASTA] [--title NOME] [--args TEXTO]` · `remove ID` | um jogo à mão |
-| `lw game set ID CAMPO=VALOR…` · `arrange STATUS ID…` | muda campos; a ordem de uma coluna do backlog |
-| `lw game launch ID` · `stop ID` · `recover` · `seen FIM` | inicia, pede para fechar, retoma ou fecha a sessão que ficou aberta (e diz a que terminou sem ninguém ver), marca como avisada |
-| `lw game installers` · `install SETUP [--name NOME]` · `install-add SETUP EXE` · `install-forget SETUP` | instaladores de Windows |
-| `lw game add-ready EXE --name NOME` | um jogo que veio pronto (download do Hydra) |
-| `lw game meta [--all] [ID…]` · `played-add IGDB` · `rec-hide IGDB\|--clear` | IGDB e recomendações |
-| `lw game tools` · `prefixes` | o que há para lançar (gamemode, mangohud, Proton, gamescope); prefixos do Wine |
-| `lw compat scan` · `check` | o hardware; os jogos da lista contra ele |
-| `lw emu list` · `set EMULADOR CHAVE VALOR` · `apply-pad EMULADOR` | ajustes dos emuladores, com backup |
-| `lw emu pads` · `pad-watch EVENTO` · `pad-save GUID NOME BOTÃO=VALOR…` | o controle |
+Para ver o que falta:
 
-## Config
+```sh
+lw modules deps jogos
+```
 
-Em `~/.config/lw/config.toml` (estes são os padrões):
+## Problemas comuns
+
+**Meu controle não funciona no jogo.** O jogo só enxerga como controle de Xbox o que o SDL reconhece. Controle genérico no modo HID precisa de um mapeamento: EMULADORES → `m`. Se o controle tiver modo XInput/PC, ligar esse modo também resolve.
+
+**O jogo da Steam continua contando tempo depois de fechar.** A sessão de um jogo da Steam vive enquanto o processo que a Steam põe na frente dele existir. Se o Proton demorar para sair, esse tempo conta. O LW lança a Steam sem a marca da sessão para a Steam não ficar presa nela.
+
+**Um jogo com Proton perdeu o save que estava em `~/Documentos`.** O Proton usa o usuário `steamuser` dentro do prefixo. Aponte a pasta de documentos dele para a sua (troque `PREFIXO` pelo prefixo do jogo):
+
+```sh
+ln -s ~/Documentos PREFIXO/drive_c/users/steamuser/Documents
+```
+
+(Se a pasta `Documents` já existir lá, mova o conteúdo antes.)
+
+**O jogo de Windows precisa de correções específicas.** Diga ao LW o id da Steam do jogo; o umu aplica as correções conhecidas dele:
+
+```sh
+lw game set ID steam_appid=123456
+```
+
+**A capa ou as informações do IGDB vieram de outro jogo.** Corrija o id e consulte de novo:
+
+```sh
+lw game set ID igdb_id=1234
+```
+
+```sh
+lw game meta ID
+```
+
+**DESEMPENHO não mostra jogos parecidos.** Falta a chave do IGDB (gratuita, da Twitch). Crie `~/.config/lw/igdb.json` com `client_id` e `client_secret` e proteja o arquivo:
+
+```sh
+chmod 600 ~/.config/lw/igdb.json
+```
+
+**Uma instalação ficou como "falhou".** O processo do instalador sumiu (reboot ou encerrado). O log está em `~/Games/<nome>/lw-install.log`. `d` em INSTALAR apaga só o registro; o prefixo continua lá.
+
+**Uma ROM `.iso` abre no emulador errado.** A extensão não diz o console. Ponha a ROM na subpasta do console certo em `~/Jogos/ROMs/` (`ps2`, `psp`, `gamecube`, `wii`…).
+
+## Onde fica
+
+- Telas: `gui/arcade/` (o gancho é `GamesModule.qml`); `gui/Games.qml` guarda a biblioteca na janela
+- Comandos: `extras/cmd_games.py`; a lógica em `extras/games.py`, `compat.py` e `emulators.py`
+- Config, em `~/.config/lw/config.toml` (estes são os padrões):
 
 ```toml
 [games]
@@ -68,13 +267,8 @@ prefix_dir = "~/Games"                         # prefixos do Wine que o LW cria
 retroarch = "retroarch"
 cores_dir = "/usr/lib/libretro"
 emulators = {}                                 # comando por extensão: ".xyz" = "emu {rom}"
-compat_list = "extras/games-list.json"         # jogos já jogados e mistério
+compat_list = "extras/games-list.json"         # jogos já jogados e a lista de desafios
 ```
 
-BIOS e saves são de cada emulador: o LW não mexe neles. A chave do IGDB fica à parte, em `~/.config/lw/igdb.json`.
-
-## Onde fica
-
-- Telas e gancho: `gui/arcade/` (`GamesModule.qml`); `gui/Games.qml` (a biblioteca na janela)
-- Comandos: `extras/cmd_games.py`; a lógica continua em `extras/games.py`, `compat.py` e `emulators.py`
-- Dados: `~/.local/share/lw/` (`games.json`, `covers/`, `controllers.txt`, `last-launch.log`); backups dos emuladores em `~/.local/state/rice-minimal/emulators/`
+- Dados: `~/.local/share/lw/` (`games.json`, `covers/`, `controllers.txt`, `last-launch.log`); chave do IGDB em `~/.config/lw/igdb.json`; backups dos emuladores em `~/.local/state/rice-minimal/emulators/`
+- BIOS e saves são de cada emulador: o LW não mexe neles.
