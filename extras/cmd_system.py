@@ -11,6 +11,7 @@ import tempfile
 from theme import theme, profiles
 import backups
 import lockscreen
+import settings
 import shortcuts
 
 THUMBS = Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'rice-minimal/thumbs'
@@ -267,6 +268,25 @@ def profile_set(name):
     return {**profile_get(),'changed':True},[]
 
 
+# Editores do lw setup: id gravado em [system] editor → nome na tela.
+EDITORS={'neovim':'Neovim','vscode':'VSCode'}
+
+
+def editor_get():
+    """O editor escolhido (lw setup) e as opções; um valor desconhecido na config vira aviso."""
+    chosen=settings.get('system','editor')
+    data={'editor':chosen,'name':EDITORS.get(chosen,chosen),
+          'choices':[{'id':key,'name':name} for key,name in EDITORS.items()]}
+    return data,([] if chosen in EDITORS else [f'editor desconhecido na config: {chosen} (opções: {", ".join(EDITORS)})'])
+
+
+def editor_set(name):
+    """Grava o editor em [system] editor do config.toml (backup, temp + rename). Não instala nada."""
+    result=settings.set_value('system','editor',name)
+    data,_=editor_get()
+    return {**data,'changed':result['changed'],'backup':result['backup']}
+
+
 def profile_restore():
     """Volta para o perfil anterior."""
     name=previous_profile()
@@ -408,6 +428,9 @@ def register(actions,common):
     add(profile,'get',lambda args: profile_get())
     add(profile,'set',lambda args: profile_set(args.name)).add_argument('name',choices=['minimal','refined'])
     add(profile,'restore',lambda args: profile_restore())
+    editor=group('editor')
+    add(editor,'get',lambda args: editor_get())
+    add(editor,'set',lambda args: editor_set(args.name)).add_argument('name',choices=list(EDITORS))
     greeter=group('greeter')
     add(greeter,'status',lambda args: theme.greeter_status())
     add(greeter,'sync',lambda args: greeter_sync())

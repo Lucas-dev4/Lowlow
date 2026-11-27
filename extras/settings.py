@@ -1,8 +1,10 @@
 """Escolhas do usuário: ~/.config/lw/config.toml por cima dos padrões dos manifestos."""
-# settings.py — lê a config do LW (contrato em docs/modulos.md). Só grava a escolha dos módulos ligados
-# (set_module), uma linha de [modules], com backup em ~/.local/state/rice-minimal/lw/backups.
+# settings.py — lê a config do LW (contrato em docs/modulos.md). Só grava uma linha por vez: a escolha dos
+# módulos ligados (set_module, em [modules]) ou de uma chave de config (set_value, ex.: o editor do lw setup),
+# com backup em ~/.local/state/rice-minimal/lw/backups.
 # Arquivo ou chave ausente = padrão do manifesto. Arquivo quebrado ou tipo errado também:
 # vale o padrão e o problema aparece em problems(), que o "lw doctor" mostra.
+import json
 import os
 from pathlib import Path
 import re
@@ -115,31 +117,38 @@ def module_problems(table, known):
 
 def switched(text, module, on):
     """O texto do config.toml com o módulo ligado ou desligado; o resto tem que ficar igual."""
-    line = f'{module} = {str(on).lower()}'
+    return assigned(text, 'modules', module, on)
+
+
+def assigned(text, table, key, value):
+    """O texto do config.toml com table.key = value (texto ou true/false); o resto tem que ficar igual."""
+    shown = str(value).lower() if isinstance(value, bool) else json.dumps(value, ensure_ascii=False)
+    line = f'{key} = {shown}'
     before = tomllib.loads(text)
     end = '\r\n' if '\r\n' in text else '\n'
     rows = text.split('\n')
-    start = next((i for i, row in enumerate(rows) if HEADER.match(row)), None)
+    header = HEADER if table == 'modules' else re.compile(rf'\s*\[\s*{re.escape(table)}\s*\]\s*(#.*)?$')
+    start = next((i for i, row in enumerate(rows) if header.match(row)), None)
     if start is None:
         gap = '' if not text else end if text.endswith('\n') else end + end
-        new = f'{text}{gap}[modules]{end}{line}{end}'
+        new = f'{text}{gap}[{table}]{end}{line}{end}'
     else:
         stop = next((i for i in range(start + 1, len(rows)) if re.match(r'\s*\[', rows[i])), len(rows))
-        key = re.compile(rf"""(\s*(?:{module}|"{module}"|'{module}')\s*=\s*)("[^"]*"|'[^']*'|[^\s#]+)""")
-        at = next((i for i in range(start + 1, stop) if key.match(rows[i])), None)
+        pattern = re.compile(rf"""(\s*(?:{key}|"{key}"|'{key}')\s*=\s*)("[^"]*"|'[^']*'|[^\s#]+)""")
+        at = next((i for i in range(start + 1, stop) if pattern.match(rows[i])), None)
         if at is not None:
-            rows[at] = key.sub(lambda m: m.group(1) + str(on).lower(), rows[at], count=1)
+            rows[at] = pattern.sub(lambda m: m.group(1) + shown, rows[at], count=1)
         elif start + 1 == len(rows):      # o cabeçalho é a última linha, sem quebra no fim
             rows.append(line)
         else:
             rows.insert(start + 1, line + end[:-1])
         new = '\n'.join(rows)
     try:
-        good = tomllib.loads(new) == dict(before, modules=dict(before.get('modules', {}), **{module: on}))
+        good = tomllib.loads(new) == dict(before, **{table: dict(before.get(table, {}), **{key: value})})
     except (TypeError, ValueError):
         good = False
     if not good:
-        raise ValueError(f'não consegui mudar só essa linha; ponha à mão, em [modules]: {line}')
+        raise ValueError(f'não consegui mudar só essa linha; ponha à mão, em [{table}]: {line}')
     return new
 
 
@@ -185,6 +194,31 @@ def set_module(name, on):
         if isinstance(table, dict) and table.get(module, m.get('default', True)) is on:
             return data
         new = switched(text, module, on)
+    except ValueError as exc:
+        raise ValueError(f'{path()}: {exc}') from exc
+    if target.exists():
+        data['backup'] = backup(target)
+    write(target, new)
+    data['changed'] = True
+    return data
+
+
+def set_value(module, key, value):
+    """Grava a escolha de uma chave de config do módulo (ex.: system.editor), com backup e temp + rename."""
+    spec = manifest(module).get(key)
+    if spec is None:
+        raise ValueError(f'{module}: chave de config desconhecida: {key}')
+    reason = wrong(value, spec['default'])
+    if reason:
+        raise ValueError(f'{module}.{key}: {reason}')
+    data = {'module': module, 'key': key, 'value': value, 'changed': False, 'backup': None}
+    target = path().resolve()      # um link simbólico continua sendo link
+    try:
+        text = target.read_bytes().decode() if target.exists() else ''
+        table = tomllib.loads(text).get(module, {})
+        if isinstance(table, dict) and table.get(key, spec['default']) == value:
+            return data
+        new = assigned(text, module, key, value)
     except ValueError as exc:
         raise ValueError(f'{path()}: {exc}') from exc
     if target.exists():

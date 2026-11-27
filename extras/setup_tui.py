@@ -1,9 +1,10 @@
 """lw setup: escolher os módulos e instalar o que falta, para quem acabou de baixar o LW."""
 # setup_tui.py — a TUI do "lw setup", em curses, com as peças de ui.py (mesma moldura e destaque do "lw").
 # Painel principal: os módulos; Espaço liga/desliga (SISTEMA é fixo). Mini painel: as dependências do
-# módulo selecionado; Espaço marca o que instalar. Embaixo, o comando exato e o mapa das teclas.
-# Não tem lógica: tudo é "lw modules … --json". Instalar só roda depois de confirmar, fora do curses,
-# para o sudo pedir a senha no terminal.
+# módulo selecionado; Espaço marca o que instalar. Abaixo dos módulos, o editor (e troca entre Neovim e
+# VSCode; muda as dependências de SISTEMA). Embaixo, o comando exato e o mapa das teclas.
+# Não tem lógica: tudo é "lw modules … --json" ou "lw editor … --json". Instalar só roda depois de
+# confirmar, fora do curses, para o sudo pedir a senha no terminal.
 import curses
 import json
 from pathlib import Path
@@ -12,8 +13,8 @@ import sys
 import ui
 
 RICE = Path(__file__).resolve().parent/'rice.py'
-KEYS = {'modules': 'Tab dependências  ↑↓ mover  Espaço liga/desliga  i instalar marcadas  q sair',
-        'deps': 'Tab módulos  ↑↓ mover  Espaço marca/desmarca  i instalar marcadas  q sair'}
+KEYS = {'modules': 'Tab dependências  ↑↓ mover  Espaço liga/desliga  e editor  i instalar marcadas  q sair',
+        'deps': 'Tab módulos  ↑↓ mover  Espaço marca/desmarca  e editor  i instalar marcadas  q sair'}
 
 
 def call(*argv):
@@ -61,6 +62,9 @@ class Setup:
         if not result.get('ok'):
             raise RuntimeError(result['error']['message'])
         self.modules = result['data']
+        # Sem o lw editor (lw antigo), a linha EDITOR some e o resto segue.
+        result = self.run('editor', 'get')
+        self.editor = result['data'] if result.get('ok') else None
 
     def module(self):
         return self.modules[self.index]
@@ -107,6 +111,25 @@ class Setup:
             return
         m['enabled'] = result['data']['enabled']
         self.message = f'[ OK ] {m["name"]} ' + ('ligado' if m['enabled'] else 'desligado') + ' · vale na próxima abertura do LW'
+
+    def toggle_editor(self):
+        """Troca entre os editores; as dependências de SISTEMA passam a ser as do escolhido."""
+        if not self.editor:
+            self.message = 'este lw não tem a escolha de editor'
+            return
+        ids = [c['id'] for c in self.editor['choices']]
+        new = ids[(ids.index(self.editor['editor']) + 1) % len(ids)] if self.editor['editor'] in ids else ids[0]
+        result = self.run('editor', 'set', new)
+        if not result.get('ok'):
+            self.message = '[ FAIL ] ' + result['error']['message']
+            return
+        self.editor = result['data']
+        self.deps.pop('system', None)
+        self.marks.pop('system', None)
+        self.plans = {k: v for k, v in self.plans.items() if k[0] != 'system'}
+        if self.module()['id'] == 'system':
+            self.row = self.offset = 0
+        self.message = f'[ OK ] editor: {self.editor["name"]} · as dependências de SISTEMA mudaram'
 
     def toggle_mark(self):
         deps = self.dependencies()
@@ -176,6 +199,11 @@ class Setup:
             here = pos == self.index
             ui.text(self.screen, 3 + pos, 2, ('> ' if here else '  ') + line,
                     ui.selected() if here and self.focus == 'modules' else curses.A_BOLD if here else 0)
+        if self.editor:
+            row = 4 + len(self.modules)
+            ui.text(self.screen, row, 2, 'EDITOR', curses.A_BOLD)
+            ui.text(self.screen, row + 1, 2, '  ' + '  '.join(('(•) ' if c['id'] == self.editor['editor'] else '( ) ') + c['name']
+                                                         for c in self.editor['choices']))
         m = self.module()
         x = left + 3
         ui.text(self.screen, 2, x, 'DEPENDÊNCIAS', accent('deps'))
@@ -227,6 +255,8 @@ class Setup:
                 self.toggle_module() if self.focus == 'modules' else self.toggle_mark()
             elif key in (ord('i'), ord('I')):
                 self.install()
+            elif key in (ord('e'), ord('E')):
+                self.toggle_editor()
             elif key == curses.KEY_RESIZE:
                 self.screen.erase()
 

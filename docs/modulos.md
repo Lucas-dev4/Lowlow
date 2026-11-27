@@ -18,7 +18,7 @@ Não é um sistema de plugins. Todo módulo mora neste repositório, o conjunto 
 
 As telas e a lógica existentes **não mudam de lugar**: `gui/screens`, `gui/player`, `gui/arcade` e `extras/*.py` ficam onde estão. Mover tudo para `modules/<id>/` quebraria os imports `qs.player`/`qs.arcade`, o `sys.path` dos testes e o histórico, sem ganho visível. Módulo novo usa `gui/<id>/`.
 
-O **núcleo** é o que existe com qualquer módulo: `shell.qml`, `Theme.qml`, `Status.qml`, `gui/components/`, `extras/cli.py`, `rice.py`, `doctor.py`, `ui.py`, `theme/`, e os novos `extras/modules.py` (lê os manifestos), `extras/settings.py` (lê a config e grava os módulos ligados), `gui/Modules.qml` (lista para o QML) e `extras/setup_tui.py` (o `lw setup`). `extras/lwbar.py` também é núcleo: só lê arquivos e mostra JOGOS e MÚSICA na Waybar.
+O **núcleo** é o que existe com qualquer módulo: `shell.qml`, `Theme.qml`, `Status.qml`, `gui/components/`, `extras/cli.py`, `rice.py`, `doctor.py`, `ui.py`, `theme/`, e os novos `extras/modules.py` (lê os manifestos), `extras/settings.py` (lê a config e grava os módulos ligados e o editor), `gui/Modules.qml` (lista para o QML) e `extras/setup_tui.py` (o `lw setup`). `extras/lwbar.py` também é núcleo: só lê arquivos e mostra JOGOS e MÚSICA na Waybar.
 
 ## O manifesto
 
@@ -84,6 +84,7 @@ Cada `[[dependency]]` tem **um** jeito de conferir e **um** jeito de resolver:
 | `manual` | frase curta, para o que não é pacote |
 | `conflicts` | pacotes que, instalados, impedem resolver por aqui (`["noctalia-qs"]`): a dependência vira conflito e nunca entra num comando |
 | `optional` | `true`: sem ele só some o que está em `why` |
+| `when` | `"chave=valor"` de uma `[config.*]` do próprio módulo: a dependência só existe com essa escolha (`"editor=vscode"`). Fora dela, não aparece no `lw modules deps`, no `lw setup` nem no doctor |
 | `why` | o que depende disso |
 
 Drivers e kernel nunca são dependência declarada (ex.: `nvidia-smi`, que o `compat` usa se existir). Emulador em AppImage também não: quem o acha é o `lw emu list`, pelas pastas da config.
@@ -214,7 +215,7 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - Formato de saída inalterado: lista JSON pura, `--stream` linha a linha, código 1 se houver FAIL.
 - `lw modules deps NOME` mostra as dependências de um módulo, ligado ou não, e o plano do que falta: `sudo pacman -S --needed …` e, com `paru` ou `yay` (nessa ordem), a linha do AUR; sem eles, o AUR e o manual ficam em `blocked`, sem comando. Sem `--pick`, entram as obrigatórias (`--optional`: também as opcionais); com `--pick PACOTE`, só os escolhidos.
 - `lw modules install NOME --yes` roda esse plano em primeiro plano, para o `sudo` pedir a senha no terminal; sem `--yes` não roda nada. Só o `lw setup` chama, depois de mostrar os comandos e a pessoa confirmar.
-- `lw setup` (TUI em curses, só biblioteca padrão, roda antes de qualquer pacote): painel dos módulos (Espaço liga/desliga; SISTEMA é fixo), mini painel das dependências do selecionado (Tab entra; Espaço marca; as obrigatórias que faltam já vêm marcadas), o comando exato do que está marcado e o mapa das teclas; `i` instala o marcado.
+- `lw setup` (TUI em curses, só biblioteca padrão, roda antes de qualquer pacote): painel dos módulos (Espaço liga/desliga; SISTEMA é fixo), a linha EDITOR (`e` troca entre Neovim e VSCode e recarrega as dependências de SISTEMA), mini painel das dependências do selecionado (Tab entra; Espaço marca; as obrigatórias que faltam já vêm marcadas), o comando exato do que está marcado e o mapa das teclas; `i` instala o marcado.
 - A lista fixa `('matugen','waypaper','kitty','fish','nvim','qs')` que era do `doctor.py` está no manifesto de SISTEMA, que como obrigatório também guarda as dependências do núcleo.
 
 ## Os três módulos de hoje
@@ -223,11 +224,11 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 
 - `required = true`, `order = 10`. Wallpaper, paleta, atalhos e doctor são a base do resto.
 - **Telas** (`gui/screens`): WALLPAPERS, SHORTCUTS, PROFILES, PALETTE, DOCTOR, BACKUPS, LOCK, GREETER.
-- **Comandos** (`cmd_system`): `status`, `wallpaper`, `palette`, `profile`, `greeter`, `sync`, `shortcuts`, `backups`, `lock`, `bt` (o `bt` passa para DISPOSITIVOS na sessão 9).
+- **Comandos** (`cmd_system`): `status`, `wallpaper`, `palette`, `profile`, `greeter`, `sync`, `shortcuts`, `backups`, `lock`, `bt` (o `bt` passa para DISPOSITIVOS na sessão 9), `editor get|set` (o editor do `lw setup`).
 - **Gancho**: `sidebar` (CURRENT), `footerLeft` (SYNC ALL), `context` (LOG), `idleText`.
-- **Obrigatórias**: `qs` quickshell (conflita com `noctalia-qs`) · `hyprctl` hyprland · `noctalia` (o do extra, shell próprio sem Quickshell; não junto com `noctalia-shell`) · `matugen` · `waypaper` · `kitty` · `fish` · `nvim` neovim · `luac` lua · `PIL` python-pillow · fonte ttf-jetbrains-mono-nerd.
+- **Obrigatórias**: `qs` quickshell (conflita com `noctalia-qs`) · `hyprctl` hyprland · `noctalia` (o do extra, shell próprio sem Quickshell; não junto com `noctalia-shell`) · `matugen` · `waypaper` · `kitty` · `fish` · `luac` lua · `PIL` python-pillow · fonte ttf-jetbrains-mono-nerd. Do editor (`when`): com `editor=neovim`, `nvim` neovim e `git`; com `editor=vscode`, `code`.
 - **Opcionais**: `waybar` · `wpctl` wireplumber · `wl-copy` wl-clipboard · `bluetoothctl` bluez-utils.
-- **Config**: `fullscreen` (abre em tela cheia; `false`: janela flutuante).
+- **Config**: `fullscreen` (abre em tela cheia; `false`: janela flutuante) e `editor` (`neovim`, o padrão, ou `vscode`; o `lw setup` troca com `e`, e o `lw editor set` grava só essa linha, com backup).
 - **Atalhos**: `SUPER + BackSpace` (`lw gui`).
 
 ### MÚSICA: `modules/music/`

@@ -215,6 +215,23 @@ lw doctor
 [ WARN ] Neovim colors (pywal.nvim) — missing; run rice sync
 ```
 
+Editor que o `lw setup` instala: Neovim (o padrão) ou VSCode. Só grava a escolha em `[system] editor`; quem instala é o `lw setup`:
+
+```sh
+lw editor get --json
+```
+
+```sh
+lw editor set vscode --json
+```
+
+```json
+{"ok": true, "action": "editor set", "data": {"editor": "vscode", "name": "VSCode",
+ "choices": [{"id": "neovim", "name": "Neovim"}, {"id": "vscode", "name": "VSCode"}], "changed": true, "backup": null}, "warnings": []}
+```
+
+A config do Neovim está em [config/nvim/README.md](../../config/nvim/README.md).
+
 Bluetooth no terminal (`Enter` conecta, `s` procura, `p` pareia, `t` confia, `d` esquece, `o` liga o adaptador):
 
 ```sh
@@ -226,7 +243,19 @@ lw bt
 Obrigatórias (valem também para o núcleo do LW):
 
 ```sh
-sudo pacman -S --needed quickshell hyprland noctalia matugen waypaper kitty fish neovim lua python-pillow ttf-jetbrains-mono-nerd
+sudo pacman -S --needed quickshell hyprland noctalia matugen waypaper kitty fish lua python-pillow ttf-jetbrains-mono-nerd
+```
+
+E as do editor escolhido no `lw setup` (tecla `e`). Com Neovim, o padrão (o `git` baixa os plugins):
+
+```sh
+sudo pacman -S --needed neovim git
+```
+
+Com VSCode (o `code` do extra; o `visual-studio-code-bin` do AUR também serve):
+
+```sh
+sudo pacman -S --needed code
 ```
 
 O `waypaper` está no repositório do CachyOS; no Arch puro ele vem do AUR.
@@ -282,6 +311,7 @@ python3 scripts/install.py
 ```toml
 [system]
 fullscreen = true     # o padrão; false abre a janela flutuante
+editor = "neovim"     # o padrão; "vscode" troca as dependências do editor (lw editor set)
 ```
 
 - Estado: `~/.local/state/rice-minimal/theme/` (paletas, `actions.jsonl` do LOG, esquema escolhido) e `~/.local/state/rice-minimal/gui/` (favoritos e descrições de atalhos)

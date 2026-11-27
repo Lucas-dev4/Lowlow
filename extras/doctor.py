@@ -54,7 +54,12 @@ def module_dependencies(module):
     key é o pacote (pacman ou AUR) que a resolve, ou '' quando ela é manual."""
     m=modules.load()[0][module]
     found=[]
+    # when = "editor=vscode": só conta com essa escolha na config do módulo.
+    chosen=settings.section(module) if any('when' in d for d in m.get('dependency',[])) else {}
     for dep in sorted(m.get('dependency',[]),key=lambda d: d.get('optional',False)):
+        key,_,value=dep.get('when','=').partition('=')
+        if key and str(chosen.get(key))!=value:
+            continue
         name=dep.get('command') or dep.get('python') or dep.get('font')
         found.append({'name':' / '.join(name) if isinstance(name,list) else name,'key':dep.get('package') or dep.get('aur') or '',
                       'optional':dep.get('optional',False),'why':dep.get('why',''),'found':located(dep),

@@ -12,7 +12,7 @@ FIELDS = {'id': str, 'name': str, 'description': str, 'order': int, 'default': b
 TABLES = {'gui': {'folder': str, 'hook': str, 'screens': list},
           'commands': {'handler': str, 'names': list, 'open': str}}
 ITEMS = {'dependency': {'command': (str, list), 'python': str, 'font': str, 'package': str, 'aur': str,
-                        'manual': str, 'optional': bool, 'why': str, 'conflicts': list},
+                        'manual': str, 'optional': bool, 'why': str, 'conflicts': list, 'when': str},
          'shortcut': {'keys': str, 'command': str, 'description': str}}
 SCREEN = {'name': str, 'file': str}
 
@@ -52,6 +52,11 @@ def validate(data, folder):
     for name, known in ITEMS.items():
         for item in data.get(name, []):
             fields(item, known, f'{folder}: {name}')
+    # when = "chave=valor": a dependência só conta com essa escolha na config do próprio módulo.
+    for item in data.get('dependency', []):
+        key, sep, value = item.get('when', '=').partition('=')
+        if 'when' in item and not (sep and value and key in data.get('config', {})):
+            raise ValueError(f'{folder}: dependency: "when" precisa ser chave=valor de uma config do módulo')
     for key, spec in data.get('config', {}).items():
         where = f'{folder}: config.{key}'
         if not isinstance(spec, dict) or set(spec) - {'default', 'description'}:

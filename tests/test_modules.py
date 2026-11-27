@@ -53,6 +53,15 @@ class Manifests(unittest.TestCase):
         self.assertEqual(sorted(e.split(':')[0] for e in errors),
                          ['campo', 'config', 'dep', 'lista', 'nome', 'quebrado', 'semnome', 'tipo'])
 
+    def test_when_points_to_a_config_of_the_module(self):
+        good = 'id = "{0}"\nname = "X"\n[config.editor]\ndefault = "a"\n[[dependency]]\ncommand = "x"\npackage = "x"\n'
+        self.manifest('certo', good.format('certo') + 'when = "editor=b"\n')
+        self.manifest('semchave', good.format('semchave') + 'when = "cor=b"\n')
+        self.manifest('semvalor', good.format('semvalor') + 'when = "editor"\n')
+        found, errors = modules.load(self.base)
+        self.assertEqual(list(found), ['certo'])
+        self.assertEqual(sorted(e.split(':')[0] for e in errors), ['semchave', 'semvalor'])
+
     def test_order_is_the_sidebar_order(self):
         self.manifest('a', 'id = "a"\nname = "A"\norder = 30\n')
         self.manifest('b', 'id = "b"\nname = "B"\norder = 10\n')

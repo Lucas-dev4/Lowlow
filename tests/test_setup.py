@@ -48,6 +48,7 @@ class FakeLw:
     """Responde como o lw: dois módulos, dependências fixas; anota cada chamada."""
     def __init__(self):
         self.calls = []
+        self.editor = 'neovim'
         self.modules = [{'id': 'system', 'name': 'SISTEMA', 'description': 'A base.', 'enabled': True, 'required': True},
                         {'id': 'music', 'name': 'MÚSICA', 'description': 'Toca músicas.', 'enabled': True, 'required': False}]
         self.deps = {'system': [dep('kitty', 'kitty', found='/usr/bin/kitty')],
@@ -58,6 +59,14 @@ class FakeLw:
         self.calls.append(argv)
         if argv[:2] == ('modules', 'list'):
             return {'ok': True, 'data': self.modules}
+        if argv[0] == 'editor':
+            if argv[1] == 'set':
+                self.editor = argv[2]
+                self.deps['system'] = [dep('code' if self.editor == 'vscode' else 'nvim',
+                                           'code' if self.editor == 'vscode' else 'neovim')]
+            names = {'neovim': 'Neovim', 'vscode': 'VSCode'}
+            return {'ok': True, 'data': {'editor': self.editor, 'name': names[self.editor],
+                                         'choices': [{'id': k, 'name': v} for k, v in names.items()]}}
         if argv[1] in ('enable', 'disable'):
             return {'ok': True, 'data': {'enabled': argv[1] == 'enable'}}
         picks = [argv[i + 1] for i, a in enumerate(argv) if a == '--pick']
@@ -91,6 +100,25 @@ class Tui(unittest.TestCase):
         self.assertIn('SISTEMA — A base.', text)
         self.assertIn('OK    kitty', text)
         self.assertIn(setup_tui.KEYS['modules'], text)
+
+    def test_e_switches_the_editor_and_the_system_deps_follow(self):
+        text = self.run_keys()
+        self.assertIn('(•) Neovim  ( ) VSCode', text)
+        text = self.run_keys(ord('e'))
+        self.assertIn(('editor', 'set', 'vscode'), self.lw.calls)
+        self.assertIn('( ) Neovim  (•) VSCode', text)
+        self.assertIn('editor: VSCode', text)
+        self.assertIn('[x] falta code', text)
+        self.assertIn('Comando: sudo pacman -S --needed code', text)
+        self.assertIn('(•) Neovim  ( ) VSCode', self.run_keys(ord('e')))
+        self.assertEqual(self.lw.editor, 'neovim')
+
+    def test_an_old_lw_without_editor_hides_the_line(self):
+        self.lw.__class__ = type('Old', (FakeLw,), {'__call__': lambda self, *argv: {'ok': False, 'error': {'message': 'x'}}
+                                                     if argv[0] == 'editor' else FakeLw.__call__(self, *argv)})
+        text = self.run_keys(ord('e'))
+        self.assertNotIn('EDITOR', text)
+        self.assertIn('este lw não tem a escolha de editor', text)
 
     def test_space_turns_a_module_off_but_the_system_is_fixed(self):
         text = self.run_keys(SPACE)

@@ -23,7 +23,7 @@ screens = [
 
 [commands]
 handler = "cmd_system"
-names = ["status", "wallpaper", "palette", "profile", "greeter", "sync", "shortcuts", "backups", "lock", "bt"]
+names = ["status", "wallpaper", "palette", "profile", "greeter", "sync", "shortcuts", "backups", "lock", "bt", "editor"]
 
 # O quickshell do extra. O noctalia-qs (fork que o noctalia-shell usa) também tem um qs, mas conflita
 # com o quickshell no pacman; com ele instalado, o LW não pede o quickshell.
@@ -66,10 +66,25 @@ command = "fish"
 package = "fish"
 why = "é o shell que recebe as cores"
 
+# O editor escolhido no lw setup (config.editor): só as dependências dele contam.
 [[dependency]]
 command = "nvim"
 package = "neovim"
+when = "editor=neovim"
 why = "é o editor que recebe as cores"
+
+[[dependency]]
+command = "git"
+package = "git"
+when = "editor=neovim"
+why = "o vim.pack baixa os plugins do Neovim com ele"
+
+# O code do extra (Code - OSS). O visual-studio-code-bin do AUR também dá o comando code.
+[[dependency]]
+command = "code"
+package = "code"
+when = "editor=vscode"
+why = "é o editor escolhido no lw setup"
 
 [[dependency]]
 command = "luac"
@@ -109,6 +124,10 @@ command = "bluetoothctl"
 package = "bluez-utils"
 optional = true
 why = "o menu de Bluetooth (lw bt)"
+
+[config.editor]
+default = "neovim"
+description = "Editor do lw setup: neovim ou vscode; decide quais dependências contam"
 
 [config.fullscreen]
 default = true

@@ -283,6 +283,7 @@ lw setup
 
 - `↑`/`↓` andam, `Tab` troca entre módulos e dependências.
 - `Espaço` liga ou desliga um módulo (SISTEMA é fixo) ou marca uma dependência para instalar.
+- `e` troca o editor entre Neovim (o padrão) e VSCode; as dependências de SISTEMA passam a ser as dele. A config do Neovim está em [config/nvim/README.md](config/nvim/README.md).
 - `i` mostra o comando exato (`sudo pacman -S --needed …`) e só instala depois de você confirmar; a senha é pedida no próprio terminal.
 - `q` sai.
 
@@ -367,4 +368,4 @@ docs/       protótipos visuais, contrato de módulo, modelo de README, prints, 
 
 **Licença:** ainda não definida. Até sair um arquivo `LICENSE`, todos os direitos são do autor; peça antes de reaproveitar.
 
-**Créditos:** [Hyprland](https://hypr.land), [Quickshell](https://quickshell.org), [Noctalia](https://github.com/noctalia-dev), [Matugen](https://github.com/InioX/matugen), [cliamp](https://github.com/bjarneo/cliamp) (MIT), [cava](https://github.com/karlstav/cava), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [radio-browser.info](https://www.radio-browser.info), [IGDB](https://www.igdb.com), [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), [Kitty](https://sw.kovidgoyal.net/kitty/), [Fish](https://fishshell.com), [Neovim](https://neovim.io) com lazy.nvim, pywal.nvim e lualine, [Yazi](https://yazi-rs.github.io), [Nemo](https://github.com/linuxmint/nemo), [Waybar](https://github.com/Alexays/Waybar), [Waypaper](https://github.com/anufrievroman/waypaper), [JetBrains Mono](https://www.jetbrains.com/lp/mono/) e o [CachyOS](https://cachyos.org).
+**Créditos:** [Hyprland](https://hypr.land), [Quickshell](https://quickshell.org), [Noctalia](https://github.com/noctalia-dev), [Matugen](https://github.com/InioX/matugen), [cliamp](https://github.com/bjarneo/cliamp) (MIT), [cava](https://github.com/karlstav/cava), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [radio-browser.info](https://www.radio-browser.info), [IGDB](https://www.igdb.com), [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), [Kitty](https://sw.kovidgoyal.net/kitty/), [Fish](https://fishshell.com), [Neovim](https://neovim.io) com vim.pack, pywal.nvim e which-key.nvim, [Yazi](https://yazi-rs.github.io), [Nemo](https://github.com/linuxmint/nemo), [Waybar](https://github.com/Alexays/Waybar), [Waypaper](https://github.com/anufrievroman/waypaper), [JetBrains Mono](https://www.jetbrains.com/lp/mono/) e o [CachyOS](https://cachyos.org).

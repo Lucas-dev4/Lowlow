@@ -677,6 +677,42 @@ class Modules(unittest.TestCase):
         with patch.object(cmd_system,'profile_get',return_value={'profile':'x'}):
             self.assertEqual(self.call('profile','get')[1]['data'],{'profile':'x'})
 
+    def test_editor_starts_as_neovim_and_set_writes_only_its_line(self):
+        data = self.call('editor','get')[1]['data']
+        self.assertEqual((data['editor'],data['name'],[c['id'] for c in data['choices']]),('neovim','Neovim',['neovim','vscode']))
+        config = self.home/'.config/lw/config.toml'
+        config.parent.mkdir(parents=True)
+        config.write_text('[modules]\ngames = false\n')
+        code, result = self.call('editor','set','vscode')
+        self.assertEqual((code,result['ok'],result['action']),(0,True,'editor set'))
+        self.assertEqual((result['data']['editor'],result['data']['changed']),('vscode',True))
+        self.assertEqual(config.read_text(),'[modules]\ngames = false\n\n[system]\neditor = "vscode"\n')
+        self.assertEqual(Path(result['data']['backup']).read_text(),'[modules]\ngames = false\n')
+        self.assertFalse(self.call('editor','set','vscode')[1]['data']['changed'])
+        self.call('editor','set','neovim')
+        self.assertEqual(config.read_text(),'[modules]\ngames = false\n\n[system]\neditor = "neovim"\n')
+
+    def test_editor_refuses_what_it_does_not_know(self):
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            cli.main(['editor','set','emacs','--json'])
+        self.assertFalse((self.home/'.config').exists())
+        config = self.home/'.config/lw/config.toml'
+        config.parent.mkdir(parents=True)
+        config.write_text('[system]\neditor = "emacs"\n')
+        result = self.call('editor','get')[1]
+        self.assertEqual(result['data']['editor'],'emacs')
+        self.assertIn('editor desconhecido',result['warnings'][0])
+
+    def test_the_system_deps_follow_the_editor(self):
+        names = lambda: [d['name'] for d in self.call('modules','deps','system')[1]['data']['dependencies']]
+        self.assertIn('nvim',names())
+        self.assertIn('git',names())
+        self.assertNotIn('code',names())
+        self.call('editor','set','vscode')
+        self.assertIn('code',names())
+        self.assertNotIn('nvim',names())
+        self.assertNotIn('git',names())
+
     def test_list_brings_the_description(self):
         data = self.call('modules','list')[1]['data']
         self.assertTrue(all(m['description'] for m in data))
