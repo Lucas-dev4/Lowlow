@@ -53,3 +53,18 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 - **Waybar com `/home/lucas` fixo:** o `scripts/session.py` abre a Waybar com `config/waybar/*` do repositório, sem trocar o caminho. Numa máquina com outro usuário, o módulo LW e as cores da barra quebram (`docs/teste-vm.md`).
 - **`extras/theme/README.md`, `extras/supers/README.md` e `extras/wallpapers/README.md`** foram traduzidos, mas ainda descrevem fases antigas (Fase 3, `rice`).
 - **Conflito noctalia-shell × quickshell:** a dependência ganhou `conflicts`. Só quem está na lista conta como conflito; se outro fork do Quickshell aparecer, entra no manifesto.
+
+## Noite de 2026-11-26 (documentação, parte da sessão 12)
+
+### Decidido sem confirmar
+
+- **Licença:** não existe `LICENSE` no repositório. O rodapé do README diz "ainda não definida; todos os direitos do autor". Escolher uma (MIT, GPL…) e criar o arquivo.
+- **Vídeo:** o README tem só o placeholder; trocar pela gravação.
+- **Waybar, aparência e terminal** (Neovim, Fish, bat, fzf, fastfetch) saíram do README principal e foram, sem cortes, para `docs/terminal.md`, linkado de lá. Não estavam na lista de seções pedidas e apagar seria perder documentação.
+- **Instalar** manda fazer `git switch modulos`, porque a `main` ainda está em `e234cfb` (antes dos módulos). Tirar a linha quando `modulos` entrar na `main`.
+- **Prints:** a tela PALETTE ficou de fora (num HOME vazio ela mostra a paleta de emergência). Os prints usam dados inventados e a paleta atual do Noctalia (só lida).
+
+### Achado e não mexido
+
+- **Textos em inglês nos programas:** as linhas do `lw doctor` (`Waybar active`, `Kitty opacity`…), os menus da TUI do `lw` (`COLOR PALETTE`, `Restore previous palette`), as dicas de algumas telas (`move`, `apply`, `search`) e `wallpapers --help`. Os READMEs mostram como o programa imprime hoje.
+- **A sugestão do doctor** ainda diz `run rice sync` (`[ WARN ] Neovim colors`). Funciona (o `rice` é apelido), mas o nome atual é `lw sync`.
