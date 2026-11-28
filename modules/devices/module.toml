@@ -1,9 +1,10 @@
 # Manifesto do módulo DISPOSITIVOS (contrato em docs/modulos.md).
-# Impressora, áudio, monitores, controles e pendrive; Bluetooth; o hardware e os testes rápidos.
+# Impressora, áudio, monitores, controles e pendrive; Bluetooth; o hardware, os testes rápidos, o uso e a
+# temperatura ao vivo e a saúde dos discos (lida do smartd, sem root na interface).
 # Volume, saída padrão e o Bluetooth com PIN ficam no Noctalia: o módulo não repete o que ele já faz.
 id = "devices"
 name = "DISPOSITIVOS"
-description = "Impressora, áudio, monitores, controle, pendrive, Bluetooth e testes rápidos do hardware."
+description = "Impressora, áudio, monitores, controle, pendrive, Bluetooth, hardware ao vivo e saúde dos discos."
 order = 50
 default = true                  # o lw bt mora aqui; ligado para não sumir de quem já usava
 required = false
@@ -80,6 +81,46 @@ package = "iperf3"
 optional = true
 why = "o teste de rede (precisa de um iperf3 -s em outra máquina)"
 
+[[dependency]]
+command = "smartctl"
+package = "smartmontools"
+optional = true
+why = "a saúde dos discos: o smartd grava o registro que a aba HARDWARE lê (ativar: veja o README)"
+
+[[dependency]]
+command = "btop"
+package = "btop"
+optional = true
+why = "o monitor completo (B na aba HARDWARE), num kitty flutuante"
+
+[[dependency]]
+command = "kitty"
+package = "kitty"
+optional = true
+why = "a janela do btop"
+
+[[dependency]]
+command = "nvidia-smi"
+package = "nvidia-utils"
+optional = true
+why = "temperatura e uso da placa NVIDIA (as AMD usam o sensor do kernel)"
+
 [config.iperf_server]
 default = ""
 description = "Endereço de uma máquina com iperf3 -s, para o teste de rede; vazio: o teste fica desligado"
+
+[config.cpu_temp_limit]
+default = 90
+description = "Acima disso (°C) a CPU ganha aviso em HARDWARE"
+
+[config.gpu_temp_limit]
+default = 85
+description = "Acima disso (°C) a placa de vídeo ganha aviso"
+
+[config.disk_temp_limit]
+default = 65
+description = "Acima disso (°C) um disco ganha aviso"
+
+[config.smartd_dir]
+default = "/var/lib/smartmontools"
+description = "Onde o smartd grava o registro dos discos (o -A do SMARTD_ARGS)"

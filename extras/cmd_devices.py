@@ -1,11 +1,12 @@
 """Subcomandos do módulo DISPOSITIVOS: lw dev (dispositivos), lw bt (Bluetooth) e lw hw (hardware)."""
 # cmd_devices.py — os comandos declarados em modules/devices/module.toml (contrato em docs/modulos.md).
-# Só chama a lógica (devices.py, bluetooth.py e hardware.py); o envelope JSON e os erros são do cli.py.
+# Só chama a lógica (devices.py, bluetooth.py, hardware.py e health.py); o envelope JSON e os erros são do cli.py.
 # Dois fluxos sem envelope: `lw bt` sem operação (o menu no terminal) e `lw dev mic` (nível do microfone).
 import json
 import bluetooth
 import devices
 import hardware
+import health
 
 
 def bluetooth_menu(args):
@@ -51,3 +52,8 @@ def register(actions, common):
     add(hw, 'info', lambda args: hardware.info())
     add(hw, 'test', lambda args: hardware.test(args.id)).add_argument('id')
     add(hw, 'history', lambda args: hardware.history())
+    add(hw, 'live', lambda args: health.live())
+    add(hw, 'disks', lambda args: health.disks())
+    add(hw, 'ack', lambda args: health.ack(args.disk)).add_argument('disk')
+    add(hw, 'check', lambda args: health.check(args.notify)).add_argument('--notify', action='store_true')
+    add(hw, 'btop', lambda args: health.btop())

@@ -63,7 +63,7 @@ get-default-source) echo mic.exemplo;;
 esac''',
     'hyprctl': '''[ "$*" = "monitors -j" ] || exit 1
 echo '[{"name":"HDMI-A-1","make":"Exemplo","model":"Monitor 24","width":1920,"height":1080,"refreshRate":74.97,"x":0,"y":0,"scale":1.0,"focused":true,"dpmsStatus":true,"disabled":false}]' ''',
-    'lsblk': '''echo '{"blockdevices":[{"name":"nvme0n1","path":"/dev/nvme0n1","type":"disk","rm":false,"hotplug":false,"tran":"nvme","size":1000204886016,"model":"SSD de Exemplo","rota":false},{"name":"sdc","path":"/dev/sdc","type":"disk","rm":true,"hotplug":true,"tran":"usb","size":32000000000,"model":"Pendrive","vendor":"Exemplo","children":[{"name":"sdc1","path":"/dev/sdc1","type":"part","fstype":"exfat","label":"PEN","mountpoints":["/run/media/voce/PEN"],"fsavail":21400000000}]}]}' ''',
+    'lsblk': '''echo '{"blockdevices":[{"name":"nvme0n1","path":"/dev/nvme0n1","type":"disk","rm":false,"hotplug":false,"tran":"nvme","size":1000204886016,"model":"SSD de Exemplo","serial":"EXEMPLO123","rota":false,"children":[{"name":"nvme0n1p2","type":"part","mountpoints":["/"],"fssize":990000000000,"fsused":412000000000,"fsavail":578000000000}]},{"name":"sdc","path":"/dev/sdc","type":"disk","rm":true,"hotplug":true,"tran":"usb","size":32000000000,"model":"Pendrive","vendor":"Exemplo","children":[{"name":"sdc1","path":"/dev/sdc1","type":"part","fstype":"exfat","label":"PEN","mountpoints":["/run/media/voce/PEN"],"fsavail":21400000000}]}]}' ''',
     'bluetoothctl': '''case "$*" in
 devices) echo "Device AC:80:0A:00:00:01 Fone de exemplo"; echo "Device E4:17:D8:00:00:02 Controle de exemplo";;
 show) printf "Controller 00:00:00:00:00:00 pc\\n\\tAlias: pc\\n\\tPowered: yes\\n";;
@@ -138,11 +138,18 @@ def fake_home(home):
     now = int(time.time())
     (home/'.local/share/lw/hardware.json').write_text(json.dumps({'tests': {'cpu': [
         {'at': now - (5 - i) * 86400 * 3, 'value': v, 'unit': 'eventos/s'} for i, v in enumerate([17650.2, 17712.8, 17590.4, 17801.1])]}}))
+    # HARDWARE: o registro do smartd de um NVMe saudável (o -A do smartd), numa pasta da config.
+    (home/'smartd').mkdir()
+    stamp = time.strftime('%Y-%m-%d %H:%M:%S')
+    (home/'smartd/SSD_de_Exemplo-EXEMPLO123.nvme.csv').write_text(
+        f'{stamp}\tcritical-warning;0;\ttemperature;311;\tavailable-spare;100;\tavailable-spare-threshold;10;'
+        '\tpercentage-used;3;\tmedia-errors;0;\tpower-on-hours;2140;\n')
     song = home/'Músicas/a.mp3'
     song.write_text('')
     (bin_dir/'cliamp').write_text(CLIAMP.format(python=sys.executable, song=str(song)))
     (bin_dir/'cliamp').chmod(0o755)
     (home/'.config/lw/config.toml').write_text('[system]\nfullscreen = true\n\n[modules]\nsend = true\nai = true\nmenus = true\n\n'
+                                               f'[devices]\nsmartd_dir = "{home}/smartd"\n\n'
                                                '[send.destinations]\n"Pasta da casa" = "pasta:~/Casa"\n'
                                                '"Servidor de exemplo" = "rsync:servidor:/srv/entrada"\n')
     # ENVIAR: a pasta da casa, um vídeo para mandar e uma foto que chegou do celular.

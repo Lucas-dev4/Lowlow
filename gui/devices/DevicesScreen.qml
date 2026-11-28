@@ -1,6 +1,8 @@
 // DevicesScreen.qml — tela DISPOSITIVOS: abas DISPOSITIVOS, BLUETOOTH e HARDWARE, como no protótipo.
 // Só desenha o que "lw dev list", "lw bt list" e "lw hw info" mandam e chama "lw dev act", "lw dev mic",
 // "lw bt do|scan" e "lw hw test". Volume e saída padrão ficam no Noctalia; a tela só diz qual é.
+// Na aba HARDWARE, o uso e a temperatura vêm do "lw hw live" (a cada 2 s, só com a aba aberta), a saúde
+// dos discos do "lw hw disks" (o registro do smartd, a cada minuto); "b" abre o btop ("lw hw btop").
 import QtQuick
 import Quickshell.Io
 import qs
@@ -18,6 +20,9 @@ Item {
     property string btError: ""
     property var hw: ({ items: [] })
     property var result: null       // o último teste de HARDWARE (lw hw test)
+    property var live: null         // uso e temperatura agora (lw hw live)
+    property var disks: ({ disks: [], alerts: [], smartd: {} })   // saúde dos discos (lw hw disks)
+    readonly property var alerts: (live ? live.alerts : []).concat(disks.alerts)
     property string busy: ""        // o que está rodando agora
     property real mic: 0            // nível do microfone (lw dev mic)
     property bool micOn: false
@@ -37,7 +42,9 @@ Item {
         const c = current;
         if (!c) return [];
         if (tabId === "dev") return c.actions;
-        if (tabId === "hw") return c.test && c.test.ready ? [{ id: "test", label: "TESTAR" }] : [];
+        if (tabId === "hw") return (c.test && c.test.ready ? [{ id: "test", label: "TESTAR" }] : [])
+                                   .concat(c.id === "disk" ? disks.disks.filter(d => d.worse).map(d => ({ id: "ack:" + d.name, label: "ACEITAR " + d.name })) : [])
+                                   .concat([{ id: "btop", label: "BTOP (b)" }]);
         if (!c.paired) return [{ id: "pair", label: "PAREAR" }];
         return [{ id: c.connected ? "disconnect" : "connect", label: c.connected ? "DESCONECTAR" : "CONECTAR" },
                 { id: c.trusted ? "untrust" : "trust", label: c.trusted ? "NÃO CONFIAR" : "CONFIAR" },
@@ -48,9 +55,30 @@ Item {
         const c = current;
         if (!c) return "";
         if (tabId === "dev") return c.command;
-        if (tabId === "hw") return c.test ? c.test.command : "";
+        if (tabId === "hw") {
+            const a = actions()[Math.min(pick, actions().length - 1)];
+            if (a && a.id === "btop") return "kitty --class lw-btop --title btop -e btop";
+            if (a && a.id.indexOf("ack:") === 0) return "lw hw ack " + a.id.slice(4) + " --json";
+            return c.test ? c.test.command : "";
+        }
         const a = actions()[Math.min(pick, actions().length - 1)];
         return "bluetoothctl " + (a ? a.id : "info") + " " + c.mac;
+    }
+
+    // HARDWARE: o texto curto de agora de cada linha e se um alerta é dela.
+    function liveText(id) {
+        if (id === "disk") {
+            const worst = disks.disks.map(d => d.worse ? "piorou" : d.health).find(h => h === "piorou" || h === "ruim" || h === "atenção");
+            return worst || (disks.disks.some(d => d.health === "boa") ? "boa" : "");
+        }
+        if (!live) return "";
+        const parts = id === "cpu" ? [live.cpu.usage, live.cpu.temp] : id === "gpu" && live.gpu ? [live.gpu.usage, live.gpu.temp]
+                    : id === "ram" ? [live.ram.percent, null] : [null, null];
+        return [parts[0] !== null ? parts[0].toFixed(0) + "%" : "", parts[1] !== null ? parts[1].toFixed(0) + "°" : ""].filter(x => x).join(" · ");
+    }
+    function alertOf(a, id) {
+        return id === "cpu" ? a.id === "temp:CPU" : id === "gpu" ? a.id === "temp:GPU"
+             : id === "disk" ? a.id.indexOf("temp:CPU") < 0 && a.id.indexOf("temp:GPU") < 0 : false;
     }
 
     function goTab(n) {
@@ -69,8 +97,9 @@ Item {
     function load() {
         if (tabId === "dev") devReader.call(["dev", "list", "--json"]);
         else if (tabId === "bt") btReader.call(["bt", "list", "--json"]);
-        else hwReader.call(["hw", "info", "--json"]);
+        else { hwReader.call(["hw", "info", "--json"]); liveReader.call(["hw", "live", "--json"]); diskReader.call(["hw", "disks", "--json"]); }
     }
+    function openBtop() { btopper.call(["hw", "btop", "--json"]); }
     // Roda a ação de índice i da linha escolhida.
     function run(i) {
         const a = actions()[i];
@@ -86,6 +115,11 @@ Item {
             forget = "";
             busy = a.label.toLowerCase() + " " + c.name;
             btDoer.call(["bt", "do", a.id, c.mac, "--json"]);
+        } else if (a.id === "btop") {
+            openBtop();
+        } else if (a.id.indexOf("ack:") === 0) {
+            busy = "aceitando " + a.id.slice(4);
+            acker.call(["hw", "ack", a.id.slice(4), "--json"]);
         } else {
             busy = "testando " + c.name;
             result = null;
@@ -123,6 +157,7 @@ Item {
             if (event.text === "t") { const i = actions().findIndex(a => a.id === "trust" || a.id === "untrust"); if (i >= 0) run(i); return true; }
             if (event.text === "d") { const i = actions().findIndex(a => a.id === "remove"); if (i >= 0) run(i); return true; }
         }
+        if (tabId === "hw" && event.text === "b") { openBtop(); return true; }
         if (event.key === Qt.Key_Escape && micOn) { stopMic(); return true; }
         return false;
     }
@@ -132,10 +167,15 @@ Item {
         devReader.call(["dev", "list", "--json"]);
         btReader.call(["bt", "list", "--json"]);
         hwReader.call(["hw", "info", "--json"]);
+        liveReader.call(["hw", "live", "--json"]);
+        diskReader.call(["hw", "disks", "--json"]);
     }
     function externalChange() { load(); }
     // Pendrive e controle entram e saem; o Bluetooth muda pelo Noctalia: relê a cada 5 s.
     Timer { interval: 5000; repeat: true; running: root.visible && root.tabId !== "hw" && !root.busy; onTriggered: root.load() }
+    // HARDWARE: uso e temperatura a cada 2 s; o smartd grava a cada 30 min, então os discos a cada minuto bastam.
+    Timer { interval: 2000; repeat: true; running: root.visible && root.tabId === "hw"; onTriggered: liveReader.call(["hw", "live", "--json"]) }
+    Timer { interval: 60000; repeat: true; running: root.visible && root.tabId === "hw" && !root.busy; onTriggered: diskReader.call(["hw", "disks", "--json"]) }
 
     RiceCommand {
         id: devReader
@@ -151,6 +191,26 @@ Item {
         id: hwReader
         onSucceeded: data => root.hw = data
         onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
+    }
+    RiceCommand {
+        id: liveReader
+        onSucceeded: data => root.live = data
+        onFailed: message => root.live = null
+    }
+    RiceCommand {
+        id: diskReader
+        onSucceeded: data => root.disks = data
+        onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
+    }
+    RiceCommand {
+        id: btopper
+        onSucceeded: data => Status.say("[ OK ] " + data.done, Theme.ok)
+        onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
+    }
+    RiceCommand {
+        id: acker
+        onSucceeded: data => { root.busy = ""; Status.say("[ OK ] " + data.done, Theme.ok); diskReader.call(["hw", "disks", "--json"]); }
+        onFailed: message => { root.busy = ""; Status.say("[ FAIL ] " + message, Theme.red); }
     }
     RiceCommand {
         id: doer
@@ -216,7 +276,8 @@ Item {
     RiceText {
         anchors.right: parent.right
         anchors.verticalCenter: chips.verticalCenter
-        text: root.tabId === "bt" ? "[ ] aba · j/k · ⏎ · s procurar · b liga · t confia · d esquece" : "[ ] aba · j/k · h/l ação · ⏎ faz · r relê"
+        text: root.tabId === "bt" ? "[ ] aba · j/k · ⏎ · s procurar · b liga · t confia · d esquece"
+              : root.tabId === "hw" ? "[ ] aba · j/k · h/l ação · ⏎ faz · b btop · r relê" : "[ ] aba · j/k · h/l ação · ⏎ faz · r relê"
         color: Theme.faint
         font.pixelSize: Theme.small
     }
@@ -295,11 +356,21 @@ Item {
                         }
                         RiceText {
                             visible: root.tabId === "hw"
-                            x: 70; width: parent.width - 76
+                            x: 70; width: parent.width - 76 - (now.visible ? now.implicitWidth + 10 : 0)
                             anchors.verticalCenter: parent.verticalCenter
                             text: line.modelData.model || ""
                             color: line.on ? Theme.fg : Theme.dim
                             elide: Text.ElideRight
+                        }
+                        // HARDWARE: o valor de agora (uso · temperatura; nos discos, a pior saúde).
+                        RiceText {
+                            id: now
+                            readonly property string value: root.tabId === "hw" ? root.liveText(line.modelData.id) : ""
+                            visible: value !== ""
+                            anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter
+                            text: value
+                            color: root.alerts.some(a => root.alertOf(a, line.modelData.id)) ? Theme.red : Theme.dim
+                            font.pixelSize: Theme.small
                         }
                         Tag {
                             id: tag
@@ -322,6 +393,19 @@ Item {
                     color: Theme.faint
                     text: root.tabId === "bt" ? (root.btError || (root.bt.adapter.powered ? "nenhum aparelho; s procura" : "bluetooth desligado"))
                           : root.tabId === "dev" ? "nenhum dispositivo encontrado" : "lendo o hardware…"
+                }
+
+                // HARDWARE: os alertas (temperatura acima do limite, saúde do disco que piorou, disco cheio).
+                Repeater {
+                    model: root.tabId === "hw" ? root.alerts : []
+                    RiceText {
+                        required property var modelData
+                        x: 8; topPadding: 6
+                        width: list.width - 16
+                        wrapMode: Text.Wrap
+                        color: modelData.level === "ruim" ? Theme.red : Theme.yel
+                        text: "[ ! ] " + modelData.text
+                    }
                 }
 
                 // DISPOSITIVOS: o que falta instalar para ver o resto.
@@ -393,6 +477,128 @@ Item {
                     height: 20
                     RiceText { text: modelData[0]; color: Theme.dim }
                     RiceText { anchors.right: parent.right; width: parent.width - 180; horizontalAlignment: Text.AlignRight; elide: Text.ElideLeft; text: String(modelData[1]); color: Theme.fg }
+                }
+            }
+
+            // HARDWARE: AO VIVO (CPU, GPU, RAM).
+            Column {
+                id: liveBlock
+                readonly property string which: root.tabId === "hw" && root.current && root.live ? root.current.id : ""
+                readonly property var value: which === "cpu" ? root.live.cpu.usage : which === "gpu" ? (root.live.gpu ? root.live.gpu.usage : null)
+                                             : which === "ram" ? root.live.ram.percent : null
+                readonly property var temp: which === "cpu" ? root.live.cpu.temp : which === "gpu" && root.live.gpu ? root.live.gpu.temp : null
+                visible: which === "cpu" || which === "gpu" || which === "ram"
+                width: parent.width
+                topPadding: 10
+                spacing: 4
+                RiceText { text: "AO VIVO · a cada 2 s"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
+                RiceText {
+                    text: (liveBlock.value !== null ? liveBlock.value.toFixed(0) + "% em uso" : liveBlock.which === "gpu" && root.live && root.live.gpu ? root.live.gpu.note || "sem leitura de uso" : "—")
+                          + (liveBlock.which === "ram" && root.live ? " · " + root.live.ram.used + " de " + root.live.ram.total + " GiB" : "")
+                          + (liveBlock.temp !== null ? " · " + liveBlock.temp.toFixed(0) + " °C" : "")
+                    color: root.alerts.some(a => root.alertOf(a, liveBlock.which)) ? Theme.red : Theme.accent
+                    font.pixelSize: 18
+                }
+                Rectangle {
+                    visible: liveBlock.value !== null
+                    width: parent.width; height: 6
+                    color: Theme.raise
+                    Rectangle { height: parent.height; width: parent.width * Math.min(1, (liveBlock.value || 0) / 100); color: Theme.accent
+                        Behavior on width { NumberAnimation { duration: Theme.tMed } } }
+                }
+                // CPU: uma barrinha por núcleo.
+                Row {
+                    visible: liveBlock.which === "cpu"
+                    spacing: 2
+                    topPadding: 4
+                    Repeater {
+                        model: liveBlock.which === "cpu" ? root.live.cpu.cores : []
+                        Rectangle {
+                            required property var modelData
+                            width: Math.max(4, Math.min(18, (liveBlock.width - 2 * root.live.cpu.cores.length) / Math.max(1, root.live.cpu.cores.length)))
+                            height: 22
+                            color: Theme.raise
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.height * Math.min(1, (modelData || 0) / 100); color: Theme.line2 }
+                        }
+                    }
+                }
+                RiceText {
+                    visible: liveBlock.which === "ram" && !!root.live && !!root.live.swap.total
+                    text: root.live && root.live.swap.total ? "swap: " + root.live.swap.used + " de " + root.live.swap.total + " GiB" : ""
+                    color: Theme.dim
+                }
+                RiceText {
+                    visible: liveBlock.which !== "ram"
+                    text: liveBlock.which === "cpu" && root.live.cpu.limit ? "limite " + root.live.cpu.limit + " °C ([devices] cpu_temp_limit)"
+                          : liveBlock.which === "gpu" && root.live.gpu && root.live.gpu.limit ? "limite " + root.live.gpu.limit + " °C ([devices] gpu_temp_limit)" : ""
+                    color: Theme.faint; font.pixelSize: Theme.small
+                }
+            }
+
+            // HARDWARE › DISCO: cada disco com saúde, temperatura, desgaste e espaço (o registro do smartd).
+            Column {
+                visible: root.tabId === "hw" && !!root.current && root.current.id === "disk"
+                width: parent.width
+                topPadding: 10
+                spacing: 4
+                RiceText { text: "SAÚDE DOS DISCOS · do smartd"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
+                Repeater {
+                    model: root.disks.disks
+                    Column {
+                        id: drive
+                        required property var modelData
+                        width: parent.width
+                        spacing: 2
+                        Item {
+                            width: parent.width
+                            height: driveName.implicitHeight
+                            RiceText { id: driveName; width: parent.width - health.width - 8; elide: Text.ElideRight
+                                       text: drive.modelData.name + " · " + drive.modelData.kind + " · " + drive.modelData.model; color: Theme.fg }
+                            Tag {
+                                id: health
+                                anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                label: drive.modelData.health + (drive.modelData.worse ? " · piorou" : "") + (drive.modelData.stale ? " · antigo" : "")
+                                tint: drive.modelData.health === "boa" && !drive.modelData.worse ? Theme.ok : drive.modelData.health === "sem dados" ? Theme.dim
+                                      : drive.modelData.health === "ruim" ? Theme.red : Theme.yel
+                            }
+                        }
+                        RiceText {
+                            width: parent.width; wrapMode: Text.Wrap; color: Theme.dim
+                            text: [drive.modelData.temp !== null ? drive.modelData.temp.toFixed(0) + " °C" : "",
+                                   drive.modelData.wear !== null ? "desgaste " + drive.modelData.wear + "%" : "",
+                                   drive.modelData.spare !== null ? "reserva " + drive.modelData.spare + "%" : "",
+                                   drive.modelData.hours !== null ? drive.modelData.hours + " h ligado" : "",
+                                   drive.modelData.updated ? "lido " + new Date(drive.modelData.updated * 1000).toLocaleTimeString(Qt.locale(), "HH:mm") : ""]
+                                  .filter(x => x).join(" · ") || "sem temperatura nem SMART"
+                        }
+                        RiceText {
+                            visible: drive.modelData.reasons.length > 0
+                            width: parent.width; wrapMode: Text.Wrap; color: Theme.yel; font.pixelSize: Theme.small
+                            text: drive.modelData.reasons.join(" · ")
+                        }
+                        Repeater {
+                            model: drive.modelData.space
+                            Item {
+                                required property var modelData
+                                width: drive.width
+                                height: 18
+                                RiceText { width: 140; elide: Text.ElideLeft; text: modelData.mount; color: Theme.dim; font.pixelSize: Theme.small }
+                                Rectangle {
+                                    x: 146; width: parent.width - 146 - 220; height: 5
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    color: Theme.raise
+                                    Rectangle { height: parent.height; width: parent.width * (modelData.percent || 0) / 100
+                                                color: modelData.percent >= 95 ? Theme.red : modelData.percent >= 85 ? Theme.yel : Theme.line2 }
+                                }
+                                RiceText { anchors.right: parent.right; text: modelData.free + " livres de " + modelData.size; color: Theme.fg; font.pixelSize: Theme.small }
+                            }
+                        }
+                    }
+                }
+                RiceText {
+                    visible: !!root.disks.smartd && !!root.disks.smartd.note
+                    width: parent.width; wrapMode: Text.Wrap; color: Theme.faint; font.pixelSize: Theme.small
+                    text: root.disks.smartd ? root.disks.smartd.note || "" : ""
                 }
             }
 

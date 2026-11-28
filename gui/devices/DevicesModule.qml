@@ -21,7 +21,7 @@ LwModule {
     summary: "impressora · áudio · bluetooth"
     context: screen && screen.busy ? screen.busy : "—"
     idleText: "[ ] aba · ⏎ faz a ação"
-    hints: [["[ ]", "aba"], ["j/k", "item"], ["h/l", "ação"], ["⏎", "faz"], ["r", "relê"]]
+    hints: [["[ ]", "aba"], ["j/k", "item"], ["h/l", "ação"], ["⏎", "faz"], ["r", "relê"], ["b", "btop (HARDWARE)"]]
 
     function screenLoaded(item) { screen = item; }
     function exited() { screen = null; }
@@ -40,6 +40,8 @@ LwModule {
                 model: [["dispositivos", root.screen ? String(root.devs.length) : "—"],
                         ["bluetooth", !root.screen || !root.screen.bt.adapter.found ? "—"
                                       : root.screen.bt.adapter.powered ? "on · " + root.screen.bt.devices.filter(d => d.connected).length : "off"],
+                        ["cpu", root.screen && root.screen.liveText("cpu") ? root.screen.liveText("cpu") : "—"],
+                        ["alertas", root.screen ? (root.screen.alerts.length ? String(root.screen.alerts.length) : "nenhum") : "—"],
                         ["impressora", root.printer ? root.printer.state : "—"],
                         ["último teste", root.lastTest ? root.lastTest.name + " " + root.lastTest.value : "—"]]
                 Item {
@@ -53,7 +55,8 @@ LwModule {
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideLeft
                         text: modelData[1]
-                        color: modelData[1].indexOf("on") === 0 ? Theme.ok : Theme.fg
+                        color: modelData[0] === "alertas" && modelData[1] !== "nenhum" && modelData[1] !== "—" ? Theme.red
+                               : modelData[1].indexOf("on") === 0 ? Theme.ok : Theme.fg
                     }
                 }
             }

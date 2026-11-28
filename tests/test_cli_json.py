@@ -1568,14 +1568,15 @@ class Devices(unittest.TestCase):
                                       'XDG_CACHE_HOME': str(self.home/'cache'), 'PATH': str(self.bin)})
         env.start()
         self.addCleanup(env.stop)
-        import devices, hardware
-        self.devices, self.hardware = devices, hardware
+        import devices, hardware, health
+        self.devices, self.hardware, self.health = devices, hardware, health
         (self.home/'testprint').write_text('teste')
         (self.home/'sounds').mkdir()
         for side in ('Front_Left', 'Front_Right'):
             (self.home/'sounds'/f'{side}.wav').write_text('')
         for target, value in ((devices, {'TESTPRINT': self.home/'testprint', 'SOUNDS': self.home/'sounds'}),
-                              (hardware, {'PROC': self.home/'proc', 'SYS': self.home/'sys'})):
+                              (hardware, {'PROC': self.home/'proc', 'SYS': self.home/'sys'}),
+                              (health, {'PROC': self.home/'proc', 'SYS': self.home/'sys'})):
             for name, path in value.items():
                 p = patch.object(target, name, path)
                 p.start()
@@ -1808,6 +1809,178 @@ class Devices(unittest.TestCase):
         self.assertIn('saída estranha', result['error']['message'])
         self.assertFalse((self.home/'data/lw/hardware.json').exists())
         self.assertEqual(self.call('hw', 'test', 'nada')[1]['error']['code'], 'invalid')
+
+    # ---- HARDWARE ao vivo e saúde dos discos (lw hw live|disks|ack|check|btop)
+    def sensors(self, cpu=91000, gpu='suspended'):
+        """hwmon de mentira (coretemp, nvme, drivetemp), a NVIDIA e o /proc/stat e /proc/meminfo."""
+        def hwmon(n, name, temps, device=None):
+            base = self.home/'sys/class/hwmon'/f'hwmon{n}'
+            base.mkdir(parents=True)
+            (base/'name').write_text(name + '\n')
+            for i, (label, value) in enumerate(temps, 1):
+                (base/f'temp{i}_input').write_text(f'{value}\n')
+                if label:
+                    (base/f'temp{i}_label').write_text(label + '\n')
+            if device:
+                (base/'device'/device).mkdir(parents=True)
+        hwmon(0, 'coretemp', [('Package id 0', cpu), ('Core 0', 50000)])
+        hwmon(1, 'nvme', [('Composite', 36850), ('Sensor 1', 40000)], 'nvme0n1')
+        hwmon(2, 'drivetemp', [(None, 70000)], 'block/sda')
+        card = self.home/'sys/bus/pci/devices/0000:01:00.0'
+        (card/'power').mkdir(parents=True)
+        (card/'vendor').write_text('0x10de\n')
+        (card/'class').write_text('0x030000\n')
+        (card/'power/runtime_status').write_text(gpu + '\n')
+        (self.home/'proc').mkdir(exist_ok=True)
+        (self.home/'proc/stat').write_text('cpu  100 0 100 800 0 0 0 0 0 0\ncpu0 50 0 50 400 0 0 0 0\ncpu1 50 0 50 400 0 0 0 0\nintr 1\n')
+        (self.home/'proc/meminfo').write_text('MemTotal:       16777216 kB\nMemFree:  1 kB\nMemAvailable:   12582912 kB\n'
+                                              'SwapTotal:       8388608 kB\nSwapFree:        7340032 kB\n')
+
+    def smart(self, active=True):
+        """O lsblk com série e espaço, o systemctl e a pasta do smartd numa config."""
+        disks = json.dumps({'blockdevices': [
+            {'name': 'nvme0n1', 'type': 'disk', 'rm': False, 'tran': 'nvme', 'size': 256000000000, 'model': 'SWG256G', 'serial': 'S3543 07',
+             'rota': False, 'children': [{'name': 'nvme0n1p2', 'type': 'part', 'mountpoints': ['/', '/home'], 'fssize': 255000000000,
+                                          'fsused': 250000000000, 'fsavail': 5000000000}]},
+            {'name': 'sda', 'type': 'disk', 'rm': False, 'tran': 'sata', 'size': 240000000000, 'model': 'Patriot Burst', 'serial': 'PBE1',
+             'rota': False, 'children': [{'name': 'sda1', 'type': 'part', 'mountpoints': ['/mnt/dados'], 'fssize': 200000000000,
+                                          'fsused': 20000000000, 'fsavail': 180000000000}]},
+            {'name': 'zram0', 'type': 'disk', 'rm': False, 'size': 8000000000}]})
+        self.fake('lsblk', {'-J -b -o NAME,MODEL,SERIAL*': (0, disks), '-J -b -o *': (0, pen(False)), '-J -b -d *': (0, pen(False))})
+        self.fake('systemctl', {'is-active smartd': (0, 'active\n') if active else (3, 'inactive\n')})
+        folder = self.home/'smartd'
+        folder.mkdir(exist_ok=True)
+        (self.home/'.config/lw').mkdir(parents=True, exist_ok=True)
+        (self.home/'.config/lw/config.toml').write_text(f'[devices]\nsmartd_dir = "{folder}"\n')
+        return folder
+
+    def log(self, path, *fields, at=None):
+        stamp = time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(at or time.time()))
+        with open(path, 'a') as f:
+            f.write(stamp + '\t' + '\t'.join(fields) + '\t\n')
+
+    def test_live_reads_usage_and_temperatures_without_waking_the_nvidia(self):
+        self.sensors()
+        self.fake('nvidia-smi', {'*': (0, '50, 10\n')})
+        def busier(_):
+            (self.home/'proc/stat').write_text('cpu  175 0 125 900 0 0 0 0 0 0\ncpu0 100 0 50 400 0 0 0 0\ncpu1 75 0 75 450 0 0 0 0\n')
+        with patch.object(self.health.time, 'sleep', busier):
+            code, result = self.call('hw', 'live')
+        self.assertEqual((code, result['action']), (0, 'hw live'))
+        data = result['data']
+        # 100 ocupados a mais em 200: 50%; o cpu0 só ocupado (100%), o cpu1 meio a meio.
+        self.assertEqual((data['cpu']['usage'], data['cpu']['cores'], data['cpu']['temp']), (50.0, [100.0, 50.0], 91.0))
+        self.assertEqual(data['ram'], {'used': 4.0, 'total': 16.0, 'percent': 25.0})
+        self.assertEqual(data['swap'], {'used': 1.0, 'total': 8.0})
+        self.assertEqual(data['gpu']['note'], 'dormindo (economia de energia)')
+        self.assertNotIn('nvidia-smi', ' '.join(self.ran()))
+        self.assertEqual(data['disks'], [{'name': 'nvme0n1', 'temp': 36.9}, {'name': 'sda', 'temp': 70.0}])
+        self.assertEqual([a['id'] for a in data['alerts']], ['temp:CPU', 'temp:sda'])
+        self.assertEqual(data['alerts'][0]['text'], 'CPU a 91 °C (limite 90 °C)')
+
+    def test_live_asks_the_nvidia_only_when_awake_and_the_limit_comes_from_the_config(self):
+        self.sensors(cpu=60000, gpu='active')
+        self.fake('nvidia-smi', {'--query-gpu=temperature.gpu,utilization.gpu --format=csv,noheader,nounits': (0, '87.6, 12\n')})
+        (self.home/'.config/lw').mkdir(parents=True)
+        (self.home/'.config/lw/config.toml').write_text('[devices]\ngpu_temp_limit = 95\ndisk_temp_limit = 75\n')
+        with patch.object(self.health.time, 'sleep', lambda _: None):
+            data = self.call('hw', 'live')[1]['data']
+        self.assertEqual((data['gpu']['temp'], data['gpu']['usage'], data['gpu']['limit']), (87.6, 12, 95))
+        self.assertEqual((data['cpu']['usage'], data['alerts']), (0.0, []))
+
+    def test_disks_read_the_smartd_log_and_warn_when_health_gets_worse(self):
+        self.sensors()
+        folder = self.smart()
+        nvme = folder/'SWG256G-S3543_07.nvme.csv'
+        sata = folder/'Patriot_Burst-PBE1.ata.csv'
+        self.log(nvme, 'critical-warning;0;', 'temperature;318;', 'available-spare;100;', 'available-spare-threshold;10;',
+                 'percentage-used;3;', 'media-errors;0;', 'power-on-hours;2140;', at=time.time() - 86400)
+        self.log(nvme, 'critical-warning;0;', 'temperature;318;', 'available-spare;100;', 'available-spare-threshold;10;',
+                 'percentage-used;4;', 'media-errors;0;', 'power-on-hours;2150;')
+        # ATA: id;normalizado;bruto. A 194 guarda mínima/máxima nos bytes de cima do bruto.
+        self.log(sata, '5;100;0;', '9;100;812;', f'194;65;{(20 << 16) | 35};', '231;95;95;', '197;100;0;')
+        with patch.object(self.health, 'disk_temps', lambda: {'nvme0n1': 36.9}):
+            code, result = self.call('hw', 'disks')
+            self.assertEqual((code, result['action']), (0, 'hw disks'))
+            data = result['data']
+            found = {d['name']: d for d in data['disks']}
+            self.assertEqual(list(found), ['nvme0n1', 'sda'])
+            n, a = found['nvme0n1'], found['sda']
+            self.assertEqual((n['health'], n['wear'], n['spare'], n['hours'], n['temp'], n['worse']), ('boa', 4, 100, 2150, 36.9, False))
+            self.assertEqual(n['space'], [{'part': 'nvme0n1p2', 'mount': '/', 'size': '255.0 GB', 'used': '250.0 GB',
+                                           'free': '5.0 GB', 'percent': 98.0}])
+            # Sem sensor no kernel, a temperatura do SATA vem do smartd.
+            self.assertEqual((a['health'], a['wear'], a['hours'], a['temp'], a['kind']), ('boa', 5, 812, 35.0, 'SSD'))
+            self.assertEqual(data['smartd'], {'active': True, 'dir': str(folder), 'files': 2, 'note': ''})
+            self.assertEqual([x['id'] for x in data['alerts']], ['full:nvme0n1p2'])
+            base = json.loads((self.home/'data/lw/disks.json').read_text())['disks']
+            self.assertEqual(base['PBE1'], {'health': 'boa', 'defects': {'setores realocados': 0, 'setores pendentes': 0},
+                                            'at': base['PBE1']['at']})
+            # Oito setores realocados: atenção, e piorou em relação à base.
+            self.log(sata, '5;100;8;', '9;100;813;', '194;65;36;', '231;95;95;', '197;100;0;')
+            a = {d['name']: d for d in self.call('hw', 'disks')[1]['data']['disks']}['sda']
+            self.assertEqual((a['health'], a['reasons'], a['worse'], a['baseline']), ('atenção', ['setores realocados: 8'], True, 'boa'))
+            alerts = self.call('hw', 'disks')[1]['data']['alerts']
+            self.assertEqual(alerts[-1]['text'], 'sda: saúde piorou (boa → atenção) · lw hw ack sda aceita')
+            self.assertEqual(self.call('hw', 'ack', 'sda')[1]['data']['health'], 'atenção')
+            a = {d['name']: d for d in self.call('hw', 'disks')[1]['data']['disks']}['sda']
+            self.assertEqual((a['health'], a['worse']), ('atenção', False))
+            # Mais setores depois de aceitar: avisa de novo, pelo contador que cresceu.
+            self.log(sata, '5;100;12;', '9;100;814;', '194;65;36;', '231;95;95;', '197;100;0;')
+            alerts = self.call('hw', 'disks')[1]['data']['alerts']
+            self.assertEqual(alerts[-1]['text'], 'sda: setores realocados: 8 → 12 · lw hw ack sda aceita')
+            self.assertEqual(self.call('hw', 'ack', 'nada')[1]['error']['code'], 'invalid')
+        self.assertFalse(any('smartctl' in line for line in self.ran()))
+
+    def test_nvme_in_bad_shape_is_bad_and_old_data_is_marked(self):
+        self.sensors()
+        folder = self.smart(active=False)
+        self.log(folder/'SWG256G-S3543_07.nvme.csv', 'critical_warning;4;', 'available_spare;5;', 'available_spare_threshold;10;',
+                 'percentage_used;96;', at=time.time() - 5 * 3600)
+        data = self.call('hw', 'disks')[1]['data']
+        n = data['disks'][0]
+        self.assertEqual((n['health'], n['stale'], n['wear']), ('ruim', True, 96))
+        self.assertEqual(n['reasons'], ['aviso crítico do NVMe (4)', 'reserva no fim (5%)', 'desgaste 96%'])
+        self.assertEqual(data['disks'][1]['health'], 'sem dados')
+        self.assertEqual(data['smartd']['note'], 'o smartd parou: os números são da última vez que ele rodou')
+        # Já começou ruim: não "piorou", mas o alerta de saúde ruim fica.
+        self.assertEqual([a['id'] for a in data['alerts']], ['bad:S3543 07', 'full:nvme0n1p2', 'temp:sda'])
+
+    def test_without_the_smartd_log_the_note_says_how_to_turn_it_on(self):
+        self.sensors()
+        self.smart(active=False)
+        data = self.call('hw', 'disks')[1]['data']
+        self.assertEqual({d['health'] for d in data['disks']}, {'sem dados'})
+        self.assertEqual(data['smartd']['note'], 'sem smartmontools: sudo pacman -S smartmontools (e ative o smartd: veja o README do DISPOSITIVOS)')
+        self.fake('smartctl', {})
+        self.assertIn('o smartd não está rodando', self.call('hw', 'disks')[1]['data']['smartd']['note'])
+
+    def test_check_notifies_each_problem_once(self):
+        self.sensors()
+        self.smart()
+        self.fake('notify-send', {})
+        with patch.object(self.health.time, 'sleep', lambda _: None):
+            first = self.call('hw', 'check', '--notify')[1]['data']
+            again = self.call('hw', 'check', '--notify')[1]['data']
+            quiet = self.call('hw', 'check')[1]['data']
+        self.assertEqual(first['sent'], ['temp:CPU', 'temp:sda', 'full:nvme0n1p2'])
+        self.assertEqual((again['sent'], quiet['sent']), ([], []))
+        sent = [line for line in self.ran() if line.startswith('notify-send')]
+        self.assertEqual(len(sent), len(first['sent']))
+        self.assertIn('notify-send -a LW -u critical DISPOSITIVOS CPU a 91 °C (limite 90 °C)', sent)
+
+    def test_btop_opens_in_the_floating_kitty(self):
+        code, result = self.call('hw', 'btop')
+        self.assertEqual((code, result['error']['message']), (1, 'kitty não instalado: sudo pacman -S kitty'))
+        self.fake('kitty', {})
+        self.fake('btop', {})
+        with patch.object(self.health.subprocess, 'Popen') as popen:
+            data = self.call('hw', 'btop')[1]['data']
+        self.assertEqual(popen.call_args[0][0], ['kitty', '--class', 'lw-btop', '--title', 'btop', '-e', 'btop'])
+        self.assertTrue(popen.call_args[1]['start_new_session'])
+        self.assertEqual(data['done'], 'btop aberto')
+        lua = (Path(__file__).resolve().parents[1]/'config/hypr/rice-integration.lua').read_text()
+        self.assertRegex(lua, r'hl\.window_rule\(\{ match = \{ class = "\^\(lw-btop\)\$" \}, float = true, center = true')
 
 
 SEND_CONFIG = """[modules]

@@ -6,8 +6,8 @@
 # e lsblk/udisksctl (pendrive). Nada é inventado: o que o programa não diz não aparece.
 #
 # O que o Noctalia já faz fica de fora: volume, mudo e trocar a saída ou a entrada padrão (a central
-# de controle dele), e temperatura e uso de CPU (os widgets). Os monitores são só leitura: desligar
-# um monitor pela tela pode apagar a única tela da sessão.
+# de controle dele). Temperatura e uso de CPU ficam na aba HARDWARE (health.py). Os monitores são só
+# leitura: desligar um monitor pela tela pode apagar a única tela da sessão.
 import array
 import json
 import math
