@@ -586,7 +586,7 @@ class Launcher(unittest.TestCase):
         ops, launch = self.press('games')
         launch.assert_called_once()
         self.assertEqual({m['id']:m['enabled'] for m in self.given},
-                         {'system':True,'music':False,'games':True,'terminal':True,'devices':True})
+                         {'system':True,'music':False,'games':True,'terminal':True,'devices':True,'send':False})
 
     def test_a_module_turned_on_with_the_window_open_asks_to_reopen(self):
         for hidden in ('no','yes'):
@@ -605,7 +605,7 @@ class Launcher(unittest.TestCase):
             self.assertEqual(cli.main(['modules','list','--json']),0)
         result = json.loads(out.getvalue())
         self.assertEqual((result['ok'],result['action'],result['data']),(True,'modules list',given))
-        self.assertEqual([m['id'] for m in given],['system','music','games','terminal','devices'])
+        self.assertEqual([m['id'] for m in given],['system','music','games','terminal','devices','send'])
         self.assertEqual(given[0]['screens'][0],{'name':'WALLPAPERS','file':'WallpaperScreen.qml'})
         self.assertIn('dir',given[1]['config'])
 
@@ -634,11 +634,13 @@ class Modules(unittest.TestCase):
         self.call('modules','disable','games')
         data = self.call('modules','list')[1]['data']
         self.assertEqual([(m['id'],m['enabled'],m['required']) for m in data],
-                         [('system',True,True),('music',True,False),('games',False,False),('terminal',True,False),('devices',True,False)])
+                         [('system',True,True),('music',True,False),('games',False,False),('terminal',True,False),('devices',True,False),
+                          ('send',False,False)])
         out = self.run_cli('modules','list')[1].splitlines()
         self.assertEqual([line.split() for line in out],[['ligado','sistema','SISTEMA','(obrigatório)'],
                                                          ['ligado','musica','MÚSICA'],['desligado','jogos','JOGOS'],
-                                                         ['ligado','terminal','TERMINAL'],['ligado','dispositivos','DISPOSITIVOS']])
+                                                         ['ligado','terminal','TERMINAL'],['ligado','dispositivos','DISPOSITIVOS'],
+                                                         ['desligado','enviar','ENVIAR']])
 
     def test_disable_and_enable_by_id_or_name(self):
         code, result = self.call('modules','disable','MÚSICA')
@@ -663,7 +665,8 @@ class Modules(unittest.TestCase):
             self.call('modules','disable',module)
         text = {'music':'módulo MÚSICA desligado · lw modules enable musica','games':'módulo JOGOS desligado · lw modules enable jogos',
                 'terminal':'módulo TERMINAL desligado · lw modules enable terminal',
-                'devices':'módulo DISPOSITIVOS desligado · lw modules enable dispositivos'}
+                'devices':'módulo DISPOSITIVOS desligado · lw modules enable dispositivos',
+                'send':'módulo ENVIAR desligado · lw modules enable enviar'}
         with patch.object(cli.importlib,'import_module') as load:
             for command, owner in cli.modules.owners().items():
                 if owner == 'system':
@@ -1744,6 +1747,187 @@ class Devices(unittest.TestCase):
         self.assertIn('saída estranha', result['error']['message'])
         self.assertFalse((self.home/'data/lw/hardware.json').exists())
         self.assertEqual(self.call('hw', 'test', 'nada')[1]['error']['code'], 'invalid')
+
+
+SEND_CONFIG = """[modules]
+send = true
+
+[send]
+receive_dir = "~/Recebidos"
+
+[send.destinations]
+"Casa" = "pasta:~/casa"
+"Samba" = "pasta:~/nao-montado"
+"Servidor" = "rsync:servidor:/srv/entrada"
+"Meu" = "kdeconnect:Celular Velho"
+"Ruim" = "ftp:x"
+"""
+RSYNC_SENT = 'LW:{name}\n       3,000  45%    1.20MB/s    0:00:01\r       6,000 100%    2.40MB/s    0:00:00 (xfr#1, to-chk=0/1)\n'
+
+
+class Send(unittest.TestCase):
+    """lw send list|push|receive (módulo ENVIAR) com programas falsos."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.bin = self.home/'bin'
+        self.bin.mkdir()
+        self.calls = self.home/'calls.txt'
+        env = patch.dict(os.environ, {'HOME': str(self.home), 'XDG_CONFIG_HOME': str(self.home/'.config'),
+                                      'XDG_STATE_HOME': str(self.home/'state'), 'PATH': str(self.bin)})
+        env.start()
+        self.addCleanup(env.stop)
+        (self.home/'.config/lw').mkdir(parents=True)
+        (self.home/'.config/lw/config.toml').write_text(SEND_CONFIG)
+        (self.home/'casa').mkdir()
+        self.src = self.home/'src'
+        self.src.mkdir()
+        (self.src/'foto.jpg').write_bytes(b'x' * 3000)
+        (self.src/'album').mkdir()
+        (self.src/'album'/'a.txt').write_text('a')
+        import send
+        self.send = send
+
+    def fake(self, name, table):
+        """Um programa falso: responde conforme os argumentos e anota cada chamada."""
+        (self.bin/name).write_text(DEVICE_FAKE.format(python=sys.executable, calls=str(self.calls), name=name, table=table))
+        (self.bin/name).chmod(0o755)
+
+    def phones(self):
+        self.fake('kdeconnect-cli', {'--list-available --id-name-only': (0, 'abc123 Celular Novo\nf00 Celular Velho\n'), '*': (0, '')})
+
+    def call(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            code = cli.main(list(argv) + ['--json'])
+        return code, json.loads(out.getvalue())
+
+    def push(self, dest, *files):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            code = cli.main(['send', 'push', dest, *map(str, files)])
+        return code, [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def ran(self):
+        return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def test_a_destination_without_its_program_leaves_the_list(self):
+        code, result = self.call('send', 'list')
+        self.assertEqual((code, result['ok'], result['action']), (0, True, 'send list'))
+        data = result['data']
+        self.assertEqual([(d['id'], d['kind'], d['ready']) for d in data['destinations']],
+                         [('Casa', 'pasta', True), ('Samba', 'pasta', False)])
+        self.assertEqual(data['destinations'][0]['target'], str(self.home/'casa'))
+        self.assertIn('samba', data['destinations'][1]['note'])
+        self.assertEqual([(m['command'], m['package']) for m in data['missing']],
+                         [('kdeconnect-cli', 'kdeconnect'), ('rsync', 'rsync'), ('zenity', 'zenity')])
+        self.assertEqual(len(result['warnings']), 1)
+        self.assertIn('"Ruim"', result['warnings'][0])
+        self.assertEqual((data['receive']['dir'], data['receive']['exists'], data['receive']['kdeconnect']),
+                         (str(self.home/'Recebidos'), False, False))
+
+    def test_with_the_programs_the_server_and_the_phones_come_in(self):
+        self.fake('rsync', {})
+        self.phones()
+        found = {d['id']: d for d in self.call('send', 'list')[1]['data']['destinations']}
+        self.assertEqual(list(found), ['Casa', 'Samba', 'Servidor', 'Meu', 'kdeconnect:abc123'])
+        self.assertTrue(found['Meu']['ready'])
+        self.assertEqual((found['kdeconnect:abc123']['name'], found['kdeconnect:abc123']['auto']), ('Celular Novo', True))
+        self.assertIn('BatchMode=yes', found['Servidor']['command'])
+        (self.bin/'kdeconnect-cli').write_text('#!/bin/sh\nexit 0\n')
+        found = {d['id']: d for d in self.call('send', 'list')[1]['data']['destinations']}
+        self.assertEqual((list(found)[-1], found['Meu']['ready']), ('Meu', False))
+
+    def test_a_folder_never_gets_a_file_overwritten(self):
+        (self.home/'casa'/'foto.jpg').write_text('antiga')
+        code, events = self.push('Casa', self.src/'foto.jpg', self.src/'album', self.src/'nada.txt')
+        self.assertEqual(code, 1)
+        done = [e for e in events if e.get('done')]
+        self.assertEqual([Path(e['saved']).name for e in done], ['foto (2).jpg', 'album'])
+        self.assertIn('ficou foto (2).jpg', done[0]['note'])
+        self.assertEqual((self.home/'casa'/'foto.jpg').read_text(), 'antiga')
+        self.assertEqual((self.home/'casa'/'foto (2).jpg').read_bytes(), b'x' * 3000)
+        self.assertEqual((self.home/'casa'/'album'/'a.txt').read_text(), 'a')
+        self.assertIn({'file': str(self.src/'foto.jpg'), 'percent': 100}, events)
+        self.assertEqual([e for e in events if 'error' in e], [{'file': str(self.src/'nada.txt'), 'error': 'o arquivo não existe'}])
+        self.assertEqual(events[-1], {'finished': True, 'sent': 2, 'failed': 1, 'dest': 'Casa'})
+        self.assertEqual(sorted(p.name for p in (self.home/'casa').iterdir()), ['album', 'foto (2).jpg', 'foto.jpg'])
+
+    def test_a_copy_stopped_halfway_leaves_nothing_behind(self):
+        dest = {'target': str(self.home/'casa')}
+        with patch.object(self.send.Meter, 'add', side_effect=KeyboardInterrupt), redirect_stdout(StringIO()):
+            for source in (self.src/'foto.jpg', self.src/'album'):
+                with self.assertRaises(KeyboardInterrupt):
+                    self.send.to_folder(dest, source)
+        self.assertEqual(list((self.home/'casa').iterdir()), [])
+
+    def test_unknown_or_unready_destinations_send_nothing(self):
+        for dest, text in (('Nada', 'destino desconhecido: Nada'), ('Samba', 'Samba: a pasta não existe'),
+                           ('Servidor', 'destino desconhecido: Servidor')):
+            with self.subTest(dest=dest):
+                code, events = self.push(dest, self.src/'foto.jpg')
+                self.assertEqual((code, len(events)), (1, 1))
+                self.assertIn(text, events[0]['error'])
+
+    def test_the_server_gets_rsync_without_password_or_overwrite(self):
+        self.fake('rsync', {'*': (0, RSYNC_SENT.format(name='foto.jpg'))})
+        code, events = self.push('Servidor', self.src/'foto.jpg')
+        self.assertEqual(code, 0)
+        self.assertEqual([e['percent'] for e in events if 'percent' in e], [0, 45, 100])
+        self.assertEqual([e.get('speed') for e in events if 'percent' in e][1:], ['1.20MB/s', '2.40MB/s'])
+        self.assertEqual(events[-2], {'file': str(self.src/'foto.jpg'), 'done': True, 'saved': 'servidor:/srv/entrada/foto.jpg', 'note': ''})
+        self.assertEqual(self.ran(), [f"rsync -a --partial-dir=.lw-parcial --ignore-existing --info=progress2 --out-format=LW:%n "
+                                      f"-e ssh -o BatchMode=yes -o ConnectTimeout=10 -- {self.src/'foto.jpg'} servidor:/srv/entrada/"])
+        self.fake('rsync', {'*': (0, '           0 100%    0.00kB/s    0:00:00\n')})
+        self.assertIn('não sobrescrevi', self.push('Servidor', self.src/'foto.jpg')[1][-2]['note'])
+        self.fake('rsync', {'*': (255, 'ssh: connect to host servidor port 22: Connection refused\nrsync error\n')})
+        code, events = self.push('Servidor', self.src/'foto.jpg')
+        self.assertEqual(code, 1)
+        self.assertEqual(events[-2]['error'], 'ssh: connect to host servidor port 22: Connection refused · o ssh precisa entrar sem senha (teste: ssh no servidor)')
+
+    def test_the_phone_gets_files_but_not_folders(self):
+        self.phones()
+        code, events = self.push('kdeconnect:abc123', self.src/'foto.jpg', self.src/'album')
+        self.assertEqual(code, 1)
+        self.assertIn('entregue ao KDE Connect', [e for e in events if e.get('done')][0]['note'])
+        self.assertIn('não manda pasta', [e for e in events if 'error' in e][0]['error'])
+        self.assertIn(f"kdeconnect-cli -d abc123 --share {self.src/'foto.jpg'}", self.ran())
+        self.push('Meu', self.src/'foto.jpg')
+        self.assertIn(f"kdeconnect-cli -n Celular Velho --share {self.src/'foto.jpg'}", self.ran())
+
+    def test_receive_writes_only_the_folder_line_with_a_backup(self):
+        code, result = self.call('send', 'receive')
+        self.assertEqual((code, result['ok']), (1, False))
+        self.assertIn('pacman -S kdeconnect', result['error']['message'])
+        self.phones()
+        kc = self.home/'.config/kdeconnect'
+        kc.mkdir(parents=True)
+        self.assertIn('nenhum aparelho pareado', self.call('send', 'receive')[1]['error']['message'])
+        (kc/'trusted_devices').write_text('[abc123]\nname=Celular Novo\ntype=phone\n\n[f00]\nname=Celular Velho\n')
+        old = kc/'f00/kdeconnect_share/config'
+        old.parent.mkdir(parents=True)
+        old.write_text('[General]\nautoshare=true\nincoming_path=/tmp/velha\n\n[Outra]\nincoming_path=fica\n')
+        code, result = self.call('send', 'receive')
+        self.assertEqual(code, 0)
+        data = result['data']
+        folder = self.home/'Recebidos'
+        self.assertTrue(folder.is_dir())
+        self.assertEqual(sorted(data['changed']), ['Celular Novo', 'Celular Velho'])
+        self.assertEqual(old.read_text(), f'[General]\nautoshare=true\nincoming_path="{folder}"\n\n[Outra]\nincoming_path=fica\n')
+        self.assertEqual((kc/'abc123/kdeconnect_share/config').read_text(), f'[General]\nincoming_path="{folder}"\n')
+        self.assertEqual(len(data['backups']), 1)
+        self.assertIn('incoming_path=/tmp/velha', Path(data['backups'][0]).read_text())
+        self.assertTrue(data['receive']['ready'])
+        self.assertEqual(self.call('send', 'receive')[1]['data']['changed'], [])
+        (folder/'IMG_2041.jpg').write_bytes(b'12345')
+        recent = self.call('send', 'list')[1]['data']['receive']['recent']
+        self.assertEqual([(r['name'], r['size']) for r in recent], [('IMG_2041.jpg', 5)])
+
+    def test_the_module_starts_off(self):
+        (self.home/'.config/lw/config.toml').write_text('')
+        code, result = self.call('send', 'list')
+        self.assertEqual((code, result['error']['message']), (1, 'módulo ENVIAR desligado · lw modules enable enviar'))
 
 
 if __name__ == '__main__':

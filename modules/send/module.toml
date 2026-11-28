@@ -1,0 +1,47 @@
+# Manifesto do módulo ENVIAR (contrato em docs/modulos.md).
+# Arrasta qualquer arquivo e manda para uma pasta (local ou samba montado), o celular (KDE Connect)
+# ou um servidor (rsync); o que chega do celular cai numa pasta escolhida.
+id = "send"
+name = "ENVIAR"
+description = "Manda arquivos para uma pasta, o celular (KDE Connect) ou um servidor (rsync)."
+order = 60
+default = false                 # novo: só aparece para quem ligar (lw modules enable enviar)
+required = false
+
+[gui]
+folder = "send"
+hook = "SendModule.qml"
+screens = [
+    { name = "ENVIAR", file = "SendScreen.qml" },
+]
+
+[commands]
+handler = "cmd_send"
+names = ["send"]
+open = "enviar"                 # `lw enviar` = `lw gui send`
+
+[[dependency]]
+command = "kdeconnect-cli"
+package = "kdeconnect"
+optional = true
+why = "os destinos de celular e o receber do celular"
+
+[[dependency]]
+command = "rsync"
+package = "rsync"
+optional = true
+why = "os destinos de servidor"
+
+[[dependency]]
+command = "zenity"
+package = "zenity"
+optional = true
+why = "escolher os arquivos com ⏎ ou clique (arrastar funciona sem ele)"
+
+[config.destinations]
+default = {}
+description = "Destinos: nome = \"pasta:/caminho\", \"kdeconnect:Nome do aparelho\" ou \"rsync:host:/caminho\""
+
+[config.receive_dir]
+default = "~/Downloads/Recebidos"
+description = "Pasta onde chega o que o celular manda pelo KDE Connect"

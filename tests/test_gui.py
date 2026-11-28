@@ -575,6 +575,7 @@ class Sections(Window):
         self.open('system')
         modules = json.loads(subprocess.run([sys.executable, str(ROOT/'extras/rice.py'), 'modules', 'list', '--json'],
                                             env=self.env, capture_output=True, text=True).stdout)['data']
+        modules = [m for m in modules if m['enabled']]     # só os que estão na janela
         self.until(lambda: self.state().get('online') is not None)
         # A última tela de cada seção: a posição de uma não existe na outra.
         for m in modules:
@@ -587,6 +588,20 @@ class Sections(Window):
                     state = self.state()
                     self.assertEqual((state['section'], state['screen']), (m['id'], m['screens'][-1]['name']))
         self.assertEqual(self.warnings(), [])
+
+    def test_send_draws_the_folder_it_was_given_without_warnings(self):
+        conf = self.home/'.config/lw/config.toml'
+        conf.parent.mkdir(parents=True)
+        (self.home/'Casa').mkdir()
+        (self.home/'arquivo.txt').write_text('oi')
+        conf.write_text('[modules]\nsend = true\n\n[send.destinations]\n"Casa" = "pasta:~/Casa"\n')
+        self.open('send')
+        self.assertEqual(self.state()['screen'], 'ENVIAR')
+        # A lista de destinos chega depois da tela: repete até o arquivo aparecer na pasta.
+        self.until(lambda: self.ipc('act', 'sendFiles', f'0:{self.home}/arquivo.txt').strip() == 'ok'
+                   and (time.sleep(0.5) or (self.home/'Casa/arquivo.txt').exists()))
+        log = (self.home/'log').read_text().splitlines()
+        self.assertEqual([l for l in log if '@send/' in l], [])
 
     def test_the_window_is_fullscreen_unless_the_config_says_no(self):
         conf = self.home/'.config/lw/config.toml'

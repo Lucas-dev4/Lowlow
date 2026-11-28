@@ -34,6 +34,7 @@ SHOTS = [
     ('devices', 0, 'dispositivos.png'),
     ('devices', 0, 'dispositivos-bluetooth.png', ('devicesTab', '1')),
     ('devices', 0, 'dispositivos-hardware.png', ('devicesTab', '2')),
+    ('send', 0, 'enviar.png', ('sendFiles', '1:{home}/Vídeos/viagem.mp4')),
 ]
 
 # DISPOSITIVOS: impressora, áudio, monitor, pendrive, Bluetooth e hardware inventados (programas falsos).
@@ -62,6 +63,12 @@ esac''',
     'lscpu': '''echo '{"lscpu":[{"field":"CPU(s):","data":"12"},{"field":"Model name:","data":"CPU de Exemplo 6 núcleos","children":[{"field":"Core(s) per socket:","data":"6"},{"field":"Socket(s):","data":"1"},{"field":"CPU max MHz:","data":"4400.0000"},{"field":"CPU min MHz:","data":"800.0000"},{"field":"L3 cache:","data":"32 MiB (1 instance)"}]}]}' ''',
     'lspci': '''printf "Slot:\\t01:00.0\\nClass:\\tVGA compatible controller\\nVendor:\\tExemplo\\nDevice:\\tGPU 8 GB\\nDriver:\\tamdgpu\\n"''',
     'sysbench': 'exit 0',
+}
+
+# ENVIAR: um celular no KDE Connect e um rsync que para no meio (programas falsos).
+SEND = {
+    'kdeconnect-cli': '''[ "$*" = "--list-available --id-name-only" ] && echo "abc123 Celular de exemplo"; exit 0''',
+    'rsync': '''printf "       1,000  35%%   12.40MB/s    0:00:20\\r"; sleep 20''',
 }
 
 # O cliamp falso: sempre tocando a mesma faixa inventada, com o EQ num preset.
@@ -113,7 +120,7 @@ def fake_home(home):
     for name in ('pactl', 'wpctl', 'noctalia', 'cava', 'playerctl', 'ffprobe', 'hyprctl', 'waypaper', 'notify-send'):
         (bin_dir/name).write_text('#!/bin/sh\nexit 1\n')
         (bin_dir/name).chmod(0o755)
-    for name, body in DEVICES.items():
+    for name, body in {**DEVICES, **SEND}.items():
         (bin_dir/name).write_text('#!/bin/sh\n' + body + '\n')
         (bin_dir/name).chmod(0o755)
     # HARDWARE: um histórico inventado do teste de CPU.
@@ -125,7 +132,16 @@ def fake_home(home):
     song.write_text('')
     (bin_dir/'cliamp').write_text(CLIAMP.format(python=sys.executable, song=str(song)))
     (bin_dir/'cliamp').chmod(0o755)
-    (home/'.config/lw/config.toml').write_text('[system]\nfullscreen = true\n')
+    (home/'.config/lw/config.toml').write_text('[system]\nfullscreen = true\n\n[modules]\nsend = true\n\n'
+                                               '[send.destinations]\n"Pasta da casa" = "pasta:~/Casa"\n'
+                                               '"Servidor de exemplo" = "rsync:servidor:/srv/entrada"\n')
+    # ENVIAR: a pasta da casa, um vídeo para mandar e uma foto que chegou do celular.
+    for name in ('Casa', 'Vídeos', 'Downloads/Recebidos', '.config/kdeconnect/abc123/kdeconnect_share'):
+        (home/name).mkdir(parents=True, exist_ok=True)
+    (home/'Vídeos/viagem.mp4').write_bytes(b'0' * 2000000)
+    (home/'Downloads/Recebidos/IMG_2041.jpg').write_bytes(b'0' * 4200000)
+    (home/'.config/kdeconnect/trusted_devices').write_text('[abc123]\nname=Celular de exemplo\n')
+    (home/'.config/kdeconnect/abc123/kdeconnect_share/config').write_text(f'[General]\nincoming_path="{home}/Downloads/Recebidos"\n')
     # TERMINAL: a saudação fastfetch na prévia e um ajuste de janela já gravado.
     (home/'.config/lw/terminal').mkdir(parents=True)
     (home/'.config/lw/terminal/escolhas.json').write_text(json.dumps({'greet.mode': 'fastfetch', 'hypr.gaps_in': 8, 'hypr.gaps_out': 14}))
@@ -214,7 +230,7 @@ def main(argv):
                 ipc('open', str(index))
                 for op, arg in act:
                     time.sleep(1)
-                    ipc('act', op, arg)
+                    ipc('act', op, arg.replace('{home}', str(home)))
                 time.sleep(3)
                 path = target/name
                 path.unlink(missing_ok=True)
