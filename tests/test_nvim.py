@@ -101,6 +101,15 @@ class FirstOpen(unittest.TestCase):
                         'vim.fn.maparg("<F1>", "n") })')
         self.assertEqual(out, '{ false, "habamax", "<Cmd>verbose map<CR>" }')
 
+    def test_lw_update_and_the_old_name_that_warns(self):
+        out = self.nvim('vim.inspect({ vim.fn.exists(":LwUpdate"), vim.fn.exists(":RiceUpdate"), '
+                        'vim.fn.maparg(" u", "n") })')
+        self.assertEqual(out, '{ 2, 2, "<Cmd>LwUpdate<CR>" }')
+        # O antigo avisa antes de chamar o vim.pack.update (trocado aqui para não abrir nada).
+        out = self.nvim('(function() local msg; vim.notify = function(m) msg = m end; vim.pack.update = function() end; '
+                        'vim.cmd("RiceUpdate"); return msg end)()')
+        self.assertEqual(out, ':RiceUpdate agora é :LwUpdate')
+
     def test_the_status_line_has_no_plugin(self):
         out = self.nvim('vim.api.nvim_eval_statusline(vim.o.statusline, {}).str')
         self.assertIn('NORMAL', out)

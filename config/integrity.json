@@ -15,7 +15,7 @@
   "config/kitty/kitty.conf": "f99cdb215292face24e181a42b22cba1115e957bf71a7c9cd5c2a55ec3f94aa5",
   "config/nemo/actions/rice-neovim.nemo_action": "c63a5454ee4653a4f93d0690a452c622043ffb138b84d7322ce3c3c6695639ab",
   "config/nemo/nemo.dconf": "b6534dbed5c749e06ef2f015380f5075a4a5ff0396fe3520354079dfa64f3a5a",
-  "config/nvim/init.lua": "c6378c7f1dc0baf0ce4ef06a8cdd4dc3fde3ee7bf2f772ef9ddd28e3e38b723b",
+  "config/nvim/init.lua": "0b1008a1a73809b3bc7b0dd6f507bd4dbc6fb5308a7e8e739806c425cb7dc2fa",
   "config/nvim/nvim-pack-lock.json": "eef3147970dd3e424af322424648e84f4cef618f6b7d399bba0bc9583953352b",
   "config/waybar/config.jsonc": "507e4e019c499f0f776ec2c7fd79de36a3df88be56089368a781bfcc874f07b9",
   "config/waybar/style.css": "65a84312dcddba0a706fa9d14e5fc929d420fdcace0140438936cc2b4db27284",

@@ -69,7 +69,7 @@ vim.api.nvim_create_autocmd("FileType", {
 -- -----------------------------------------------------------------------------
 -- O vim.pack.add espera o download terminar antes de seguir, então o resto do
 -- arquivo já encontra os plugins. As versões ficam em nvim-pack-lock.json, ao
--- lado deste arquivo. Para atualizar: :RiceUpdate (mostra o que muda; :w confirma).
+-- lado deste arquivo. Para atualizar: :LwUpdate (mostra o que muda; :w confirma).
 -- Sem internet (ou sem git), abre com o tema embutido e sem o mapa de atalhos.
 if vim.pack then
 	local ok, err = pcall(vim.pack.add, {
@@ -79,8 +79,13 @@ if vim.pack then
 	if not ok then
 		vim.notify("Não consegui instalar os plugins (precisa de git e internet):\n" .. tostring(err), vim.log.levels.WARN)
 	end
-	vim.api.nvim_create_user_command("RiceUpdate", function() vim.pack.update() end,
+	vim.api.nvim_create_user_command("LwUpdate", function() vim.pack.update() end,
 		{ desc = "Procura atualizações dos plugins" })
+	-- Nome antigo: ainda funciona, mas avisa do novo.
+	vim.api.nvim_create_user_command("RiceUpdate", function()
+		vim.notify(":RiceUpdate agora é :LwUpdate", vim.log.levels.WARN)
+		vim.pack.update()
+	end, { desc = "Nome antigo de :LwUpdate" })
 else
 	vim.notify("Este init.lua pede o Neovim 0.12 ou mais novo (vim.pack)", vim.log.levels.WARN)
 end
@@ -1004,7 +1009,7 @@ map("n", "<leader>2", function() go(2) end, { desc = "Ir para a entrada" })
 map("n", "<leader>3", function() go(3) end, { desc = "Ir para a saída" })
 map("n", "<leader>t", external_terminal, { desc = "Terminal externo (Ctrl+T)" })
 map("n", "<leader>c", apply_theme, { desc = "Recarregar as cores do wallpaper" })
-map("n", "<leader>u", "<Cmd>RiceUpdate<CR>", { desc = "Atualizar os plugins" })
+map("n", "<leader>u", "<Cmd>LwUpdate<CR>", { desc = "Atualizar os plugins" })
 
 local wk = plugin("which-key")
 if wk then

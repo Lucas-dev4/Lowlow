@@ -70,7 +70,7 @@ Dentro do Neovim:
 
 - `:Org` reindenta o arquivo inteiro com TAB.
 - `:RiceTheme` recarrega as cores do wallpaper.
-- `:RiceUpdate` procura atualizações dos plugins e mostra o que muda; `:w` confirma, `:q` desiste.
+- `:LwUpdate` procura atualizações dos plugins e mostra o que muda; `:w` confirma, `:q` desiste. O nome antigo, `:RiceUpdate`, ainda funciona e avisa do novo.
 
 ## Dependências
 
