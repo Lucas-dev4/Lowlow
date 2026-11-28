@@ -130,7 +130,7 @@
   "tests/test_adaptive.py": "f85337c1294f43f8eea8dbd8ccf2fa46acd50a037337c07b2b52a5a478f35d48",
   "tests/test_bluetooth.py": "3fff62a668132cb732ccfa09e41019bfcc4e707cec0d9d06fab1e74574782453",
   "tests/test_cli_json.py": "a7ad28d6f701a3f8d0575c7a2f9ded930f23a11bc28f66e5fe5406bffb4297cc",
-  "tests/test_install.py": "1f967596b9dd5f48b72b23dd6f6b8664059e8c041beae054f98f1ddf876427e5",
+  "tests/test_install.py": "960857d33c8fd0173329bc32572052596070baf1a0d6c2697e2fe6300d2dba06",
   "tests/test_profiles.py": "e96aa475ad226474ee57ba33466cfd9a2ff2fa7bdc2cd58e79bc34209cafe911",
   "tests/test_restore.py": "f4e30f3a097f2ff196a6497684ed93b875f9d04fe23e41f6cdf7f9a5bf5ee5d8",
   "tests/test_rice_final.py": "df114f3aace0905038cf68b9992bdc0905b6f197f039000d2ee088472cc79401",

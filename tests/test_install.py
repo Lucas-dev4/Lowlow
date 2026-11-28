@@ -119,6 +119,8 @@ class Install(unittest.TestCase):
         self.assertFalse((self.home/'.config/yazi/yazi.toml').exists())
 
     def test_live_system_has_nothing_pending(self):
+        if os.environ.get('LW_SKIP_LIVE') == '1':
+            self.skipTest('LW_SKIP_LIVE=1: não compara o repositório com o ~/.config real')
         real = Path.home()/'.config/hypr/hyprland.lua'
         if not real.exists():
             self.skipTest('no live installation')
