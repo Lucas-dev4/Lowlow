@@ -562,10 +562,17 @@ def set_value(key, text):
     warnings = apply([key], values)
     if key.startswith('anim.') and profile() != 'refined':
         warnings.append('no perfil minimal as animações ficam desligadas; a curva vale no refined')
+    if key in CURSOR:
+        warnings.append(CURSOR_NOTE)
     return state(base), warnings
 
 
 # ---- gravar e desfazer
+
+# O cursor só muda no kitty aberto depois do w: a variável da shell integration é lida quando o shell abre.
+CURSOR = {'kitty.cursor', 'kitty.blink'}
+CURSOR_NOTE = 'cursor: vale só no kitty aberto depois de gravar (w); o já aberto segue com o cursor da shell integration'
+
 
 def kitty_text(saved):
     """O kitty.conf do LW."""
@@ -578,6 +585,12 @@ def kitty_text(saved):
             elif item['key'] == 'kitty.line':
                 value = f'{value}%'
             lines.append(f"{item['kitty']} {value}")
+    if CURSOR & set(saved):
+        # A shell integration do kitty põe o cursor em barra no prompt do fish e, no reload, o kitty
+        # só troca o cursor_shape se o programa não mexeu nele: sem no-cursor a escolha não aparece.
+        base = kitty_base().get('shell_integration', 'enabled').split()
+        if 'no-cursor' not in base and 'disabled' not in base:
+            lines.append('shell_integration '+' '.join(base+['no-cursor']))
     if saved.get('colors.scheme', 'wallpaper') != 'wallpaper':
         lines.append(f"# cores: {saved['colors.scheme']}")
         lines += [line for line in schemes()[saved['colors.scheme']].read_text().splitlines() if line and not line.startswith('#')]
@@ -664,7 +677,10 @@ def save():
         settings.write(path, text)
     write_json(state_dir()/'terminal-ultimo-w.json', record)
     (state_dir()/'terminal-ao-vivo.json').unlink(missing_ok=True)
-    return state(base), reload(list(pending['values']))
+    warnings = reload(list(pending['values']))
+    if CURSOR & set(pending['values']):
+        warnings.append(CURSOR_NOTE)
+    return state(base), warnings
 
 
 def reload(keys):
@@ -820,9 +836,12 @@ def commands(values, keys):
         command = kitty_command(key, values)
         if command:
             out.append('kitty @ '+' '.join(shlex.quote(c) for c in command))
-    terminal = [k for k in keys if k.startswith(('kitty.', 'colors.')) and not kitty_command(k, values)]
+    terminal = [k for k in keys if k.startswith(('kitty.', 'colors.')) and not kitty_command(k, values) and k not in CURSOR]
     if terminal:
         out.append('# '+', '.join(control(k)[1]['name'] for k in terminal)+': só ao gravar (w), o kitty relê a config')
+    cursor = [k for k in keys if k in CURSOR]
+    if cursor:
+        out.append('# '+', '.join(control(k)[1]['name'] for k in cursor)+': só no kitty aberto depois do w (shell_integration no-cursor)')
     lua = hypr_lua(keys, values)
     if lua:
         out += ['hyprctl eval '+shlex.quote(line) for line in lua.splitlines()]

@@ -155,7 +155,7 @@
   "scripts/waybar_ipc.py": "e64ef8b196763b6e8661ce4f2275310a1abf0513dc26cb662b32bc5ada7f51e0",
   "tests/test_adaptive.py": "f85337c1294f43f8eea8dbd8ccf2fa46acd50a037337c07b2b52a5a478f35d48",
   "tests/test_bluetooth.py": "3fff62a668132cb732ccfa09e41019bfcc4e707cec0d9d06fab1e74574782453",
-  "tests/test_cli_json.py": "b21064761d7eb95871a559840e839f40012afa76313ebbef1af21a2ed7a1ea32",
+  "tests/test_cli_json.py": "bc60e29a0b5682b09efc64858ab8f8960dbe766d2e43f00d7b5982c8219d138e",
   "tests/test_install.py": "250a6c7c4e13f1159d3d40da9e9df24d0d6b54f3095a9987bf34ecf3b619c2fe",
   "tests/test_profiles.py": "e96aa475ad226474ee57ba33466cfd9a2ff2fa7bdc2cd58e79bc34209cafe911",
   "tests/test_restore.py": "f4e30f3a097f2ff196a6497684ed93b875f9d04fe23e41f6cdf7f9a5bf5ee5d8",

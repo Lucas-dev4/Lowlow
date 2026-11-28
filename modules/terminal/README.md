@@ -124,6 +124,8 @@ python3 scripts/install.py --apply
 
 **Gravei e o prompt não mudou.** Prompt, saudação e fastfetch valem no próximo terminal. Se nem no próximo, confira se o `config.fish` instalado tem a linha do `terminal.fish` (o install põe).
 
+**Gravei o cursor e ele não mudou.** A shell integration do kitty põe o cursor em barra no prompt do fish, e no reload o kitty só troca o `cursor_shape` se o programa não tiver mexido nele. Por isso, quando você escolhe forma ou piscar, o `~/.config/lw/terminal/kitty.conf` ganha `shell_integration enabled no-cursor` (se o `kitty.conf` instalado já define `shell_integration`, o LW mantém o valor dele e só acrescenta o `no-cursor`). A variável da integração é definida quando o shell abre, então vale só no kitty aberto depois do `w`: feche e abra o terminal.
+
 **Quero voltar tudo ao rice.** Apague os arquivos do LW e reabra o kitty; o Hyprland volta no próximo `hyprctl reload`.
 
 ```sh

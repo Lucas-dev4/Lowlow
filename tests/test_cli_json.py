@@ -1351,6 +1351,28 @@ class Terminal(unittest.TestCase):
         self.assertEqual(len(backups),1)
         self.assertIn('window_padding_width 12',(backups[0]/'kitty.conf').read_text())
 
+    def test_choosing_the_cursor_turns_off_the_shell_integration_cursor(self):
+        # Sem cursor escolhido, a shell integration fica como está.
+        self.call('term','set','kitty.padding','12')
+        self.call('term','save')
+        self.assertNotIn('shell_integration',self.files['kitty'].read_text())
+        result = self.call('term','set','kitty.cursor','beam')
+        self.assertIn('kitty aberto depois de gravar',result['warnings'][-1])
+        self.assertIn('shell_integration no-cursor',result['data']['commands'][-1])
+        result = self.call('term','save')
+        self.assertIn('kitty aberto depois de gravar',result['warnings'][-1])
+        kitty = self.files['kitty'].read_text()
+        self.assertIn('cursor_shape beam\n',kitty)
+        self.assertEqual(kitty.count('shell_integration'),1)
+        self.assertIn('shell_integration enabled no-cursor\n',kitty)
+        # Se o kitty.conf instalado já define shell_integration, mantém o valor e só acrescenta o no-cursor.
+        installed = self.home/'.config/kitty/kitty.conf'
+        installed.parent.mkdir(parents=True)
+        installed.write_text('shell_integration no-rc\n')
+        self.assertIn('shell_integration no-rc no-cursor\n',terminal.kitty_text({'kitty.blink':True}))
+        installed.write_text('shell_integration enabled no-cursor\n')
+        self.assertNotIn('shell_integration',terminal.kitty_text({'kitty.blink':True}))
+
     def test_generated_files_are_valid(self):
         for key, value in (('greet.mode','sorteio'),('greet.when','dia'),('prompt.style','tempo'),('fastfetch.logo','nenhum'),
                            ('fastfetch.modules','tudo'),('hypr.rounding','4'),('anim.speed','3')):
