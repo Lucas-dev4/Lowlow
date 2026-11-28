@@ -121,6 +121,31 @@ class Install(unittest.TestCase):
         self.assertEqual(kitty.read_text(), 'mine\n')
         self.assertFalse((self.home/'.config/yazi/yazi.toml').exists())
 
+    def test_greeter_suggests_the_current_user(self):
+        import tomllib
+        with patch.object(install.getpass, 'getuser', lambda: 'teste'):
+            text = install.greeter()
+        self.assertEqual(tomllib.loads(text)['user']['default'], 'teste')
+        self.assertEqual(tomllib.loads(text)['session']['default'], 'Hyprland (uwsm-managed)')
+
+    def test_greeter_restorer_has_no_fixed_user(self):
+        import subprocess
+        script = ROOT/'scripts/restore_greeter.sh'
+        self.assertNotIn('lucas', script.read_text())
+        # "id" falso diz root; sem SUDO_USER (ou com um usuário inexistente) para antes de mexer em algo.
+        fake = self.home/'bin'
+        fake.mkdir()
+        (fake/'id').write_text('#!/bin/sh\necho 0\n')
+        (fake/'id').chmod(0o755)
+        env = dict(os.environ, PATH=f'{fake}:{os.environ["PATH"]}')
+        env.pop('SUDO_USER', None)
+        done = subprocess.run(['sh', str(script)], env=env, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('nada foi alterado', done.stderr)
+        done = subprocess.run(['sh', str(script)], env=dict(env, SUDO_USER='ninguem-lw-xyz'), capture_output=True, text=True)
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('ninguem-lw-xyz sem pasta pessoal', done.stderr)
+
     def test_live_system_has_nothing_pending(self):
         if os.environ.get('LW_SKIP_LIVE') == '1':
             self.skipTest('LW_SKIP_LIVE=1: não compara o repositório com o ~/.config real')

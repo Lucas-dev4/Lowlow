@@ -1,5 +1,7 @@
 # noctalia-greeter greeter.toml — LW
-# Instalado em /var/lib/noctalia-greeter/greeter.toml (root:root, 0644).
+# Instalado em /var/lib/noctalia-greeter/greeter.toml (root:root, 0644) por
+#   python3 scripts/install.py --greeter | sudo install -m 644 /dev/stdin /var/lib/noctalia-greeter/greeter.toml
+# que troca o [user] default pelo usuário atual.
 # Wallpaper e paleta nao ficam aqui: chegam pelo greeter-sync, em sync.toml.
 
 [appearance]

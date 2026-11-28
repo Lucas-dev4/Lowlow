@@ -85,7 +85,7 @@ Depois disso o `lw` fica em `~/.local/bin`. Confira se está tudo no lugar:
 lw doctor
 ```
 
-A tela de login (greeter) precisa de `sudo` e fica de fora do instalador. O roteiro completo numa máquina limpa, com o que ainda é específico da minha, está em [docs/teste-vm.md](docs/teste-vm.md).
+A tela de login (greeter) precisa de `sudo` e fica de fora do instalador; `python3 scripts/install.py --greeter | sudo install -m 644 /dev/stdin /var/lib/noctalia-greeter/greeter.toml` instala o `greeter.toml` já com o seu usuário. O roteiro completo numa máquina limpa, com o que ainda é específico da minha, está em [docs/teste-vm.md](docs/teste-vm.md).
 
 ## Testar
 

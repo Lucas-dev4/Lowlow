@@ -12,6 +12,7 @@ checkout, so the repository never needs /home/lucas to exist.
 import argparse
 import configparser
 import datetime
+import getpass
 import io
 import json
 import os
@@ -78,6 +79,13 @@ def render(text):
     marker = '\0ROOT\0'
     return (text.replace('/home/lucas/Projetos/rice-minimal', marker)
             .replace('/home/lucas', str(HOME)).replace(marker, str(ROOT)))
+
+
+def greeter(user=None):
+    """greeter.toml do repositório com o usuário atual no lugar do do autor ([user] default)."""
+    text = (ROOT/'config/greeter/greeter.toml').read_text()
+    name = json.dumps(user or getpass.getuser())
+    return re.sub(r'^(\[user\]\ndefault = ).*$', lambda m: m.group(1)+name, text, count=1, flags=re.M)
 
 
 def read(path):
@@ -250,7 +258,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--apply', action='store_true', help='write the changes (otherwise only list them)')
     parser.add_argument('--check', action='store_true', help='exit 1 when anything is not installed')
+    parser.add_argument('--greeter', action='store_true', help='print greeter.toml for the current user and exit')
     args = parser.parse_args()
+    if args.greeter:
+        sys.stdout.write(greeter())
+        return 0
     changes = plan()
     for path in changes:
         print(('new      ' if not path.exists() else 'changed  ')+str(path).replace(str(HOME), '~'))
@@ -268,7 +280,9 @@ def main():
         print('Undo with: python3 scripts/restore.py', backup.relative_to(ROOT), '--apply')
     for line in post_install():
         print(line)
-    print('\nNot handled here (needs sudo): packages (Nemo: sudo pacman -S nemo nemo-fileroller cinnamon-translations), the login screen (config/greeter/greeter.toml).')
+    print('\nNot handled here (needs sudo): packages (Nemo: sudo pacman -S nemo nemo-fileroller cinnamon-translations), the login screen.')
+    print('Login screen for this user: python3 scripts/install.py --greeter | '
+          'sudo install -m 644 /dev/stdin /var/lib/noctalia-greeter/greeter.toml')
     return 0
 
 

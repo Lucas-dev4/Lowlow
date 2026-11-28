@@ -6,7 +6,6 @@
 set -u
 
 BACKUP=/var/backups/rice-greeter/pre-rice.tar
-FLAG=/home/lucas/.local/state/rice-minimal/theme/greeter-sync
 STATE=/var/lib/noctalia-greeter
 
 fail() {
@@ -16,6 +15,12 @@ fail() {
 
 # Tudo aqui acontece antes de qualquer alteracao.
 [ "$(id -u)" -eq 0 ] || fail 'rode com sudo'
+# O dono da sessão é quem chamou o sudo.
+OWNER=${SUDO_USER:-}
+[ -n "$OWNER" ] && [ "$OWNER" != root ] || fail 'rode com sudo a partir do seu usuario, nao como root (nada foi alterado)'
+OWNER_HOME=$(getent passwd "$OWNER" | cut -d: -f6)
+[ -n "$OWNER_HOME" ] || fail "usuario $OWNER sem pasta pessoal (nada foi alterado)"
+FLAG=$OWNER_HOME/.local/state/rice-minimal/theme/greeter-sync
 [ -s "$BACKUP" ] || fail "backup ausente ou vazio: $BACKUP (nada foi alterado)"
 tar -tf "$BACKUP" etc/greetd var/lib/noctalia-greeter >/dev/null 2>&1 \
     || fail "backup invalido ou incompleto: $BACKUP (nada foi alterado)"
@@ -24,7 +29,7 @@ if pgrep -x Hyprland >/dev/null 2>&1 && [ "${1:-}" != --force ]; then
 fi
 
 rm -f "$FLAG"
-noctalia-greeter passwordless-sync disable lucas \
+noctalia-greeter passwordless-sync disable "$OWNER" \
     || echo 'restore_greeter: aviso: regra do polkit nao removida; confira com: sudo noctalia-greeter passwordless-sync status' >&2
 
 find "$STATE" -mindepth 1 -delete || fail "falha ao limpar $STATE"

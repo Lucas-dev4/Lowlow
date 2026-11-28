@@ -92,7 +92,10 @@ Depois saia da sessão e entre de novo.
 
 O que está fixo e pode quebrar numa máquina limpa. Corrigido nesta sessão: só o item 3.
 
-### 1. Usuário `lucas` fixo no greeter
+### 1. Usuário `lucas` fixo no greeter (corrigido)
+
+Corrigido em 2026-11-28: `python3 scripts/install.py --greeter` imprime o `greeter.toml` com o usuário atual (a última linha do `install.py --apply` traz o comando com `sudo install`), e o `restore_greeter.sh` usa quem chamou o `sudo` (`$SUDO_USER`) e a pasta pessoal dele. Antes:
+
 
 - `config/greeter/greeter.toml:20`: `default = "lucas"` em `[user]`. O `install.py` não instala esse arquivo (`scripts/install.py:269` diz para fazer à mão com sudo). Copiado como está, o greeter sugere um usuário que não existe na VM.
 - `scripts/restore_greeter.sh:9`: `FLAG=/home/lucas/.local/state/…`, caminho fixo.
