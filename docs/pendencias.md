@@ -103,3 +103,23 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 ### Achado e não mexido
 
 - **Um backup a mais em `~/.local/state/rice-minimal/lw/backups/config.toml.20261127-220018.229102130`.** Erro meu no teste manual: rodei `lw editor set` com o `HOME` temporário, mas esqueci de tirar o `XDG_STATE_HOME` real do ambiente. O conteúdo é o `config.toml` do HOME temporário (`[system]` / `editor = "vscode"`), não o seu. O seu `~/.config/lw/config.toml` não foi tocado. Pela regra, não apago nada ali; pode apagar à mão. O código está certo (segue o `XDG_STATE_HOME`).
+
+## Noite de 2026-11-27 (sessão 8, módulo TERMINAL)
+
+### Decidido sem confirmar
+
+- **Hyprland ao vivo por `hyprctl eval`, não `hyprctl keyword`.** O rice usa config em Lua (0.57) e o resto do código (tema, perfis) já aplica assim; o `eval` roda o mesmo Lua que vai para o arquivo, então o ao vivo e o gravado não divergem. Não testei nenhum dos dois na sessão real (regra da noite).
+- **Uma tela só, TERMINAL, com as 8 abas em chips** e o separador `│ hyprland`, como no protótipo. Se preferir ANIMAÇÕES/JANELAS/INPUT numa tela HYPRLAND à parte na barra lateral, é trocar o manifesto e dividir o `TerminalScreen.qml`.
+- **O LW não edita `kitty.conf`, `config.fish` nem `rice-appearance.lua`.** Grava em `~/.config/lw/terminal/` e cada um daqueles ganhou uma linha que carrega o do LW (o `install.py` põe o include do kitty depois das cores do wallpaper). Assim o próximo `install.py --apply` não apaga a escolha.
+- **Controle remoto do kitty ligado no `kitty.conf` do rice:** `allow_remote_control socket-only` e `listen_on unix:${XDG_RUNTIME_DIR}/lw-kitty-{kitty_pid}`, mais `dynamic_background_opacity yes`. Qualquer programa seu pode mandar comandos para o kitty por esse socket (a pasta é só sua, 0700). Sem isso não há `kitty @`.
+- **Prompt, saudação e fastfetch não mudam ao vivo,** só na prévia: um fish já aberto não troca o prompt sem recarregar. Valem no próximo terminal depois do `w`.
+- **`u` tem um nível:** desfaz o ao vivo; sem nada ao vivo, devolve os arquivos do último `w` (e volta ao vivo os valores de antes dele). Não empilha vários `w`.
+- **Saída sem gravar não desfaz:** o que ficou ao vivo continua até o kitty reler a config ou o Hyprland recarregar, como no protótipo. O rodapé mostra "N mudança(s) ao vivo".
+- **Módulo ligado por padrão** (`default = true`) e **sem atalho** do Hyprland: abre com `lw terminal`. Para desligar: `lw modules disable terminal`.
+- **Fora do protótipo, por enquanto:** curva arrastável (só os presets), o "BIT acenando" e o `lw bit` (eram "proposta"), a cor arco-íris do fastfetch, e a caixa TESTE/TOUCHPAD da aba INPUT (no lugar, um texto que explica os valores). O gif de `~/Imagens/gifs` virou MODELO do tipo pasta, que cada um aponta para onde quiser.
+- **Os prints antigos não foram regerados;** só os dois novos (`terminal-kitty.png`, `terminal-janelas.png`).
+
+### Achado e não mexido
+
+- **`test_install.test_live_system_has_nothing_pending` falha até instalar:** o `kitty.conf`, o `config.fish` e o `rice-appearance.lua` do repositório ganharam as linhas acima. A suíte desta noite passou com `LW_SKIP_LIVE=1` (como manda o `docs/BASELINE.md`). Para fechar: `python3 scripts/install.py --apply`, e abrir um kitty novo (o controle remoto só existe em kitty aberto depois disso). **A próxima noite vai parar no começo se isso não for feito.**
+- **O include do kitty para arquivo ausente** só gera uma linha "Could not find included config file … ignoring" no log de debug do kitty; não aparece para quem usa.

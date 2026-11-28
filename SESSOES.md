@@ -50,7 +50,7 @@ Testes, commits separados por parte, roteiro manual de 3 min do lw setup.
 ```
 (Depois: rodar a VM você mesmo e trazer os erros numa sessão "corrija o que quebrou na VM: <erros>".)
 
-## [ ] 8 — Módulo TERMINAL (tela nova)
+## [x] 8 — Módulo TERMINAL (tela nova)
 ```
 Crie o módulo TERMINAL a partir de docs/prototipos/lw-terminal.html: abas KITTY, CORES, PROMPT, FASTFETCH, SAUDAÇÃO (com MODELOS: o usuário põe comando/arquivo) e, separadas, ANIMAÇÕES, JANELAS e INPUT do Hyprland. Primeiro o plano (subcomandos lw, onde grava cada coisa, como desfaz) e espere meu ok. Mudança ao vivo via kitty @ / hyprctl keyword; gravar só com 'w' e com backup. Dependências opcionais (pokemon-colorscripts, fortune, cowsay, cbonsai) no manifesto: o que faltar some da lista.
 ```

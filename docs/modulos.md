@@ -1,6 +1,6 @@
 # Contrato de módulo do LW
 
-Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA e JOGOS são os três de hoje.
+Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA, JOGOS e TERMINAL são os de hoje.
 
 Não é um sistema de plugins. Todo módulo mora neste repositório, o conjunto de campos é fechado (campo desconhecido é erro) e não há instalação de módulo de terceiros.
 
@@ -218,7 +218,7 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - `lw setup` (TUI em curses, só biblioteca padrão, roda antes de qualquer pacote): painel dos módulos (Espaço liga/desliga; SISTEMA é fixo), a linha EDITOR (`e` troca entre Neovim e VSCode e recarrega as dependências de SISTEMA), mini painel das dependências do selecionado (Tab entra; Espaço marca; as obrigatórias que faltam já vêm marcadas), o comando exato do que está marcado e o mapa das teclas; `i` instala o marcado.
 - A lista fixa `('matugen','waypaper','kitty','fish','nvim','qs')` que era do `doctor.py` está no manifesto de SISTEMA, que como obrigatório também guarda as dependências do núcleo.
 
-## Os três módulos de hoje
+## Os módulos de hoje
 
 ### SISTEMA: `modules/system/`
 
@@ -252,6 +252,17 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - **Opcionais**: `wine` · `umu-run` umu-launcher (Proton) · `gamemoderun` gamemode · `mangohud` · `gamescope` · `steam` · `retroarch` · `dolphin-emu` · `ppsspp` · `ryujinx` · `lspci` pciutils · `zenity`.
 - **Config**: `rom_dirs`, `ready_dirs`, `emulator_dirs`, `download_dirs`, `prefix_dir`, `retroarch`, `cores_dir`, `emulators`, `compat_list` (caminho do JSON com a lista de jogos; lista longa não vai dentro do `config.toml`; caminho relativo conta a partir do repositório).
 - **Atalhos**: `SUPER + G` (`lw games`).
+
+### TERMINAL: `modules/terminal/`
+
+- `order = 40`.
+- **Tela** (`gui/terminal`): TERMINAL, com as abas KITTY, CORES, PROMPT, FASTFETCH, SAUDAÇÃO e, depois do separador, ANIMAÇÕES, JANELAS e INPUT do Hyprland.
+- **Comandos** (`cmd_terminal`): `term state|set|save|undo` e `greet list|add|remove` (os MODELOS); `open = "terminal"`.
+- **Gancho**: `summary`, `sidebar` (KITTY), `context` (quantos kitty com controle remoto), `idleText`, `hints`, `screenLoaded`, `exited`, `state`, `act` (`terminalTab`, usado pelos prints).
+- **Obrigatórias**: `kitty` · `hyprctl` hyprland.
+- **Opcionais**: `fastfetch` · `pokemon-colorscripts` (AUR) · `fortune` fortune-mod · `cowsay` · `cbonsai` (AUR) · `zenity`. A saudação cujo programa falta some da lista.
+- **Config**: nenhuma em `config.toml`. As escolhas gravadas ficam em `~/.config/lw/terminal/escolhas.json`, e os arquivos gerados ao lado (`kitty.conf`, `terminal.fish`, `fastfetch.jsonc`, `hyprland.lua`) são carregados por uma linha no fim dos arquivos que o `install.py` gerencia; o LW nunca edita estes.
+- **Atalhos**: nenhum.
 
 ## Módulo novo, passo a passo
 

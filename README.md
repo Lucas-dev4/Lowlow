@@ -1,7 +1,7 @@
 # LW
 
 Meu ambiente no CachyOS com Hyprland, com um app só para mandar em tudo: o **LW**.
-Ele tem três seções: **SISTEMA** (wallpaper, cores, atalhos, bloqueio, backups), **MÚSICA** (player, rádio, biblioteca, downloads) e **JOGOS** (biblioteca, backlog, horas jogadas, emuladores).
+Ele tem quatro seções: **SISTEMA** (wallpaper, cores, atalhos, bloqueio, backups), **MÚSICA** (player, rádio, biblioteca, downloads), **JOGOS** (biblioteca, backlog, horas jogadas, emuladores) e **TERMINAL** (fonte, cores, prompt e saudação do kitty; animações, janelas e teclado do Hyprland).
 As cores de tudo (LW, terminal, barra, Neovim, tela de login) saem do wallpaper, e a fonte é JetBrains Mono em todo canto.
 Por trás da janela tem o comando `lw`: cada botão do app é um `lw alguma-coisa --json`, então tudo também funciona pelo terminal.
 Nada aqui mexe em boot, partição, senha ou driver: é só configuração e código do usuário.
@@ -20,6 +20,8 @@ Nada aqui mexe em boot, partição, senha ou driver: é só configuração e có
 | MÚSICA · EQUALIZER | JOGOS · BIBLIOTECA |
 | ![JOGOS: backlog](docs/prints/jogos-backlog.png) | ![JOGOS: desempenho](docs/prints/jogos-desempenho.png) |
 | JOGOS · BACKLOG | JOGOS · DESEMPENHO |
+| ![TERMINAL: kitty](docs/prints/terminal-kitty.png) | ![TERMINAL: janelas](docs/prints/terminal-janelas.png) |
+| TERMINAL · KITTY | TERMINAL · JANELAS |
 
 Os prints são gerados sem tela, com dados inventados (músicas, jogos e wallpapers de mentira). Para gerar de novo:
 
@@ -160,6 +162,7 @@ O código do projeto nunca é restaurado por esses comandos: para isso use o git
 | [SISTEMA](modules/system/README.md) | `Super+BackSpace` | wallpaper, paleta, atalhos, perfil, bloqueio, tela de login, backups e diagnóstico (não desliga) |
 | [MÚSICA](modules/music/README.md) | `Super+M` | toca pelo cliamp: fila, equalizador, rádio, biblioteca, busca e download online |
 | [JOGOS](modules/games/README.md) | `Super+G` | biblioteca da Steam, Wine/Proton, Hydra e emuladores, backlog, horas e recomendações |
+| [TERMINAL](modules/terminal/README.md) | `lw terminal` | fonte, cores, prompt, fastfetch e saudação do kitty; animações, janelas e input do Hyprland, ao vivo e gravados com `w` |
 
 Ligar ou desligar um módulo (vale na próxima abertura do LW):
 
@@ -353,7 +356,7 @@ Um `[ WARN ]` costuma se resolver com `lw sync` (reaplica wallpaper, paleta, blo
 
 ```
 gui/        o app LW: shell.qml, Theme.qml e as telas
-  screens/  SISTEMA     player/  MÚSICA     arcade/  JOGOS     components/
+  screens/  SISTEMA     player/  MÚSICA     arcade/  JOGOS     terminal/  TERMINAL     components/
 extras/     o comando lw (rice.py, cli.py, cmd_*.py) e a lógica de cada parte
 modules/    um manifesto (module.toml) e um README por módulo
 config/     hypr, waybar, kitty, fish, nvim, yazi, nemo, cliamp, fastfetch, greeter
