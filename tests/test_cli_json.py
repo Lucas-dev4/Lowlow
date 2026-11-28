@@ -19,6 +19,7 @@ import cli
 import cmd_games
 import cmd_music
 import cmd_system
+import terminal
 from theme import theme
 
 
@@ -585,7 +586,7 @@ class Launcher(unittest.TestCase):
         ops, launch = self.press('games')
         launch.assert_called_once()
         self.assertEqual({m['id']:m['enabled'] for m in self.given},
-                         {'system':True,'music':False,'games':True})
+                         {'system':True,'music':False,'games':True,'terminal':True})
 
     def test_a_module_turned_on_with_the_window_open_asks_to_reopen(self):
         for hidden in ('no','yes'):
@@ -604,7 +605,7 @@ class Launcher(unittest.TestCase):
             self.assertEqual(cli.main(['modules','list','--json']),0)
         result = json.loads(out.getvalue())
         self.assertEqual((result['ok'],result['action'],result['data']),(True,'modules list',given))
-        self.assertEqual([m['id'] for m in given],['system','music','games'])
+        self.assertEqual([m['id'] for m in given],['system','music','games','terminal'])
         self.assertEqual(given[0]['screens'][0],{'name':'WALLPAPERS','file':'WallpaperScreen.qml'})
         self.assertIn('dir',given[1]['config'])
 
@@ -633,10 +634,11 @@ class Modules(unittest.TestCase):
         self.call('modules','disable','games')
         data = self.call('modules','list')[1]['data']
         self.assertEqual([(m['id'],m['enabled'],m['required']) for m in data],
-                         [('system',True,True),('music',True,False),('games',False,False)])
+                         [('system',True,True),('music',True,False),('games',False,False),('terminal',True,False)])
         out = self.run_cli('modules','list')[1].splitlines()
         self.assertEqual([line.split() for line in out],[['ligado','sistema','SISTEMA','(obrigatório)'],
-                                                         ['ligado','musica','MÚSICA'],['desligado','jogos','JOGOS']])
+                                                         ['ligado','musica','MÚSICA'],['desligado','jogos','JOGOS'],
+                                                         ['ligado','terminal','TERMINAL']])
 
     def test_disable_and_enable_by_id_or_name(self):
         code, result = self.call('modules','disable','MÚSICA')
@@ -657,9 +659,10 @@ class Modules(unittest.TestCase):
         self.assertFalse((self.home/'.config').exists())
 
     def test_the_commands_of_a_module_turned_off_are_refused_before_its_handler(self):
-        for module in ('music','games'):
+        for module in ('music','games','terminal'):
             self.call('modules','disable',module)
-        text = {'music':'módulo MÚSICA desligado · lw modules enable musica','games':'módulo JOGOS desligado · lw modules enable jogos'}
+        text = {'music':'módulo MÚSICA desligado · lw modules enable musica','games':'módulo JOGOS desligado · lw modules enable jogos',
+                'terminal':'módulo TERMINAL desligado · lw modules enable terminal'}
         with patch.object(cli.importlib,'import_module') as load:
             for command, owner in cli.modules.owners().items():
                 if owner == 'system':
@@ -1203,6 +1206,252 @@ class CliampSync(unittest.TestCase):
         code, result = self.sync()
         self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
         self.assertEqual((self.conf.read_text(),self.backups()),('initial_directory = \n',[]))
+
+
+class Terminal(unittest.TestCase):
+    """lw term e lw greet: ao vivo, gravar com backup, desfazer e os modelos da saudação, num HOME temporário."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.bin = self.home/'bin'
+        self.bin.mkdir()
+        self.log = self.home/'calls'
+        # hyprctl, kitty e pkill de mentira: anotam a chamada e não falam com a sessão.
+        for name in ('hyprctl','kitty','pkill'):
+            self.fake(name,f'echo "{name} $*" >> {self.log}\n')
+        self.run_dir = self.home/'run'
+        self.run_dir.mkdir()
+        env = patch.dict(os.environ,{'HOME':str(self.home),'XDG_CONFIG_HOME':str(self.home/'.config'),
+                                     'XDG_STATE_HOME':str(self.home/'state'),'XDG_RUNTIME_DIR':str(self.run_dir),
+                                     'PATH':f'{self.bin}:/usr/bin'})
+        env.start()
+        self.addCleanup(env.stop)
+        patcher = patch.object(theme,'STATE',self.home/'theme')
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        terminal.hypr_option.cache_clear()
+        self.addCleanup(terminal.hypr_option.cache_clear)
+        self.files = terminal.generated()
+
+    def fake(self, name, body):
+        (self.bin/name).write_text('#!/bin/sh\n'+body)
+        (self.bin/name).chmod(0o755)
+
+    def calls(self):
+        return [line for line in (self.log.read_text().splitlines() if self.log.exists() else []) if 'getoption' not in line]
+
+    def run_cli(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out):
+            code = cli.main(list(argv))
+        return code, json.loads(out.getvalue())
+
+    def call(self, *argv):
+        code, result = self.run_cli(*argv,'--json')
+        self.assertEqual(code,0 if result['ok'] else 1)
+        return result
+
+    def control(self, data, key):
+        return next(c for t in data['tabs'] for c in t['controls'] if c['key'] == key)
+
+    def test_state_has_the_tabs_of_the_prototype(self):
+        data = self.call('term','state')['data']
+        self.assertEqual([t['name'] for t in data['tabs']],
+                         ['KITTY','CORES','PROMPT','FASTFETCH','SAUDAÇÃO','ANIMAÇÕES','JANELAS','INPUT'])
+        self.assertEqual([t['hyprland'] for t in data['tabs']],[False]*5+[True]*3)
+        # Valores de hoje: o kitty.conf do repositório e os padrões do Hyprland (o hyprctl falso não responde).
+        self.assertEqual((self.control(data,'kitty.size')['value'],self.control(data,'kitty.opacity')['value'],
+                          self.control(data,'hypr.gaps_in')['value']),(11,0.85,5))
+        self.assertEqual((data['live'],data['saved'],data['undo'],data['commands']),([],[],'',[]))
+        self.assertEqual(self.calls(),[])
+
+    def test_a_greeting_whose_program_is_missing_is_not_offered(self):
+        ids = lambda: [g['id'] for g in self.call('term','state')['data']['greets']]
+        self.assertNotIn('vaca',ids())
+        self.fake('cowsay','')
+        self.assertNotIn('vaca',ids())
+        self.fake('fortune','')
+        self.fake('cbonsai','')
+        self.assertEqual([i for i in ids() if i in ('vaca','bonsai','pokemon')],['vaca','bonsai'])
+        result = self.call('term','set','greet.mode','pokemon')
+        self.assertEqual(result['error']['code'],'invalid')
+
+    def test_set_applies_live_on_every_kitty_and_only_notes_it(self):
+        for pid in (1,2):
+            (self.run_dir/f'lw-kitty-{pid}').touch()
+        result = self.call('term','set','kitty.size','14.3')
+        self.assertEqual((result['warnings'],result['data']['live']),([],['kitty.size']))
+        self.assertEqual(self.control(result['data'],'kitty.size')['value'],14.5)
+        self.assertEqual(self.calls(),[f'kitty @ --to unix:{self.run_dir}/lw-kitty-{pid} set-font-size --all 14.5' for pid in (1,2)])
+        self.assertEqual(result['data']['commands'],['kitty @ set-font-size --all 14.5'])
+        self.assertFalse(self.files['kitty'].exists())
+        # Sem kitty com controle remoto: só avisa.
+        for pid in (1,2):
+            (self.run_dir/f'lw-kitty-{pid}').unlink()
+        self.assertIn('nenhum kitty',self.call('term','set','kitty.opacity','0.9')['warnings'][0])
+
+    def test_bad_values_are_refused(self):
+        for key, value, text in (('kitty.size','50','fora de'),('kitty.size','grande','não é um número'),
+                                 ('kitty.cursor','ovo','não está na lista'),('nada.x','1','chave desconhecida'),
+                                 ('hypr.dim_inactive','talvez','on ou off')):
+            with self.subTest(key=key):
+                result = self.call('term','set',key,value)
+                self.assertEqual(result['error']['code'],'invalid')
+                self.assertIn(text,result['error']['message'])
+        self.assertEqual(self.calls(),[])
+
+    def test_hyprland_gets_the_same_lua_as_the_file(self):
+        self.call('term','set','hypr.follow_mouse','off')
+        self.call('term','set','hypr.natural_scroll','on')
+        self.assertEqual(self.calls(),['hyprctl eval hl.config({ input = { follow_mouse = 0 } })',
+                                       'hyprctl eval hl.config({ input = { touchpad = { natural_scroll = true } } })'])
+        self.call('term','save')
+        text = self.files['hypr'].read_text()
+        self.assertIn('hl.config({ input = { follow_mouse = 0, touchpad = { natural_scroll = true } } })',text)
+        self.assertEqual(self.calls()[-1],f'hyprctl eval dofile("{self.files["hypr"]}")')
+
+    def test_the_curve_writes_curve_and_animations(self):
+        result = self.call('term','set','anim.curve','snappy')
+        self.assertIn('perfil minimal',result['warnings'][-1])
+        lua = terminal.hypr_lua(['anim.curve'],terminal.effective())
+        self.assertIn('hl.curve("lwCurve", { type = "bezier", points = { {0.05, 0.9}, {0.1, 1} } })',lua)
+        self.assertIn('leaf = "workspaces", enabled = true, speed = 1.5, bezier = "lwCurve", style = "slide"',lua)
+
+    def test_going_back_to_the_value_of_before_is_not_a_change(self):
+        self.call('term','set','hypr.gaps_in','9')
+        self.assertEqual(self.call('term','set','hypr.gaps_in','5')['data']['live'],[])
+
+    def test_save_writes_only_the_files_of_the_lw_with_a_backup(self):
+        self.assertEqual(self.call('term','save')['warnings'],['nada ao vivo para gravar'])
+        self.call('term','set','kitty.padding','12')
+        self.call('term','set','colors.scheme','gruvbox')
+        self.call('term','set','prompt.style','minimal')
+        result = self.call('term','save')
+        self.assertEqual((result['data']['live'],result['data']['saved']),([],['colors.scheme','kitty.padding','prompt.style']))
+        kitty = self.files['kitty'].read_text()
+        self.assertIn('window_padding_width 12\n',kitty)
+        self.assertIn('background #282828\n',kitty)
+        self.assertIn('function fish_prompt',self.files['fish'].read_text())
+        self.assertIn('pkill -USR1 -x kitty',self.calls())
+        # O kitty.conf e o config.fish de verdade (gerenciados pelo install.py) nunca são tocados.
+        self.assertFalse((self.home/'.config/kitty').exists())
+        self.assertFalse((self.home/'.config/fish').exists())
+        # Segundo w: os arquivos do primeiro vão para o backup.
+        self.call('term','set','kitty.padding','4')
+        self.call('term','save')
+        backups = sorted((self.home/'state/rice-minimal/lw/backups/terminal').iterdir())
+        self.assertEqual(len(backups),1)
+        self.assertIn('window_padding_width 12',(backups[0]/'kitty.conf').read_text())
+
+    def test_generated_files_are_valid(self):
+        for key, value in (('greet.mode','sorteio'),('greet.when','dia'),('prompt.style','tempo'),('fastfetch.logo','nenhum'),
+                           ('fastfetch.modules','tudo'),('hypr.rounding','4'),('anim.speed','3')):
+            self.call('term','set',key,value)
+        self.call('greet','add','--kind','cmd','--name','olá','echo "oi" | tr a-z A-Z')
+        self.call('term','save')
+        fish = self.files['fish'].read_text()
+        self.assertIn('echo "oi" | tr a-z A-Z',fish)
+        self.assertIn('~/.cache/lw/greet-dia',fish)
+        json.loads(self.files['fastfetch'].read_text().split('\n',1)[1])
+        for tool, path in (('fish',self.files['fish']),('luac',self.files['hypr'])):
+            if subprocess.run(['sh','-c',f'command -v {tool}'],capture_output=True).returncode == 0:
+                with self.subTest(tool=tool):
+                    check = ['fish','-n',str(path)] if tool == 'fish' else ['luac','-p',str(path)]
+                    self.assertEqual(subprocess.run(check,capture_output=True,text=True).returncode,0)
+
+    def test_undo_brings_back_the_live_value_of_before(self):
+        (self.run_dir/'lw-kitty-1').touch()
+        self.call('term','set','kitty.opacity','0.6')
+        self.call('term','set','kitty.opacity','0.7')
+        result = self.call('term','undo')
+        self.assertEqual((result['data']['undone'],result['data']['live']),('ao vivo',[]))
+        self.assertEqual(self.calls()[-1],f'kitty @ --to unix:{self.run_dir}/lw-kitty-1 set-background-opacity --all 0.85')
+        self.assertEqual(self.control(result['data'],'kitty.opacity')['value'],0.85)
+
+    def test_undo_without_live_changes_brings_back_the_files_of_the_last_save(self):
+        self.assertEqual(self.call('term','undo')['warnings'],['nada para desfazer'])
+        self.call('term','set','kitty.size','13')
+        self.call('term','save')
+        first = self.files['kitty'].read_text()
+        self.call('term','set','kitty.size','15')
+        self.call('term','save')
+        result = self.call('term','undo')
+        self.assertEqual((result['data']['undone'],self.files['kitty'].read_text()),('último w',first))
+        self.assertEqual(self.control(result['data'],'kitty.size')['value'],13)
+        # O primeiro w criou os arquivos: desfazer o primeiro os apaga (são do LW).
+        self.assertEqual(self.call('term','undo')['warnings'],['nada para desfazer'])
+        self.assertTrue(self.files['kitty'].exists())
+
+    def test_save_keeps_a_value_that_hyprland_already_has_live(self):
+        # O getoption devolve o que está no arquivo "gaps": depois do set ao vivo, o Hyprland já tem o valor novo.
+        gaps = self.home/'gaps'
+        gaps.write_text('5')
+        self.fake('hyprctl',f'case "$*" in *getoption*gaps_in*) echo "{{\\"int\\": $(cat {gaps})}}";; *) echo "hyprctl $*" >> {self.log};; esac\n')
+        self.assertEqual(self.control(self.call('term','state')['data'],'hypr.gaps_in')['value'],5)
+        self.call('term','set','hypr.gaps_in','9')
+        gaps.write_text('9')
+        terminal.hypr_option.cache_clear()
+        self.assertEqual(self.call('term','save')['data']['saved'],['hypr.gaps_in'])
+        self.assertIn('gaps_in = 9',self.files['hypr'].read_text())
+        # Desfazer esse w volta o 5 ao vivo, não só o arquivo.
+        self.call('term','undo')
+        self.assertEqual(self.calls()[-1],'hyprctl eval hl.config({ general = { gaps_in = 5 } })')
+
+    def test_undo_of_the_first_save_removes_what_it_created(self):
+        self.call('term','set','kitty.size','13')
+        self.call('term','save')
+        self.call('term','undo')
+        self.assertEqual([p for p in self.files.values() if p.exists()],[])
+
+    def test_models_copy_the_file_into_the_greet_folder(self):
+        source = self.home/'Imagens'
+        source.mkdir()
+        (source/'meu gif.gif').write_bytes(b'GIF89a')
+        (source/'nota.md').write_text('x')
+        self.fake('kitten','')
+        first = self.call('greet','add','--kind','img','--name','meu gif',str(source/'meu gif.gif'))['data']
+        second = self.call('greet','add','--kind','img','~/Imagens/meu gif.gif')['data']
+        folder = self.home/'.config/lw/greet'
+        self.assertEqual((first['model']['file'],second['model']['file']),('meu_gif.gif','meu_gif-1.gif'))
+        self.assertEqual(sorted(p.name for p in folder.iterdir()),['meu_gif-1.gif','meu_gif.gif','modelos.json'])
+        self.assertIn({'id':'modelo:1','name':'meu gif','note':'imagem / gif','model':True},second['options'])
+        for argv, code in ((('--kind','txt',str(source/'nota.md')),'invalid'),(('--kind','img',str(source/'nada.gif')),'not_found'),
+                           (('--kind','dir',str(source/'nada')),'not_found'),(('--kind','som','x'),'invalid'),(('--kind','cmd',' '),'invalid')):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.call('greet','add',*argv)['error']['code'],code)
+        # Escolhido, aparece na prévia e não sai; trocado, sai com a cópia.
+        state = self.call('term','set','greet.mode','modelo:1')['data']
+        self.assertEqual(state['preview']['image'],str(folder/'meu_gif.gif'))
+        self.assertIn('é a saudação escolhida',self.call('greet','remove','1')['error']['message'])
+        self.call('term','set','greet.mode','nada')
+        self.call('greet','remove','1')
+        self.assertFalse((folder/'meu_gif.gif').exists())
+        self.assertEqual([m['id'] for m in self.call('greet','list')['data']['models']],['2'])
+
+    def test_the_preview_follows_scheme_and_prompt(self):
+        data = self.call('term','set','colors.scheme','tokyo-night')['data']
+        self.assertEqual(data['preview']['background'],'#1a1b26')
+        data = self.call('term','set','prompt.style','duas')['data']
+        self.assertEqual(data['preview']['body'][0][0],['┌ ','#565f89'.replace('#565f89',data['preview']['colors'][8])])
+        self.assertEqual(data['preview']['body'][1][-1],['ls',data['preview']['foreground']])
+
+    def test_the_managed_files_load_what_the_lw_writes(self):
+        kitty = (ROOT/'config/kitty/kitty.conf').read_text()
+        for line in ('dynamic_background_opacity yes','allow_remote_control socket-only',
+                     'listen_on unix:${XDG_RUNTIME_DIR}/lw-kitty-{kitty_pid}'):
+            self.assertIn(line+'\n',kitty)
+        self.assertTrue((ROOT/'config/fish/config.fish').read_text().rstrip().endswith(
+            'test -f ~/.config/lw/terminal/terminal.fish; and source ~/.config/lw/terminal/terminal.fish'))
+        if subprocess.run(['sh','-c','command -v lua'],capture_output=True).returncode:
+            self.skipTest('sem lua')
+        # O rice-appearance.lua roda o hyprland.lua do LW por último (o hl de mentira anota as chamadas).
+        self.call('term','set','hypr.gaps_out','3')
+        self.call('term','save')
+        stub = 'seen = {} hl = { config = function(t) if t.general then seen[#seen+1] = "gaps_out=" .. t.general.gaps_out end end, curve = function() end, animation = function() end } '
+        out = subprocess.run(['lua','-e',stub+f'dofile("{ROOT}/config/hypr/rice-appearance.lua") print(table.concat(seen, ","))'],
+                             capture_output=True,text=True).stdout.strip()
+        self.assertEqual(out,'gaps_out=3')
 
 
 if __name__ == '__main__':

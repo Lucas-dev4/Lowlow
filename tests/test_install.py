@@ -40,7 +40,10 @@ class Install(unittest.TestCase):
         self.assertIn(f'{self.home}/.local/bin/lw gui', integration)
         self.assertNotIn('/home/lucas/.local', integration)
         self.assertIn(str(ROOT), changes[self.home/'.local/bin/rice'][0])
-        self.assertTrue(changes[self.home/'.config/kitty/kitty.conf'][0].rstrip().endswith('/current/kitty.conf'))
+        # As cores do wallpaper e, por cima delas, o que o LW grava em TERMINAL.
+        last = changes[self.home/'.config/kitty/kitty.conf'][0].rstrip().splitlines()[-2:]
+        self.assertTrue(last[0].endswith('/current/kitty.conf'))
+        self.assertEqual(last[1], f'include {self.home}/.config/lw/terminal/kitty.conf')
 
     def test_checkout_path_is_not_rewritten_twice(self):
         with patch.object(install, 'ROOT', Path('/home/lucas/Projetos/rice-minimal')):

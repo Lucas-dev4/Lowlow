@@ -28,3 +28,7 @@ if refined then
     hl.animation({ leaf = "specialWorkspaceOut", enabled = true, speed = 1.2, bezier = "riceEase", style = "slide bottom" })
     hl.animation({ leaf = "layers", enabled = true, speed = 1.2, bezier = "riceEase", style = "fade" })
 end
+-- Por último, o que o LW gravou em TERMINAL (animações, janelas, input); sem o arquivo, nada muda.
+local lw = os.getenv("HOME") .. "/.config/lw/terminal/hyprland.lua"
+local saved = io.open(lw, "r")
+if saved then saved:close(); dofile(lw) end

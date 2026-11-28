@@ -29,3 +29,5 @@ end
 # Nada no lado direito.
 function fish_right_prompt
 end
+# Prompt, saudação e fastfetch escolhidos no LW (TERMINAL); sem o arquivo, vale o de cima.
+test -f ~/.config/lw/terminal/terminal.fish; and source ~/.config/lw/terminal/terminal.fish

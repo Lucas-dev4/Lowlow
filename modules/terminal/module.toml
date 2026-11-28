@@ -1,0 +1,66 @@
+# Manifesto do módulo TERMINAL (contrato em docs/modulos.md).
+# kitty, cores, prompt, fastfetch e saudação do terminal, mais animações, janelas e input do Hyprland.
+id = "terminal"
+name = "TERMINAL"
+description = "Fonte, cores, prompt e saudação do terminal; animações, janelas e teclado do Hyprland."
+order = 40
+default = true
+required = false
+
+[gui]
+folder = "terminal"
+hook = "TerminalModule.qml"
+screens = [
+    { name = "TERMINAL", file = "TerminalScreen.qml" },
+]
+
+[commands]
+handler = "cmd_terminal"
+names = ["term", "greet"]
+open = "terminal"               # `lw terminal` = `lw gui terminal`
+
+[[dependency]]
+command = "kitty"
+package = "kitty"
+why = "é o terminal que a tela ajusta (kitty @ aplica ao vivo)"
+
+[[dependency]]
+command = "hyprctl"
+package = "hyprland"
+why = "aplica animações, janelas e input ao vivo"
+
+[[dependency]]
+command = "fastfetch"
+package = "fastfetch"
+optional = true
+why = "a saudação fastfetch"
+
+[[dependency]]
+command = "pokemon-colorscripts"
+aur = "pokemon-colorscripts-git"
+optional = true
+why = "a saudação pokémon aleatório"
+
+[[dependency]]
+command = "fortune"
+package = "fortune-mod"
+optional = true
+why = "a frase da saudação frase + vaca"
+
+[[dependency]]
+command = "cowsay"
+package = "cowsay"
+optional = true
+why = "a vaca da saudação frase + vaca"
+
+[[dependency]]
+command = "cbonsai"
+aur = "cbonsai"
+optional = true
+why = "a saudação bonsai"
+
+[[dependency]]
+command = "zenity"
+package = "zenity"
+optional = true
+why = "escolher o arquivo de um modelo em SAUDAÇÃO"

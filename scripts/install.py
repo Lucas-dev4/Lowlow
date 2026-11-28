@@ -125,7 +125,9 @@ def plan():
         if not (HOME/target).exists():
             files[HOME/target] = ((ROOT/source).read_text(), 0o644)
     kitty = render((ROOT/'config/kitty/kitty.conf').read_text()).rstrip('\n')
-    files[HOME/'.config/kitty/kitty.conf'] = (kitty+f'\n\ninclude {STATE}/current/kitty.conf\n', 0o644)
+    # Depois das cores do wallpaper: o que o LW grava em TERMINAL (ausente, o kitty só ignora).
+    files[HOME/'.config/kitty/kitty.conf'] = (kitty+f'\n\ninclude {STATE}/current/kitty.conf\n'
+                                              f'include {HOME}/.config/lw/terminal/kitty.conf\n', 0o644)
     text = waypaper(HOME/'.config/waypaper/config.ini')
     if text is not None:
         files[HOME/'.config/waypaper/config.ini'] = (text, 0o644)

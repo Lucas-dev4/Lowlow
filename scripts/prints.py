@@ -28,6 +28,9 @@ SHOTS = [
     ('games', 0, 'jogos-biblioteca.png'),
     ('games', 1, 'jogos-backlog.png'),
     ('games', 2, 'jogos-desempenho.png'),
+    # (…, (ação, argumento)): uma ação do gancho antes do print (aqui, a aba de TERMINAL).
+    ('terminal', 0, 'terminal-kitty.png'),
+    ('terminal', 0, 'terminal-janelas.png', ('terminalTab', '6')),
 ]
 
 # O cliamp falso: sempre tocando a mesma faixa inventada, com o EQ num preset.
@@ -84,6 +87,9 @@ def fake_home(home):
     (bin_dir/'cliamp').write_text(CLIAMP.format(python=sys.executable, song=str(song)))
     (bin_dir/'cliamp').chmod(0o755)
     (home/'.config/lw/config.toml').write_text('[system]\nfullscreen = true\n')
+    # TERMINAL: a saudação fastfetch na prévia e um ajuste de janela já gravado.
+    (home/'.config/lw/terminal').mkdir(parents=True)
+    (home/'.config/lw/terminal/escolhas.json').write_text(json.dumps({'greet.mode': 'fastfetch', 'hypr.gaps_in': 8, 'hypr.gaps_out': 14}))
     walls = home/'Imagens/Wallpapers'
     (home/'.config/waypaper/config.ini').write_text(f'[Settings]\nfolder = {walls}\nbackend = none\n')
     wallpapers(walls)
@@ -164,9 +170,12 @@ def main(argv):
             end = time.time() + 20
             while time.time() < end and not ipc('state').startswith('{'):
                 time.sleep(0.2)
-            for section, index, name in SHOTS:
+            for section, index, name, *act in SHOTS:
                 ipc('go', section)
                 ipc('open', str(index))
+                for op, arg in act:
+                    time.sleep(1)
+                    ipc('act', op, arg)
                 time.sleep(3)
                 path = target/name
                 path.unlink(missing_ok=True)
