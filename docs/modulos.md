@@ -1,6 +1,6 @@
 # Contrato de módulo do LW
 
-Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA, JOGOS, TERMINAL e DISPOSITIVOS são os de hoje.
+Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA, JOGOS, TERMINAL, DISPOSITIVOS e ENVIAR são os de hoje.
 
 Não é um sistema de plugins. Todo módulo mora neste repositório, o conjunto de campos é fechado (campo desconhecido é erro) e não há instalação de módulo de terceiros.
 
@@ -275,6 +275,18 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - **Config**: `iperf_server` (vazio: o teste de rede fica desligado).
 - **Não repete o Noctalia**: volume, mudo e saída/entrada padrão, temperatura e uso de CPU ficam lá; o Bluetooth com PIN também (a tela manda para lá). Monitores são só leitura.
 - **Dados**: o histórico dos testes em `~/.local/share/lw/hardware.json` (os 20 últimos de cada).
+- **Atalhos**: nenhum.
+
+### ENVIAR: `modules/send/`
+
+- `order = 60`, `default = false` (novo; liga com `lw modules enable enviar`).
+- **Tela** (`gui/send`): ENVIAR, como no protótipo `docs/prototipos/lw-servidor.html` (só essa tela dele): área de soltar, TRANSFERÊNCIAS, PARA ONDE, RECEBER e o comando de verdade.
+- **Comandos** (`cmd_send`): `send list|receive` e `send push DESTINO ARQUIVO…` (fluxo, uma linha JSON por andamento); `open = "enviar"`.
+- **Gancho**: `summary`, `sidebar` (ENVIAR), `context` (quantos enviando), `idleText`, `hints`, `screenLoaded`, `exited`, `act` (`sendFiles`, usado pelos prints).
+- **Obrigatórias**: nenhuma. Pasta não precisa de programa.
+- **Opcionais**: `kdeconnect-cli` kdeconnect · `rsync` · `zenity`. Destino cujo programa falta some da lista.
+- **Config**: `destinations` (tabela nome → `"pasta:…"`, `"kdeconnect:…"` ou `"rsync:host:/caminho"`; padrão vazio) e `receive_dir` (`~/Downloads/Recebidos`). A tabela é `[send]`, o id do módulo, como as outras.
+- **Escreve fora do LW**: só a linha `incoming_path` do `~/.config/kdeconnect/<aparelho>/kdeconnect_share/config`, com `lw send receive`, backup antes e temp + rename.
 - **Atalhos**: nenhum.
 
 ## Módulo novo, passo a passo

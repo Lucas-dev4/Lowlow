@@ -145,3 +145,23 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 
 - Nenhum dos programas de teste (`sysbench`, `fio`, `vkmark`, `iperf3`) está instalado aqui; os testes deles só rodaram com programas falsos. Para usar: `sudo pacman -S --needed sysbench fio vkmark iperf3`.
 - Os prints antigos não foram regerados; só os três novos de DISPOSITIVOS.
+
+## Noite de 2026-11-28 (sessão 10, módulo ENVIAR)
+
+### Decidido sem confirmar
+
+- **A config é `[send]`, não `[enviar]`.** O pedido dizia `[enviar]`, mas o contrato liga a tabela ao id do módulo, e o `docs/modulos.md` já tinha escolhido o id `send` (ids em inglês, como os outros). Para ter `[enviar]` seria trocar o id para `enviar` (quebra a regra dos ids) ou mexer no núcleo. O nome na tela é ENVIAR, e `lw modules enable enviar` e `lw enviar` funcionam.
+- **Módulo desligado por padrão** (`default = false`): não muda a barra lateral de quem já usa. Liga com `lw modules enable enviar`.
+- **Destinos em uma tabela de textos** (`"Nome" = "tipo:alvo"`), porque o contrato só aceita texto, lista ou tabela de textos. Sem destinos por padrão (nada pessoal no código).
+- **Samba só como pasta montada** (`pasta:/mnt/...`). Mandar direto para `smb://` (gio/gvfs ou smbclient) precisaria de senha e não dava para testar.
+- **Celulares do KDE Connect entram sozinhos** quando estão pareados e ao alcance, sem configurar. Configurado só serve para dar outro nome.
+- **Nunca sobrescreve:** na pasta vira `nome (2).ext`; no servidor, `rsync --ignore-existing` (avisa "não sobrescrevi"), com as partes em `--partial-dir=.lw-parcial` para retomar depois de `x`.
+- **rsync com `ssh -o BatchMode=yes`:** a tela nunca pede senha; sem chave, falha com a mensagem do ssh.
+- **Receber = gravar `incoming_path`** no `kdeconnect_share/config` de cada aparelho pareado (lido do `trusted_devices`), com backup e temp + rename, só essa linha. Não há "desligar receber" (o `[ on ]` do protótipo): recusar arquivos é do próprio KDE Connect. Não reinicio o `kdeconnectd` (regra de não mexer em serviços); o README diz para reabrir se não valer.
+- **Um envio por vez:** soltar arquivos com um envio andando dá aviso ("espere terminar, x para") em vez de fila.
+- **Fora do protótipo:** "Link pra baixar" (era proposta, precisa de servidor web) e o resto da tela de servidor (visão geral, conectados, serviços, logs).
+
+### Achado e não mexido
+
+- O KDE Connect não está instalado aqui: os destinos de celular e o receber só rodaram com um `kdeconnect-cli` falso, e o formato do `kdeconnect_share/config` (`[General]`, `incoming_path="…"`) veio do que conheço do código do KDE Connect, sem conferir num aparelho de verdade. Para testar: `sudo pacman -S --needed kdeconnect`.
+- O rsync foi testado de verdade só para uma pasta local (sem ssh); por ssh, só com programa falso.
