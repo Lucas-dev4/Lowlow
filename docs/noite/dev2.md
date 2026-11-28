@@ -24,4 +24,7 @@ Suíte no início: verde (448 testes, 1 skip).
 6. Testes com comandos e /sys falsos em `tests/test_cli_json.py`; README do módulo; pendências; commit.
 
 ## Resumo
-(preenchido no fim)
+- Feito: `lw hw live|disks|ack|check|btop` (`extras/health.py`), aba HARDWARE com AO VIVO (CPU/GPU/RAM, temperaturas, núcleos), SAÚDE DOS DISCOS (smartd: saúde, temperatura, desgaste, reserva, horas, espaço), avisos, botão/tecla `b` do btop; regra `lw-btop` flutuante no `rice-integration.lua`; smartmontools/btop/kitty/nvidia-utils no manifesto; README com a ativação do smartd e o timer de aviso.
+- Testes: 7 novos em `tests/test_cli_json.py` (sysfs, /proc, smartd, lsblk, systemctl, nvidia-smi, notify-send e kitty falsos). Suíte verde.
+- Pendências (docs/pendencias.md): conferir os nomes do NVMe no attrlog com um arquivo real; ativar o smartd e o drivetemp (comandos sudo no README); atalho global do btop fica para você escolher.
+- Roteiro manual: 1) `lw hw live --json` e `lw hw disks --json` no terminal; 2) ativar o smartd pelo README, esperar uns segundos, `lw hw disks --json` deve mostrar `health` ≠ "sem dados"; 3) `install.py --apply` + `hyprctl reload`, abrir `lw devices`, `]` até HARDWARE, ver CPU/temperatura mudando a cada 2 s; 4) `b` abre o btop flutuando; 5) linha DISCO mostra os dois discos e o espaço; 6) `lw hw check --notify --json` com `cpu_temp_limit = 30` na config deve mandar uma notificação (e não repetir).

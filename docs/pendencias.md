@@ -220,3 +220,21 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 ### Para depois
 
 - **Várias pastas na biblioteca** (item 1 do plano): `[music] dirs = [...]` com pastas extras (outro HD, pendrive) além do `dir`, que continua sendo a dos downloads, do organize e do cliamp. Comandos `lw library dirs [add|remove] PASTA --json`, gravando com backup; o `scan` leria todas e cada faixa ganharia `source` (de qual pasta veio). Na LIBRARY, uma lista das pastas com adicionar (zenity) e remover (só tira da lista, nunca apaga do disco).
+
+## Noite de 2026-11-28 (DISPOSITIVOS: btop, sensores e saúde dos discos)
+
+### Decidido sem confirmar
+
+- **Sem atalho novo do Hyprland para o btop**: o pedido era "botão/tecla"; ficou o botão BTOP e a tecla `b` dentro da aba HARDWARE, e só a regra de janela (`lw-btop` flutua) no `rice-integration.lua`. Um `SUPER+…` global fica para você escolher.
+- **A saúde vem só do attrlog do smartd (`-A`)**: o registro não traz o PASSED/FAILED do disco, então a saúde é calculada pelos números (desgaste, reserva, aviso crítico do NVMe, setores com defeito). Os limites (70%/90% de desgaste, 100 setores = ruim) são meus.
+- **Nomes do NVMe no attrlog**: o `smartd` 7.5 grava o NVMe como "nome;valor;" (recurso marcado como experimental no manual). Os nomes que o LW procura (`percentage-used`, `available-spare`, `critical-warning`, `media-errors`, `power-on-hours`, `temperature`) foram deduzidos; a comparação ignora traço, sublinhado e maiúscula, mas **precisa ser conferida com um arquivo de verdade** depois de ativar o smartd (`head -1 /var/lib/smartmontools/*.nvme.csv`).
+- **Linha de base**: a primeira leitura vira a base; a saúde que melhora não abaixa a base sozinha. O aviso de "piorou" fica até o `lw hw ack DISCO` (botão ACEITAR).
+- **Limites de temperatura**: CPU 90 °C, GPU 85 °C, disco 65 °C (`[devices] *_temp_limit`).
+- **NVIDIA dormindo não é acordada**: com `runtime_status = suspended`, o LW não chama o `nvidia-smi`.
+- **Aviso com o LW fechado**: não instalei timer nenhum; o README mostra o `lw-hw-check.timer` do systemd do usuário para você ativar.
+
+### Para você rodar
+
+- Ativar o smartd (README do DISPOSITIVOS, "Saúde dos discos: ativar o smartd"): `sudo mkdir -p /var/lib/smartmontools`, o `SMARTD_ARGS` em `/etc/conf.d/smartd` e `sudo systemctl enable --now smartd`. Hoje o serviço está parado e o `/etc/conf.d/smartd` vazio.
+- Temperatura ao vivo do SSD SATA: `echo drivetemp | sudo tee /etc/modules-load.d/drivetemp.conf` (sem ele, vem do smartd a cada 30 min).
+- A regra `lw-btop` só vale depois do `install.py --apply` + `hyprctl reload` (não mexi no ~/.config nem na sessão).
