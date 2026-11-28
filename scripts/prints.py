@@ -31,7 +31,38 @@ SHOTS = [
     # (…, (ação, argumento)): uma ação do gancho antes do print (aqui, a aba de TERMINAL).
     ('terminal', 0, 'terminal-kitty.png'),
     ('terminal', 0, 'terminal-janelas.png', ('terminalTab', '6')),
+    ('devices', 0, 'dispositivos.png'),
+    ('devices', 0, 'dispositivos-bluetooth.png', ('devicesTab', '1')),
+    ('devices', 0, 'dispositivos-hardware.png', ('devicesTab', '2')),
 ]
+
+# DISPOSITIVOS: impressora, áudio, monitor, pendrive, Bluetooth e hardware inventados (programas falsos).
+DEVICES = {
+    'lpstat': '''case "$*" in
+-p) echo "printer Impressora_Exemplo is idle.  enabled since Thu";;
+-d) echo "system default destination: Impressora_Exemplo";;
+-v) echo "device for Impressora_Exemplo: usb://Exemplo/Impressora";;
+esac''',
+    'pactl': '''case "$*" in
+"-f json list sinks") echo '[{"name":"saida.exemplo","description":"Caixa de som (P2)","sample_specification":"s32le 2ch 48000Hz","volume":{"l":{"value_percent":"40%"}},"properties":{"device.bus":"pci"}},{"name":"fone.exemplo","description":"Headset USB","sample_specification":"s16le 2ch 48000Hz","volume":{"l":{"value_percent":"55%"}},"properties":{"device.bus":"usb"}}]';;
+"-f json list sources") echo '[{"name":"mic.exemplo","description":"Microfone do headset","sample_specification":"s16le 1ch 48000Hz","volume":{"m":{"value_percent":"80%"}},"properties":{"device.bus":"usb"}}]';;
+get-default-sink) echo saida.exemplo;;
+get-default-source) echo mic.exemplo;;
+*) exit 1;;
+esac''',
+    'hyprctl': '''[ "$*" = "monitors -j" ] || exit 1
+echo '[{"name":"HDMI-A-1","make":"Exemplo","model":"Monitor 24","width":1920,"height":1080,"refreshRate":74.97,"x":0,"y":0,"scale":1.0,"focused":true,"dpmsStatus":true,"disabled":false}]' ''',
+    'lsblk': '''echo '{"blockdevices":[{"name":"nvme0n1","path":"/dev/nvme0n1","type":"disk","rm":false,"hotplug":false,"tran":"nvme","size":1000204886016,"model":"SSD de Exemplo","rota":false},{"name":"sdc","path":"/dev/sdc","type":"disk","rm":true,"hotplug":true,"tran":"usb","size":32000000000,"model":"Pendrive","vendor":"Exemplo","children":[{"name":"sdc1","path":"/dev/sdc1","type":"part","fstype":"exfat","label":"PEN","mountpoints":["/run/media/voce/PEN"],"fsavail":21400000000}]}]}' ''',
+    'bluetoothctl': '''case "$*" in
+devices) echo "Device AC:80:0A:00:00:01 Fone de exemplo"; echo "Device E4:17:D8:00:00:02 Controle de exemplo";;
+show) printf "Controller 00:00:00:00:00:00 pc\\n\\tAlias: pc\\n\\tPowered: yes\\n";;
+"info AC:80:0A:00:00:01") printf "\\tAlias: Fone de exemplo\\n\\tIcon: audio-headset\\n\\tPaired: yes\\n\\tTrusted: yes\\n\\tConnected: yes\\n\\tBattery Percentage: 0x46 (70)\\n";;
+"info E4:17:D8:00:00:02") printf "\\tAlias: Controle de exemplo\\n\\tIcon: input-gaming\\n\\tPaired: yes\\n\\tConnected: no\\n";;
+esac''',
+    'lscpu': '''echo '{"lscpu":[{"field":"CPU(s):","data":"12"},{"field":"Model name:","data":"CPU de Exemplo 6 núcleos","children":[{"field":"Core(s) per socket:","data":"6"},{"field":"Socket(s):","data":"1"},{"field":"CPU max MHz:","data":"4400.0000"},{"field":"CPU min MHz:","data":"800.0000"},{"field":"L3 cache:","data":"32 MiB (1 instance)"}]}]}' ''',
+    'lspci': '''printf "Slot:\\t01:00.0\\nClass:\\tVGA compatible controller\\nVendor:\\tExemplo\\nDevice:\\tGPU 8 GB\\nDriver:\\tamdgpu\\n"''',
+    'sysbench': 'exit 0',
+}
 
 # O cliamp falso: sempre tocando a mesma faixa inventada, com o EQ num preset.
 CLIAMP = '''#!{python}
@@ -82,6 +113,14 @@ def fake_home(home):
     for name in ('pactl', 'wpctl', 'noctalia', 'cava', 'playerctl', 'ffprobe', 'hyprctl', 'waypaper', 'notify-send'):
         (bin_dir/name).write_text('#!/bin/sh\nexit 1\n')
         (bin_dir/name).chmod(0o755)
+    for name, body in DEVICES.items():
+        (bin_dir/name).write_text('#!/bin/sh\n' + body + '\n')
+        (bin_dir/name).chmod(0o755)
+    # HARDWARE: um histórico inventado do teste de CPU.
+    (home/'.local/share/lw').mkdir(parents=True, exist_ok=True)
+    now = int(time.time())
+    (home/'.local/share/lw/hardware.json').write_text(json.dumps({'tests': {'cpu': [
+        {'at': now - (5 - i) * 86400 * 3, 'value': v, 'unit': 'eventos/s'} for i, v in enumerate([17650.2, 17712.8, 17590.4, 17801.1])]}}))
     song = home/'Músicas/a.mp3'
     song.write_text('')
     (bin_dir/'cliamp').write_text(CLIAMP.format(python=sys.executable, song=str(song)))

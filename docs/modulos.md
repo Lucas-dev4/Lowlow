@@ -1,6 +1,6 @@
 # Contrato de módulo do LW
 
-Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA, JOGOS e TERMINAL são os de hoje.
+Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA, JOGOS, TERMINAL e DISPOSITIVOS são os de hoje.
 
 Não é um sistema de plugins. Todo módulo mora neste repositório, o conjunto de campos é fechado (campo desconhecido é erro) e não há instalação de módulo de terceiros.
 
@@ -101,7 +101,7 @@ def register(actions, common):
 ```
 
 - `run(args)` devolve `data` ou `(data, warnings)`. Quem monta o envelope e trata o erro é o `cli.py`.
-- **Fluxo** (várias linhas JSON, sem envelope): `set_defaults(run=..., stream=True)`; a função imprime e devolve o código de saída. Já são assim `wallpaper thumbs`, `emu pad-watch`, `doctor --stream`, `bt` e `download`.
+- **Fluxo** (várias linhas JSON, sem envelope): `set_defaults(run=..., stream=True)`; a função imprime e devolve o código de saída. Já são assim `wallpaper thumbs`, `emu pad-watch`, `dev mic`, `doctor --stream`, `bt` (sem operação: o menu no terminal) e `download`.
 - `cli.py` importa só o handler dono do comando pedido. `cli.COMMANDS` vem dos manifestos: os `names` e o `open`, que também só pode ter um dono.
 - Na GUI, `RiceCommand` roda com `Theme.rice` (`setsid --fork --wait`): a ação termina mesmo se o LW fechar, mas um sinal não chega nela. O que precisa parar (download, buscas) usa `program: Theme.lw`, sem o `setsid`.
 - Comando de módulo desligado: `{"ok": false}`, código `invalid`, mensagem `módulo JOGOS desligado · lw modules enable jogos`. O vigia de sessão (`games.py watch`) roda direto, então não morre se JOGOS for desligado no meio.
@@ -224,10 +224,10 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 
 - `required = true`, `order = 10`. Wallpaper, paleta, atalhos e doctor são a base do resto.
 - **Telas** (`gui/screens`): WALLPAPERS, SHORTCUTS, PROFILES, PALETTE, DOCTOR, BACKUPS, LOCK, GREETER.
-- **Comandos** (`cmd_system`): `status`, `wallpaper`, `palette`, `profile`, `greeter`, `sync`, `shortcuts`, `backups`, `lock`, `bt` (o `bt` passa para DISPOSITIVOS na sessão 9), `editor get|set` (o editor do `lw setup`).
+- **Comandos** (`cmd_system`): `status`, `wallpaper`, `palette`, `profile`, `greeter`, `sync`, `shortcuts`, `backups`, `lock`, `editor get|set` (o editor do `lw setup`).
 - **Gancho**: `sidebar` (CURRENT), `footerLeft` (SYNC ALL), `context` (LOG), `idleText`.
 - **Obrigatórias**: `qs` quickshell (conflita com `noctalia-qs`) · `hyprctl` hyprland · `noctalia` (o do extra, shell próprio sem Quickshell; não junto com `noctalia-shell`) · `matugen` · `waypaper` · `kitty` · `fish` · `luac` lua · `PIL` python-pillow · fonte ttf-jetbrains-mono-nerd. Do editor (`when`): com `editor=neovim`, `nvim` neovim e `git`; com `editor=vscode`, `code`.
-- **Opcionais**: `waybar` · `wpctl` wireplumber · `wl-copy` wl-clipboard · `bluetoothctl` bluez-utils.
+- **Opcionais**: `waybar` · `wpctl` wireplumber · `wl-copy` wl-clipboard.
 - **Config**: `fullscreen` (abre em tela cheia; `false`: janela flutuante) e `editor` (`neovim`, o padrão, ou `vscode`; o `lw setup` troca com `e`, e o `lw editor set` grava só essa linha, com backup).
 - **Atalhos**: `SUPER + BackSpace` (`lw gui`).
 
@@ -262,6 +262,19 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - **Obrigatórias**: `kitty` · `hyprctl` hyprland.
 - **Opcionais**: `fastfetch` · `pokemon-colorscripts` (AUR) · `fortune` fortune-mod · `cowsay` · `cbonsai` (AUR) · `zenity`. A saudação cujo programa falta some da lista.
 - **Config**: nenhuma em `config.toml`. As escolhas gravadas ficam em `~/.config/lw/terminal/escolhas.json`, e os arquivos gerados ao lado (`kitty.conf`, `terminal.fish`, `fastfetch.jsonc`, `hyprland.lua`) são carregados por uma linha no fim dos arquivos que o `install.py` gerencia; o LW nunca edita estes.
+- **Atalhos**: nenhum.
+
+### DISPOSITIVOS: `modules/devices/`
+
+- `order = 50`, `default = true` (o `lw bt` mora aqui e não pode sumir de quem já usava).
+- **Tela** (`gui/devices`): DISPOSITIVOS, com as abas DISPOSITIVOS (impressora, áudio, monitores, controles, pendrive), BLUETOOTH e HARDWARE.
+- **Comandos** (`cmd_devices`): `dev list|act|mic`, `bt` (sozinho: o menu no terminal; `list|do|scan` em JSON) e `hw info|test|history`; `open = "devices"`.
+- **Gancho**: `summary`, `sidebar` (HARDWARE), `context` (o que está rodando), `idleText`, `hints`, `screenLoaded`, `exited`, `state`, `act` (`devicesTab`, usado pelos prints).
+- **Obrigatórias**: nenhuma; cada parte some sem o programa dela e a lista diz o pacote.
+- **Opcionais**: `lpstat` cups · `pactl` libpulse · `aplay` alsa-utils (os sons do teste) · `udisksctl` udisks2 · `bluetoothctl` bluez-utils · `lspci` pciutils · `sysbench` · `fio` · `vkmark` · `iperf3`.
+- **Config**: `iperf_server` (vazio: o teste de rede fica desligado).
+- **Não repete o Noctalia**: volume, mudo e saída/entrada padrão, temperatura e uso de CPU ficam lá; o Bluetooth com PIN também (a tela manda para lá). Monitores são só leitura.
+- **Dados**: o histórico dos testes em `~/.local/share/lw/hardware.json` (os 20 últimos de cada).
 - **Atalhos**: nenhum.
 
 ## Módulo novo, passo a passo

@@ -85,7 +85,7 @@ Compara o tema que está na tela de login com o tema atual, envia na hora e liga
 
 ## Comandos `lw`
 
-Todos aceitam `--json` (menos `bt` e `wallpaper thumbs`) e devolvem `{"ok", "action", "data", "warnings"}`.
+Todos aceitam `--json` (menos `wallpaper thumbs`) e devolvem `{"ok", "action", "data", "warnings"}`.
 
 Resumo do estado:
 
@@ -232,12 +232,6 @@ lw editor set vscode --json
 
 A config do Neovim está em [config/nvim/README.md](../../config/nvim/README.md).
 
-Bluetooth no terminal (`Enter` conecta, `s` procura, `p` pareia, `t` confia, `d` esquece, `o` liga o adaptador):
-
-```sh
-lw bt
-```
-
 ## Dependências
 
 Obrigatórias (valem também para o núcleo do LW):
@@ -263,10 +257,10 @@ O `waypaper` está no repositório do CachyOS; no Arch puro ele vem do AUR.
 Opcionais:
 
 ```sh
-sudo pacman -S --needed waybar wireplumber wl-clipboard bluez-utils
+sudo pacman -S --needed waybar wireplumber wl-clipboard
 ```
 
-`waybar` (a barra), `wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETTE e BACKUPS), `bluez-utils` (`lw bt`).
+`waybar` (a barra), `wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETTE e BACKUPS). O `lw bt` é do módulo [DISPOSITIVOS](../devices/README.md).
 
 Para ver o que falta, com o comando pronto:
 
@@ -305,7 +299,7 @@ python3 scripts/install.py
 ## Onde fica
 
 - Telas: `gui/screens/` (o gancho é `SystemModule.qml`)
-- Comandos: `extras/cmd_system.py`; a lógica em `extras/theme/`, `shortcuts.py`, `lockscreen.py`, `backups.py`, `doctor.py` e `bluetooth.py`
+- Comandos: `extras/cmd_system.py`; a lógica em `extras/theme/`, `shortcuts.py`, `lockscreen.py`, `backups.py` e `doctor.py`
 - Config, em `~/.config/lw/config.toml` (vale na próxima abertura do LW):
 
 ```toml

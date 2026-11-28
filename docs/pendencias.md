@@ -123,3 +123,25 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 
 - **`test_install.test_live_system_has_nothing_pending` falha até instalar:** o `kitty.conf`, o `config.fish` e o `rice-appearance.lua` do repositório ganharam as linhas acima. A suíte desta noite passou com `LW_SKIP_LIVE=1` (como manda o `docs/BASELINE.md`). Para fechar: `python3 scripts/install.py --apply`, e abrir um kitty novo (o controle remoto só existe em kitty aberto depois disso). **A próxima noite vai parar no começo se isso não for feito.**
 - **O include do kitty para arquivo ausente** só gera uma linha "Could not find included config file … ignoring" no log de debug do kitty; não aparece para quem usa.
+
+## Noite de 2026-11-27 (sessão 9, módulo DISPOSITIVOS)
+
+### Decidido sem confirmar
+
+- **Nome DISPOSITIVOS, não MECÂNICAS** (o protótipo usa MECÂNICAS; o CLAUDE.md e o `docs/modulos.md` já diziam DISPOSITIVOS, id `devices`). Uma tela só, com as três abas em chips, como TERMINAL.
+- **`default = true`**: o `lw bt` saiu de SISTEMA e mora aqui; desligado por padrão, ele sumiria de quem já usava. `lw bt` sozinho continua abrindo o menu no terminal.
+- **Fora, porque o Noctalia já faz**: volume, mudo, "definir padrão" de saída/entrada (a tela só mostra qual é a padrão), temperatura e uso de CPU/RAM do protótipo. Parear com PIN também: o erro do `pair` manda para o Bluetooth do Noctalia.
+- **Fora, por segurança**: "DESLIGAR" e "IDENTIFICAR" monitor do protótipo. Monitores são só leitura.
+- **Fora, por já existir**: "TESTAR BOTÕES" do controle. A linha do controle aponta para JOGOS › EMULADORES (mesma leitura, `emulators.pads()`).
+- **Sem comparação com outras máquinas** ("outra CPU (ex.)" do protótipo): só os teus resultados anteriores, como pedido ("nada inventado").
+- **Teste de som a 25% do volume da saída** (`paplay --volume=16384`, perto de -36 dB) com as vozes "front left/right" do alsa-utils, não o `speaker-test` do protótipo (que não escolhe a saída).
+- **Teste de disco grava 512 MB** em `~/.cache/lw/fio-teste.tmp` e apaga no fim; mede o disco onde está a pasta pessoal.
+- **Teste de rede só com `iperf_server`** em `[devices]` (padrão vazio = desligado). Não há servidor público padrão.
+- **Histórico só com o `settings.write` (temp + rename), sem backup**: é dado do LW como o `games.json`, não arquivo do usuário.
+- **`vkmark` sem opções**: roda as cenas padrão (perto de 1 min) e abre uma janela na sessão. Não testei de verdade (não está instalado).
+- **Prints com dados inventados** (impressora, áudio, Bluetooth, CPU e GPU falsos); RAM e placa de rede do print são as da máquina que gerou.
+
+### Achado e não mexido
+
+- Nenhum dos programas de teste (`sysbench`, `fio`, `vkmark`, `iperf3`) está instalado aqui; os testes deles só rodaram com programas falsos. Para usar: `sudo pacman -S --needed sysbench fio vkmark iperf3`.
+- Os prints antigos não foram regerados; só os três novos de DISPOSITIVOS.
