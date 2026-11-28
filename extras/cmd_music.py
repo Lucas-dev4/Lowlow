@@ -3,6 +3,7 @@
 # Só chama a lógica (library.py, organize.py, radio.py, ytdl.py e cliamp.py); o envelope JSON e os
 # erros são do cli.py. O `download` é um fluxo: uma linha JSON por evento, sem envelope.
 import argparse
+import os
 from pathlib import Path
 import cliamp
 import library
@@ -28,6 +29,22 @@ def organized(args,action,*values):
     return result
 
 
+def set_dir(path):
+    """lw library dir [PASTA]: mostra ou troca music.dir (com backup) e passa a pasta nova ao cliamp."""
+    if path is None:
+        current=settings.get('music','dir')
+        return {'dir':current,'exists':Path(current).is_dir(),'changed':False,'backup':None}
+    folder=os.path.abspath(settings.expand(path.strip()))
+    if not Path(folder).is_dir():
+        raise FileNotFoundError('pasta não existe: '+folder)
+    home=str(settings.home())
+    # Dentro da pasta pessoal, grava com "~" (o padrão do manifesto também é assim).
+    shown='~'+folder[len(home):] if folder.startswith(home+'/') else folder
+    saved=settings.set_value('music','dir',shown)
+    synced,warnings=cliamp.sync()
+    return {'dir':folder,'exists':True,'changed':saved['changed'],'backup':saved['backup'],'cliamp':synced},warnings
+
+
 def download(args):
     """lw download URL: os eventos do ytdl.py, linha a linha; devolve o código de saída."""
     return ytdl.main(['download','--root',folder(args),*(['--playlist'] if args.playlist else []),'--',args.url])
@@ -50,6 +67,7 @@ def register(actions,common):
     add(index,'scan',lambda args: library.scan(folder(args)),rooted)
     add(index,'lookup',lambda args: library.lookup(folder(args),args.out),rooted).add_argument('--out',required=True)
     add(index,'apply',lambda args: library.apply(args.plan)).add_argument('--plan',required=True)
+    add(index,'dir',lambda args: set_dir(args.path)).add_argument('path',nargs='?')
     tidy=group('organize')
     add(tidy,'plan',lambda args: organized(args,organize.plan),rooted)
     add(tidy,'apply',lambda args: organized(args,organize.apply),rooted)

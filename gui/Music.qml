@@ -102,8 +102,10 @@ Singleton {
     // Nome do arquivo sem pasta e sem extensão.
     function fileName(path) { return String(path || "").split("/").pop().replace(/\.[^.]+$/, ""); }
 
-    // A pasta das músicas (music.dir); dirShown é ela com "~".
-    readonly property string dir: String(Modules.config("music", "dir") || "").replace(/(.)\/+$/, "$1")
+    // A pasta das músicas (music.dir); dirShown é ela com "~". chosenDir é a trocada pela BIBLIOTECA
+    // (lw library dir): a config dos módulos só é lida quando o LW abre.
+    property string chosenDir: ""
+    readonly property string dir: String(chosenDir || Modules.config("music", "dir") || "").replace(/(.)\/+$/, "$1")
     readonly property string dirShown: {
         const home = Quickshell.env("HOME");
         return dir.startsWith(home + "/") ? "~" + dir.slice(home.length) : dir;

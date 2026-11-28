@@ -14,7 +14,8 @@
       original goes to the trash.
   library.py scan [--root DIR]
       Prints one JSON object: {"ok", "root", "tracks": [{path, title, artist, album,
-      genre, year, duration, cover, lyrics}]}. Tags are read with ffprobe only for files
+      genre, year, duration, cover, lyrics, folder}]}. folder is the first subfolder under the root
+      (the classification, e.g. "Funk"; "" for files right in the root). Tags are read with ffprobe only for files
       that are new or changed since the last scan (cache in
       ~/.cache/rice-minimal/music-library.json). Lyrics are cut to 4000 characters, enough
       to search in. Nothing is ever written to the audio files.
@@ -103,6 +104,9 @@ def scan(root):
         t.pop('stamp', None)
         t['path'] = str(p)
         t['title'] = t['title'] or p.stem
+        # A primeira subpasta é a classificação (ex.: "Funk"); arquivo solto na raiz fica sem pasta.
+        parts = p.relative_to(root).parts
+        t['folder'] = parts[0] if len(parts) > 1 else ''
         tracks.append(t)
     return {'root': str(root), 'tracks': tracks, 'read': len(todo)}
 

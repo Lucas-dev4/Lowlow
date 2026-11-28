@@ -903,6 +903,42 @@ class Music(unittest.TestCase):
         self.assertEqual((code,result['action'],result['data']),(0,'library scan',{'root':str(self.music),'tracks':[],'read':0}))
         self.assertEqual(self.run_cli('library','scan','--root',str(self.home),'--json')[1]['data']['root'],str(self.home))
 
+    def test_library_scan_tells_the_folder_of_each_track(self):
+        for name in ('Rap/a.mp3','Rap/Álbum/b.mp3','solta.mp3'):
+            (self.music/name).parent.mkdir(parents=True,exist_ok=True)
+            (self.music/name).write_text('x')
+        with patch.object(cmd_music.library,'read_tags',return_value={'title':'','artist':'','album':'','genre':'','year':'',
+                                                                       'duration':0,'cover':False,'lyrics':''}):
+            tracks = self.run_cli('library','scan','--json')[1]['data']['tracks']
+        # A primeira subpasta é a classificação, mesmo com pastas dentro dela; solta na raiz fica sem pasta.
+        self.assertEqual({Path(t['path']).name:t['folder'] for t in tracks},{'a.mp3':'Rap','b.mp3':'Rap','solta.mp3':''})
+
+    def test_library_dir_shows_and_changes_music_dir_with_backup(self):
+        conf = self.home/'.config/lw/config.toml'
+        cliamp_conf = self.home/'.config/cliamp/config.toml'
+        cliamp_conf.parent.mkdir(parents=True)
+        cliamp_conf.write_text('initial_directory = "~/Áudio"\nvolume = 0\n')
+        state = patch.dict(os.environ,{'XDG_STATE_HOME':str(self.home/'state')})
+        state.start()
+        self.addCleanup(state.stop)
+        data = self.run_cli('library','dir','--json')[1]['data']
+        self.assertEqual((data['dir'],data['exists'],data['changed']),(str(self.music),True,False))
+        other = self.home/'Outra'
+        other.mkdir()
+        code, result = self.run_cli('library','dir',str(other)+'/','--json')
+        self.assertEqual((code,result['data']['dir'],result['data']['changed']),(0,str(other),True))
+        # Grava com "~" e com backup do config.toml de antes; o cliamp passa a abrir na pasta nova.
+        self.assertIn('dir = "~/Outra"',conf.read_text())
+        self.assertIn('dir = "~/Áudio"',Path(result['data']['backup']).read_text())
+        self.assertEqual(cliamp_conf.read_text(),'initial_directory = "~/Outra"\nvolume = 0\n')
+        self.assertEqual(self.run_cli('library','scan','--json')[1]['data']['root'],str(other))
+        # Mesma pasta: nada muda. Pasta que não existe: erro, sem gravar.
+        self.assertFalse(self.run_cli('library','dir','~/Outra','--json')[1]['data']['changed'])
+        code, result = self.run_cli('library','dir',str(self.home/'nada'),'--json')
+        self.assertEqual((code,result['ok']),(1,False))
+        self.assertIn('pasta não existe',result['error']['message'])
+        self.assertIn('dir = "~/Outra"',conf.read_text())
+
     def test_library_lookup_and_apply_pass_their_files(self):
         with patch.object(cmd_music.library,'lookup',return_value={'plan':'p'}) as lookup:
             self.assertEqual(self.run_cli('library','lookup','--out','p','--json')[1]['data'],{'plan':'p'})

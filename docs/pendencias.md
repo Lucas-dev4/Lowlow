@@ -206,3 +206,17 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 - **A checagem dos atalhos** em `lw menu status` lê só `hl.bind`: um `hl.unbind("SUPER + Space")` em outro arquivo não tira o atalho antigo da lista. O README manda comentar a linha em `binds.lua`, que a checagem entende.
 - A troca não foi feita aqui: o Noctalia continua servidor de notificações e dono de `SUPER+Espaço`/`SUPER+CTRL+Espaço`. Os menus só rodaram offscreen, num D-Bus privado (testes e prints).
 - O `PanelWindow` (camada do Wayland, `gui/menus/Layer.qml`) não roda offscreen: posição, foco do teclado e clique fora só se conferem numa sessão Hyprland de verdade.
+
+## Noite de 2026-11-28 (MÚSICA: pastas na LIBRARY)
+
+### Decidido sem confirmar
+
+- **A pasta de uma música é a primeira subpasta** da pasta das músicas (`~/Músicas/Funk/MC X/a.mp3` → `Funk`); música direto na raiz aparece em "(solta na pasta)".
+- **Trocar a pasta é `P`, não `p`**: o `p` já é "faixa anterior" em toda a MÚSICA. Também há o botão `PASTA…` no rodapé.
+- **O agrupamento (`f`) não é lembrado** entre aberturas do LW; sempre abre por artista, como antes.
+- **A pasta nova não reinicia o cliamp ligado**: o `initial_directory` vale na próxima vez que ele ligar.
+- **A GUI guarda a pasta nova em `Music.chosenDir`**: a config dos módulos (`Modules.config`) só é lida quando o LW abre, e recarregá-la seria mexer no núcleo.
+
+### Para depois
+
+- **Várias pastas na biblioteca** (item 1 do plano): `[music] dirs = [...]` com pastas extras (outro HD, pendrive) além do `dir`, que continua sendo a dos downloads, do organize e do cliamp. Comandos `lw library dirs [add|remove] PASTA --json`, gravando com backup; o `scan` leria todas e cada faixa ganharia `source` (de qual pasta veio). Na LIBRARY, uma lista das pastas com adicionar (zenity) e remover (só tira da lista, nunca apaga do disco).

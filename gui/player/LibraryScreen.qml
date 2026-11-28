@@ -1,7 +1,9 @@
 // LibraryScreen.qml — tela BIBLIOTECA (MÚSICA): todas as músicas da pasta (music.dir) com busca por
-// título, artista, álbum, gênero e letra (dados de `lw library scan`).
+// título, artista, álbum, gênero, pasta e letra (dados de `lw library scan`). f agrupa por artista ou
+// pela pasta (a primeira subpasta, a classificação); P troca a pasta das músicas (lw library dir).
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import qs
 import qs.components
 
@@ -13,18 +15,21 @@ Item {
 
     property Item keyTarget: null
     property string title: ""
-    readonly property var hints: [["/", "buscar"], ["↑↓", "move"], ["⏎", "tocar"], ["a", "pôr na fila"], ["A", "todas"]]
+    readonly property var hints: [["/", "buscar"], ["↑↓", "move"], ["⏎", "tocar"], ["a", "pôr na fila"],
+                                  ["A", byFolder ? "a pasta" : "todas"], ["f", byFolder ? "por artista" : "por pasta"], ["P", "trocar pasta"]]
 
     property var tracks: []
     property bool loading: false
     property string error: ""
     property int cursor: 0
+    property bool byFolder: false        // f: agrupa pela pasta em vez do artista
     property int revision: 0             // bumped by filter(): the same cursor may be a new row
     readonly property var selected: revision >= 0 && cursor >= 0 && cursor < results.count ? results.get(cursor) : null
 
     // Plain text matches anywhere; artista:/álbum:/gênero:/ano:/letra: narrow it to one tag.
     readonly property var fields: ({ "artista": "artist", "artist": "artist", "álbum": "album", "album": "album",
-                                     "gênero": "genre", "genero": "genre", "ano": "year", "título": "title", "titulo": "title", "letra": "lyrics" })
+                                     "gênero": "genre", "genero": "genre", "ano": "year", "título": "title", "titulo": "title", "letra": "lyrics",
+                                     "pasta": "folder" })
     // Texto em minúsculas e sem acentos (busca).
     function fold(s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
     // Aplica a busca e monta a lista visível.
@@ -36,12 +41,13 @@ Item {
             const ok = words.every(w => {
                 const m = /^([a-zà-ú]+):(.*)$/.exec(w);
                 if (m && fields[m[1]]) return fold(t[fields[m[1]]]).includes(m[2]);
-                for (const f of ["title", "artist", "album", "genre", "year"]) if (fold(t[f]).includes(w)) return true;
+                for (const f of ["title", "artist", "album", "genre", "year", "folder"]) if (fold(t[f]).includes(w)) return true;
                 if (fold(t.lyrics).includes(w)) { where = "letra"; return true; }
                 return false;
             });
             if (ok) results.append({ path: t.path, title: t.title, artist: t.artist || "Desconhecido", album: t.album,
-                                     genre: t.genre, year: t.year, duration: t.duration, where: where, group: t.group });
+                                     genre: t.genre, year: t.year, duration: t.duration, where: where, group: t.group,
+                                     folder: t.folder || "" });
         }
         cursor = 0;
         revision++;
@@ -63,13 +69,15 @@ Item {
     function play(t) { if (t) { Music.playPath(t.path); Status.say("[ ▶ ] " + t.title + " — " + t.artist, Theme.ok); } }
     // Põe a música na fila.
     function enqueue(t) { if (t) { Music.addPath(t.path); Status.say("[ + ] " + t.title + " na fila", Theme.ok); } }
-    // Põe todos os resultados da busca na fila.
+    // Põe todos os resultados da busca na fila; agrupado por pasta, só os da pasta selecionada.
     function enqueueAll() {
         const queued = new Set(Music.playlist.map(t => t.path));
+        const only = byFolder && selected ? selected.group : null;
         let n = 0;
         for (let i = 0; i < results.count; i++) {
-            const p = results.get(i).path;
-            if (!queued.has(p)) { Music.addPath(p); n++; }
+            const r = results.get(i);
+            if (only !== null && r.group !== only) continue;
+            if (!queued.has(r.path)) { Music.addPath(r.path); n++; }
         }
         Status.say(n ? "[ + ] " + n + " música(s) na fila" : "[ -- ] todas já estão na fila", n ? Theme.ok : Theme.dim);
     }
@@ -84,7 +92,23 @@ Item {
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { play(selected); return true; }
         if (t === "a") { enqueue(selected); return true; }
         if (t === "A") { enqueueAll(); return true; }
+        if (t === "f") { byFolder = !byFolder; arrange(); return true; }
+        if (t === "P") { chooseDir(); return true; }
         return false;
+    }
+
+    // Agrupa (artista ou pasta) e ordena por grupo e título; depois refaz a busca.
+    function arrange() {
+        for (const t of tracks)
+            t.group = byFolder ? (t.folder || "(solta na pasta)") : (t.artist || "Desconhecido").split(",")[0].trim();
+        tracks = tracks.slice().sort((a, b) => a.group.localeCompare(b.group, "pt", { sensitivity: "base" })
+                                            || a.title.localeCompare(b.title, "pt", { sensitivity: "base" }));
+        filter();
+    }
+    // O seletor de pasta do sistema (zenity); a escolhida vira music.dir.
+    function chooseDir() {
+        if (dirPicker.running || dirSetter.running) return;
+        dirPicker.running = true;
     }
 
     // Relê a biblioteca.
@@ -101,11 +125,24 @@ Item {
         onSucceeded: data => {
             root.loading = false;
             root.error = "";
-            // Grouped by the main artist (the folder name), then by title.
-            for (const t of data.tracks) t.group = (t.artist || "Desconhecido").split(",")[0].trim();
-            root.tracks = data.tracks.sort((a, b) => a.group.localeCompare(b.group, "pt", { sensitivity: "base" })
-                                                  || a.title.localeCompare(b.title, "pt", { sensitivity: "base" }));
-            root.filter();
+            root.tracks = data.tracks;
+            root.arrange();
+        }
+    }
+    Process {
+        id: dirPicker
+        command: ["zenity", "--file-selection", "--directory", "--title=LW — pasta das músicas", "--filename=" + Music.dir + "/"]
+        stdout: StdioCollector { onStreamFinished: { const p = text.trim(); if (p && p !== Music.dir) dirSetter.call(["library", "dir", p, "--json"]); } }
+    }
+    RiceCommand {
+        id: dirSetter
+        onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
+        onSucceeded: (data, warnings) => {
+            Music.chosenDir = data.dir;
+            Status.say(warnings.length ? "[ INFO ] " + warnings[0]
+                                       : "[ OK ] pasta das músicas: " + Music.dirShown + (data.backup ? " (backup feito)" : "") + "; o cliamp abre nela",
+                       warnings.length ? Theme.dim : Theme.ok);
+            root.scan();
         }
     }
 
@@ -123,7 +160,7 @@ Item {
         anchors.verticalCenter: box.verticalCenter
         anchors.left: box.right
         anchors.leftMargin: 14
-        text: "artista:wlo · álbum:… · gênero:rap · ano:2024 · letra:…"
+        text: "artista:wlo · álbum:… · gênero:rap · pasta:funk · ano:2024 · letra:…"
         color: Theme.faint
         font.pixelSize: Theme.small
     }
@@ -260,7 +297,7 @@ Item {
             RiceText { width: parent.width; wrapMode: Text.Wrap; text: side.t ? side.t.title : "—"; color: Theme.fg; font.bold: true; bottomPadding: 8 }
             Repeater {
                 model: !side.t ? [] : [["artista", side.t.artist], ["álbum", side.t.album || "—"], ["gênero", side.t.genre || "—"],
-                                       ["ano", side.t.year || "—"], ["duração", root.clock(side.t.duration) || "—"]]
+                                       ["ano", side.t.year || "—"], ["pasta", side.t.folder || "—"], ["duração", root.clock(side.t.duration) || "—"]]
                 Row {
                     required property var modelData
                     spacing: 10
@@ -284,7 +321,8 @@ Item {
             x: 16
             width: parent.width - 32
             wrapMode: Text.Wrap
-            text: "⏎ toca · a põe na fila · A põe todos os resultados"
+            text: root.byFolder ? "⏎ toca · a põe na fila · A põe a pasta inteira · f volta por artista"
+                                : "⏎ toca · a põe na fila · A põe todos os resultados · f agrupa por pasta"
             color: Theme.faint
             font.pixelSize: Theme.small
         }
@@ -301,10 +339,22 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 4
             readonly property int artists: new Set(root.tracks.map(t => t.artist)).size
-            text: (box.text ? results.count + " de " : "") + root.tracks.length + " músicas · " + artists + " artistas · " + Music.dirShown
+            readonly property int folders: new Set(root.tracks.map(t => t.folder)).size
+            text: (box.text ? results.count + " de " : "") + root.tracks.length + " músicas · "
+                  + (root.byFolder ? folders + " pastas · " : artists + " artistas · ") + Music.dirShown
             color: Theme.dim
         }
         AccentButton {
+            anchors.right: reread.left
+            anchors.rightMargin: 8
+            anchors.bottom: parent.bottom
+            ghost: true
+            label: dirPicker.running || dirSetter.running ? "ESCOLHENDO…" : "PASTA…"
+            enabledState: !dirPicker.running && !dirSetter.running
+            onClicked: root.chooseDir()
+        }
+        AccentButton {
+            id: reread
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             ghost: true

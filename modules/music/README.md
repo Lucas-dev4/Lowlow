@@ -42,9 +42,13 @@ Busca estações no radio-browser.info (só as que estão funcionando, as mais v
 
 ### LIBRARY
 
-Todas as músicas da pasta, buscadas pelas tags e até pelas letras, agrupadas por artista. Texto solto procura em tudo; `artista:`, `álbum:`, `gênero:`, `ano:`, `título:` e `letra:` restringem.
+Todas as músicas da pasta, buscadas pelas tags e até pelas letras, agrupadas por artista ou, com `f`, pela pasta. A pasta é a primeira subpasta da pasta das músicas (em `~/Músicas/Funk/MC X/faixa.mp3`, é `Funk`), ou seja, a classificação que você já fez. Texto solto procura em tudo; `artista:`, `álbum:`, `gênero:`, `pasta:`, `ano:`, `título:` e `letra:` restringem.
 
 **Exemplo:** quero tudo de rock dos anos 90. Busco `gênero:rock ano:199`, `A` põe todos os resultados na fila. Para uma só, `Enter` toca e `a` põe na fila.
+
+**Exemplo:** quero ouvir a pasta `K-Pop` inteira. `f` agrupa por pasta, desço até uma música dela e `A` põe só aquela pasta na fila (agrupado por pasta, o `A` é da pasta da música selecionada, não de todos os resultados). `pasta:kpop` mostra só ela.
+
+**Exemplo:** minhas músicas estão em outro disco. `P` (ou o botão `PASTA…`) abre o seletor de pasta; a escolhida vira a pasta das músicas (`[music] dir`, gravado com backup), a lista é relida e o cliamp passa a abrir nela da próxima vez que ligar. Downloads e organização também passam a usar a pasta nova.
 
 ### ONLINE
 
@@ -71,7 +75,8 @@ Busca no YouTube (pelo `yt-dlp`, sem conta) e no SoundCloud (pelo próprio cliam
 | `Enter` / `Shift+↑↓` / `d` / `/` | PLAYLIST | toca, move, tira da fila, filtra |
 | `←→` / `↑↓` / `0` / `b` / `f` | EQUALIZER | banda, ±1 dB, zera, bypass, flat |
 | `/` / `Enter` / `a` | RADIO | busca, toca, salva |
-| `/` / `Enter` / `a` / `A` | LIBRARY | busca, toca, põe na fila, põe todos |
+| `/` / `Enter` / `a` / `A` | LIBRARY | busca, toca, põe na fila, põe todos (por pasta: a pasta) |
+| `f` / `P` | LIBRARY | agrupa por artista ou pasta, troca a pasta das músicas |
 | `/` / `Tab` / `Enter` / `a` | ONLINE | busca, troca a fonte, toca, põe como próxima |
 | `b` / `B` / `x` / `g` | ONLINE | baixa a música, baixa a playlist, cancela, escolhe a pasta do artista |
 
@@ -95,7 +100,20 @@ lw library scan --json
 {"ok": true, "action": "library scan", "data": {"root": "~/Músicas", "read": 2, "tracks": [
   {"title": "Faixa de Exemplo", "artist": "Artista Inventado", "album": "", "genre": "Rock",
    "year": "2024", "duration": 1.0, "cover": false, "lyrics": "",
-   "path": "~/Músicas/Rock/Artista Inventado - Faixa de Exemplo.mp3"}, …]}, "warnings": []}
+   "path": "~/Músicas/Rock/Artista Inventado - Faixa de Exemplo.mp3", "folder": "Rock"}, …]}, "warnings": []}
+```
+
+Ver ou trocar a pasta das músicas (`[music] dir`). Trocar grava com backup em `~/.local/state/rice-minimal/lw/backups` e passa a pasta para o cliamp (`lw cliamp sync`); a pasta tem que existir:
+
+```sh
+lw library dir --json
+lw library dir ~/Música --json
+```
+
+```json
+{"ok": true, "action": "library dir", "data": {"dir": "~/Música", "exists": true, "changed": true,
+ "backup": "~/.local/state/rice-minimal/lw/backups/config.toml.20261128-154908.123456789",
+ "cliamp": {"dir": "~/Música", "exists": true, "changed": true, "backup": "…"}}, "warnings": []}
 ```
 
 Procurar gênero, ano e capa na internet (Deezer e, no que faltar, iTunes; só artista e título são enviados) e gravar depois de conferir o plano:
@@ -232,9 +250,11 @@ sudo pacman -S --needed yt-dlp
 
 **Baixei uma música e ela não foi para a pasta do gênero.** O artista é novo: ele fica em `~/Músicas/Downloads` até você escolher a pasta uma vez (`g` em ONLINE). Música repetida também fica em Downloads, porque nada é sobrescrito. Cada movimento fica anotado em `~/Músicas/.organizacao-log.json`.
 
+**Por pasta aparece "(solta na pasta)".** São as músicas que estão direto na pasta das músicas, fora de qualquer subpasta. Mova para a subpasta certa e `RELER`.
+
 **Fechei o LW e a música parou.** É o comportamento de fechar estando em MÚSICA. Para esconder sem parar, `Ctrl+J`; ou feche de outra seção.
 
-**Mudei a pasta das músicas e o cliamp abre a antiga.** A pasta vem só de `[music] dir` no `~/.config/lw/config.toml`. Depois de mudar:
+**Mudei a pasta das músicas e o cliamp abre a antiga.** A pasta vem só de `[music] dir` no `~/.config/lw/config.toml`. Pelo `P` da LIBRARY (ou `lw library dir PASTA`) o cliamp já é avisado; se o cliamp estava ligado, a pasta nova vale quando ele ligar de novo (feche o LW em MÚSICA e abra). Se mudou o arquivo à mão:
 
 ```sh
 lw cliamp sync
