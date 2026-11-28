@@ -73,6 +73,11 @@ class Envelope(unittest.TestCase):
         self.assertFalse(result['ok'])
         self.assertEqual(result['error']['stderr'],'socket gone')
 
+    def test_modules_list_aligns_the_name_column(self):
+        data=[{'name':'SISTEMA','enabled':True,'required':True},{'name':'DISPOSITIVOS','enabled':False,'required':False}]
+        lines=cli.modules_text(data).splitlines()
+        self.assertEqual(lines,['ligado     sistema       SISTEMA (obrigatório)','desligado  dispositivos  DISPOSITIVOS'])
+
     def test_failure_without_json_says_lw(self):
         error = subprocess.CalledProcessError(1,'noctalia',stderr=' socket gone\n')
         out, err = StringIO(), StringIO()

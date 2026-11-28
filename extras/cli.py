@@ -34,8 +34,9 @@ def modules_list():
 
 
 def modules_text(data):
-    """A lista de módulos para o terminal."""
-    return '\n'.join(f"{'ligado   ' if m['enabled'] else 'desligado'}  {modules.plain(m['name']):10}  {m['name']}"
+    """A lista de módulos para o terminal, com a coluna do nome alinhada pelo maior."""
+    width=max((len(modules.plain(m['name'])) for m in data),default=0)
+    return '\n'.join(f"{'ligado   ' if m['enabled'] else 'desligado'}  {modules.plain(m['name']):{width}}  {m['name']}"
                      +(' (obrigatório)' if m['required'] else '') for m in data)
 
 
