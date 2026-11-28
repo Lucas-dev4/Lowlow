@@ -103,7 +103,7 @@ Item {
     Item {
         id: meta
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         width: parent.width
         height: metaText.implicitHeight
         RiceText {
@@ -170,12 +170,12 @@ Item {
     Flickable {
         id: swatches
         anchors.top: chips.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         anchors.bottom: foot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: Theme.footGap
         anchors.left: parent.left
         anchors.right: preview.left
-        anchors.rightMargin: 20
+        anchors.rightMargin: Theme.gutter
         clip: true
         contentHeight: groupColumn.height
         boundsBehavior: Flickable.StopAtBounds
@@ -265,11 +265,11 @@ Item {
     Rectangle {
         id: preview
         anchors.top: chips.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         anchors.bottom: foot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: Theme.footGap
         anchors.right: parent.right
-        width: 300
+        width: Theme.panelWidth
         color: Theme.panel
         border.width: 1
         border.color: Theme.line
@@ -285,9 +285,9 @@ Item {
         function span(color, text) { return "<font color='" + color + "'>" + text + "</font>"; }
 
         Column {
-            x: 16
-            y: 16
-            width: parent.width - 32
+            x: Theme.pad
+            y: Theme.pad
+            width: parent.width - 2 * Theme.pad
             spacing: 5
 
             RiceText { text: "WAYBAR"; color: Theme.faint; font.pixelSize: 10; font.letterSpacing: 1.5 }
@@ -390,12 +390,12 @@ Item {
         id: foot
         anchors.bottom: parent.bottom
         width: parent.width
-        height: regenerateButton.height + 10
+        height: regenerateButton.height + Theme.footPad
         Rectangle { width: parent.width; height: 1; color: Theme.line }
 
         RiceText {
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 4
+            anchors.bottomMargin: Theme.textRise
             width: parent.width - buttons.width - 14
             elide: Text.ElideRight
             color: Theme.dim
@@ -407,7 +407,7 @@ Item {
             id: buttons
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            spacing: 8
+            spacing: Theme.gap
             AccentButton {
                 ghost: true
                 label: root.armedRestore ? "CONFIRM?" : "RESTORE PREVIOUS"

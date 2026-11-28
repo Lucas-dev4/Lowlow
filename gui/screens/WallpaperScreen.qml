@@ -157,7 +157,7 @@ Item {
     Row {
         id: filters
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         spacing: 6
         Chip { label: "ALL"; on: !root.favOnly; onClicked: { root.favOnly = false; grid.currentIndex = 0; } }
         Chip { label: "★ FAV"; on: root.favOnly; onClicked: { root.favOnly = true; grid.currentIndex = 0; } }
@@ -175,7 +175,7 @@ Item {
         anchors.top: filters.bottom
         anchors.topMargin: 6
         anchors.bottom: info.top
-        anchors.bottomMargin: 10
+        anchors.bottomMargin: Theme.footGap
         anchors.left: parent.left
         anchors.leftMargin: -root.gap / 2
         anchors.right: parent.right
@@ -377,7 +377,7 @@ Item {
         id: info
         anchors.bottom: parent.bottom
         width: parent.width
-        height: applyButton.height + 10
+        height: applyButton.height + Theme.footPad
 
         Rectangle { width: parent.width; height: 1; color: Theme.line }
 

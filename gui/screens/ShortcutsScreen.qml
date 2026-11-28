@@ -425,10 +425,11 @@ Item {
         id: list
         anchors.top: legend.bottom
         anchors.topMargin: 6
-        anchors.bottom: parent.bottom
+        anchors.bottom: foot.top
+        anchors.bottomMargin: Theme.footGap
         anchors.left: parent.left
         anchors.right: panel.left
-        anchors.rightMargin: 20
+        anchors.rightMargin: Theme.gutter
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         topMargin: 6
@@ -600,17 +601,18 @@ Item {
         id: panel
         anchors.top: legend.bottom
         anchors.topMargin: 6
-        anchors.bottom: parent.bottom
+        anchors.bottom: foot.top
+        anchors.bottomMargin: Theme.footGap
         anchors.right: parent.right
-        width: 300
+        width: Theme.panelWidth
         color: Theme.panel
         border.width: 1
         border.color: Theme.line
 
         Column {
-            x: 18
-            y: 18
-            width: parent.width - 36
+            x: Theme.pad
+            y: Theme.pad
+            width: parent.width - 2 * Theme.pad
             spacing: 14
 
             Column {
@@ -725,13 +727,20 @@ Item {
                     : root.fixedAction && !root.replacing ? "Ação do Hyprland: escreva um comando ou uma frase para trocá-la." : ""
             }
         }
+    }
 
+    // ================= FOOTER =================
+    // Como nas outras telas de SISTEMA: linha em cima, botões na margem direita do conteúdo.
+    Item {
+        id: foot
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: saveButton.height + Theme.footPad
+        Rectangle { width: parent.width; height: 1; color: Theme.line }
         Row {
             anchors.right: parent.right
-            anchors.rightMargin: 18
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 18
-            spacing: 8
+            spacing: Theme.gap
             AccentButton {
                 ghost: true
                 label: "CHECK"
@@ -754,6 +763,7 @@ Item {
                 onClicked: root.askDelete()
             }
             AccentButton {
+                id: saveButton
                 label: root.armedSave ? "CONFIRM?" : "SAVE"
                 enabledState: !root.busy && !!root.selected
                 onClicked: {

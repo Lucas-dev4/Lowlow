@@ -33,6 +33,17 @@ Singleton {
     readonly property int fontSize: 13
     readonly property int small: 11
 
+    // ---- espaço ------------------------------------------------------------
+    // O esqueleto das telas: título, conteúdo, painel lateral e rodapé usam só estes valores.
+    readonly property int gap: 8          // entre botões de uma fileira
+    readonly property int pad: 16         // margem interna dos painéis
+    readonly property int gutter: 20      // entre a lista/prévia e o painel lateral
+    readonly property int block: 14       // do título (ou da legenda) até o conteúdo
+    readonly property int footGap: 12     // do conteúdo até a linha do rodapé
+    readonly property int footPad: 10     // da linha do rodapé até a base dos botões
+    readonly property int textRise: 4     // texto do rodapé alinhado à base dos botões
+    readonly property int panelWidth: 320 // largura do painel lateral
+
     // ---- motion ------------------------------------------------------------
     // The profile is the reduced-motion switch: minimal is instant, refined animates.
     property string profile: profileFile.text().trim()

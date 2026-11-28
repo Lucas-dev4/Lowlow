@@ -385,7 +385,8 @@ FloatingWindow {
                 model: ScriptModel { values: window.groups; objectProp: "id" }
                 Loader {
                     required property var modelData
-                    visible: window.groupKey === modelData.id
+                    // Some quando não cabe abaixo da lista de seções (telas baixas), em vez de cobri-la.
+                    visible: window.groupKey === modelData.id && y >= nav.y + nav.height + Theme.block
                     anchors.bottom: parent.bottom
                     anchors.bottomMargin: 18
                     x: 22

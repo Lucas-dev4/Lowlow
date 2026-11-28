@@ -111,12 +111,12 @@ Item {
     Rectangle {
         id: preview
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         anchors.bottom: foot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: Theme.footGap
         anchors.left: parent.left
         anchors.right: panel.left
-        anchors.rightMargin: 20
+        anchors.rightMargin: Theme.gutter
         color: Theme.raise
         border.width: 1
         border.color: Theme.line
@@ -195,11 +195,11 @@ Item {
     Rectangle {
         id: panel
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         anchors.bottom: foot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: Theme.footGap
         anchors.right: parent.right
-        width: 320
+        width: Theme.panelWidth
         color: Theme.panel
         border.width: 1
         border.color: Theme.line
@@ -217,9 +217,9 @@ Item {
         component Label: RiceText { color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
 
         Column {
-            x: 16
-            y: 16
-            width: parent.width - 32
+            x: Theme.pad
+            y: Theme.pad
+            width: parent.width - 2 * Theme.pad
             spacing: 6
 
             Label { text: "STATUS"; bottomPadding: 4 }
@@ -273,11 +273,11 @@ Item {
         id: foot
         anchors.bottom: parent.bottom
         width: parent.width
-        height: syncButton.height + 10
+        height: syncButton.height + Theme.footPad
         Rectangle { width: parent.width; height: 1; color: Theme.line }
         RiceText {
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 4
+            anchors.bottomMargin: Theme.textRise
             color: Theme.dim
             text: root.imageMatch ? "" : "a tela de login ainda mostra o wallpaper anterior"
         }

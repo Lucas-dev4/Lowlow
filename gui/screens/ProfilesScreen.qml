@@ -19,6 +19,8 @@ Item {
     ])
     readonly property var hints: [["←→", "escolher"], ["⏎", "apply"], ["r", "restore"]]
     readonly property bool busy: changer.running
+    // Largura de cada card; a tabela abaixo divide as colunas nas mesmas bordas.
+    readonly property real cardWidth: (width - Theme.pad) / 2
 
     // Linha da tabela de diferenças para essa configuração.
     function row(name) { return rows.find(r => r.setting === name) || null; }
@@ -100,9 +102,9 @@ Item {
     Row {
         id: cards
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         width: parent.width
-        spacing: 16
+        spacing: Theme.pad
 
         Repeater {
             model: root.names
@@ -116,8 +118,8 @@ Item {
                 readonly property bool active: root.info.profile === modelData
                 readonly property int ms: root.slideMs(modelData)
 
-                width: (parent.width - 16) / 2
-                height: content.height + 28
+                width: root.cardWidth
+                height: content.height + 2 * Theme.pad
                 color: Theme.panel
                 border.width: 1
                 border.color: sel ? Theme.accent : mouse.containsMouse ? Theme.line2 : Theme.line
@@ -126,9 +128,9 @@ Item {
 
                 Column {
                     id: content
-                    x: 14
-                    y: 14
-                    width: parent.width - 28
+                    x: Theme.pad
+                    y: Theme.pad
+                    width: parent.width - 2 * Theme.pad
                     spacing: 10
 
                     Item {
@@ -278,13 +280,14 @@ Item {
                                 required property int index
                                 readonly property bool valueCell: index > 0 && !tr.modelData.head
                                 readonly property bool on: index > 0 && root.names[index - 1] === root.names[root.selected]
-                                width: index === 0 ? 320 : (tr.width - 320) / 2
+                                // MINIMAL termina e REFINED começa onde o card REFINED começa.
+                                width: index === 0 ? 320 : index === 1 ? root.cardWidth + Theme.pad - 320 : tr.width - root.cardWidth - Theme.pad
                                 height: tr.height - 1
                                 color: valueCell ? Theme.accentA : "transparent"
                                 RiceText {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    x: 12
-                                    width: parent.width - 24
+                                    x: Theme.pad
+                                    width: parent.width - 2 * Theme.pad
                                     elide: Text.ElideRight
                                     text: tr.modelData[parent.modelData]
                                     font.pixelSize: tr.modelData.head ? Theme.small : Theme.fontSize
@@ -313,19 +316,19 @@ Item {
     Item {
         anchors.bottom: parent.bottom
         width: parent.width
-        height: applyButton.height + 10
+        height: applyButton.height + Theme.footPad
         Rectangle { width: parent.width; height: 1; color: Theme.line }
 
         RiceText {
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 4
+            anchors.bottomMargin: Theme.textRise
             text: root.names[root.selected] === root.info.profile ? "perfil já ativo" : "⏎ pra aplicar " + root.names[root.selected]
             color: Theme.dim
         }
         Row {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            spacing: 8
+            spacing: Theme.gap
             AccentButton {
                 ghost: true
                 label: root.armedRestore ? "CONFIRM?" : "RESTORE PREVIOUS" + (root.info.previous ? ": " + root.info.previous.toUpperCase() : "")

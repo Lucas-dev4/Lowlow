@@ -134,12 +134,12 @@ Item {
     ListView {
         id: list
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         anchors.bottom: foot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: Theme.footGap
         anchors.left: parent.left
         anchors.right: panel.left
-        anchors.rightMargin: 20
+        anchors.rightMargin: Theme.gutter
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: root.entries
@@ -239,11 +239,11 @@ Item {
     Rectangle {
         id: panel
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         anchors.bottom: foot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: Theme.footGap
         anchors.right: parent.right
-        width: 320
+        width: Theme.panelWidth
         color: Theme.panel
         border.width: 1
         border.color: Theme.line
@@ -269,9 +269,9 @@ Item {
         }
 
         Column {
-            x: 16
-            y: 16
-            width: parent.width - 32
+            x: Theme.pad
+            y: Theme.pad
+            width: parent.width - 2 * Theme.pad
             spacing: 8
             visible: !!root.selected
 
@@ -345,13 +345,13 @@ Item {
         id: foot
         anchors.bottom: parent.bottom
         width: parent.width
-        height: profileButton.height + 10
+        height: profileButton.height + Theme.footPad
         Rectangle { width: parent.width; height: 1; color: Theme.line }
-        RiceText { anchors.bottom: parent.bottom; anchors.bottomMargin: 4; text: "restaurar só uma parte"; color: Theme.dim }
+        RiceText { anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.textRise; text: "restaurar só uma parte"; color: Theme.dim }
         Row {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            spacing: 8
+            spacing: Theme.gap
             AccentButton {
                 id: profileButton
                 ghost: true

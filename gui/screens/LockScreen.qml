@@ -102,12 +102,12 @@ Item {
     Rectangle {
         id: preview
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         anchors.bottom: foot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: Theme.footGap
         anchors.left: parent.left
         anchors.right: panel.left
-        anchors.rightMargin: 20
+        anchors.rightMargin: Theme.gutter
         color: Theme.raise
         border.width: 1
         border.color: Theme.line
@@ -151,11 +151,11 @@ Item {
     Rectangle {
         id: panel
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         anchors.bottom: foot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: Theme.footGap
         anchors.right: parent.right
-        width: 320
+        width: Theme.panelWidth
         color: Theme.panel
         border.width: 1
         border.color: Theme.line
@@ -172,9 +172,9 @@ Item {
         }
 
         Column {
-            x: 16
-            y: 16
-            width: parent.width - 32
+            x: Theme.pad
+            y: Theme.pad
+            width: parent.width - 2 * Theme.pad
             spacing: 6
 
             RiceText { text: "STATUS"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 4 }
@@ -257,11 +257,11 @@ Item {
         id: foot
         anchors.bottom: parent.bottom
         width: parent.width
-        height: trialButton.height + 10
+        height: trialButton.height + Theme.footPad
         Rectangle { width: parent.width; height: 1; color: Theme.line }
         Row {
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 4
+            anchors.bottomMargin: Theme.textRise
             spacing: 6
             RiceText { text: "●"; color: root.info.enabled ? Theme.ok : Theme.dim }
             RiceText { text: root.info.enabled ? "ACTIVE" : "CANDIDATE"; color: Theme.dim }
@@ -269,7 +269,7 @@ Item {
         Row {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            spacing: 8
+            spacing: Theme.gap
             AccentButton { ghost: true; label: "CHECK"; enabledState: !root.busy; onClicked: root.run(["lock", "check", "--json"], "validating") }
             AccentButton {
                 ghost: true

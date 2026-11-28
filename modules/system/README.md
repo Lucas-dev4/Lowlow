@@ -10,7 +10,7 @@ Abre com `Super+BackSpace` ou `lw gui`.
 
 Junta num lugar só tudo que muda a cara do sistema. Trocar o wallpaper gera uma paleta nova (Matugen) e espalha as cores para o LW, Kitty, Fish, Neovim, Waybar, Yazi, cliamp, tela de bloqueio e tela de login, tudo de uma vez e com trava. A paleta anterior fica guardada e volta com um clique. Os atalhos do Hyprland são editados com checagem de conflito e backup. Nada aqui mexe em senha, PAM ou boot.
 
-Na barra lateral fica o CURRENT (wallpaper, cores e perfil de agora); no rodapé, `SYNC ALL` (reaplica tudo em ordem) e `LOG` (o que cada troca fez, ao vivo).
+Na barra lateral fica o CURRENT (wallpaper, cores e perfil de agora), que some quando a janela é baixa demais para ele caber abaixo da lista de seções; no rodapé, `SYNC ALL` (reaplica tudo em ordem) e `LOG` (o que cada troca fez, ao vivo).
 
 ## Telas
 
@@ -22,7 +22,7 @@ A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato
 
 ### SHORTCUTS
 
-Todos os atalhos do Hyprland (os do sistema e os do projeto), agrupados, com uma descrição legível de cada um. Dá para gravar uma combinação nova, mudar o comando (quando é texto) e apagar.
+Todos os atalhos do Hyprland (os do sistema e os do projeto), agrupados, com uma descrição legível de cada um. Dá para gravar uma combinação nova, mudar o comando (quando é texto) e apagar. CHECK, RESTORE, DELETE e SAVE ficam no rodapé, como os botões das outras telas.
 
 **Exemplo:** quero o Kitty em `Super+T`. Acho o atalho do Kitty com `/kitty`, aperto `r` e depois `Super+T`. Se a combinação já existir, ele avisa o conflito antes de gravar; se gravar, guarda um backup.
 

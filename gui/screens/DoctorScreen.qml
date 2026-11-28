@@ -159,7 +159,7 @@ Item {
     Row {
         id: counters
         anchors.top: title.bottom
-        anchors.topMargin: 14
+        anchors.topMargin: Theme.block
         spacing: 28
         Repeater {
             model: [["OK", "ok"], ["WARN", "warn"], ["FAIL", "fail"]]
@@ -220,7 +220,7 @@ Item {
         anchors.top: failure.visible ? failure.bottom : health.bottom
         anchors.topMargin: 12
         anchors.bottom: foot.top
-        anchors.bottomMargin: 10
+        anchors.bottomMargin: Theme.footGap
         width: parent.width
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -322,11 +322,11 @@ Item {
         id: foot
         anchors.bottom: parent.bottom
         width: parent.width
-        height: runButton.height + 10
+        height: runButton.height + Theme.footPad
         Rectangle { width: parent.width; height: 1; color: Theme.line }
         RiceText {
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 4
+            anchors.bottomMargin: Theme.textRise
             color: Theme.dim
             text: root.running ? "" : root.issues.length ? root.issues.length + " item(s) pedem atenção" : "tudo certo"
         }
