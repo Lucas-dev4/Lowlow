@@ -132,7 +132,7 @@ class Config(unittest.TestCase):
         data = settings.set_module('games', False)
         self.assertEqual(self.text(), '[modules]\ngames = false\n')
         self.assertEqual((data['changed'], data['backup'], self.backups()), (True, None, []))
-        self.assertEqual(settings.switches(), {'system': True, 'music': True, 'games': False, 'terminal': True})
+        self.assertEqual(settings.switches(), {'system': True, 'music': True, 'games': False, 'terminal': True, 'devices': True})
 
     def test_only_the_line_of_the_module_changes(self):
         for before, after in (
@@ -192,7 +192,7 @@ class Config(unittest.TestCase):
 
     def test_bad_choices_use_the_default_and_are_reported(self):
         self.config('[modules]\ngames = "não"\nmusica = false\n')
-        self.assertEqual(settings.switches(), {'system': True, 'music': True, 'games': True, 'terminal': True})
+        self.assertEqual(settings.switches(), {'system': True, 'music': True, 'games': True, 'terminal': True, 'devices': True})
         self.assertEqual(sorted(p.split(':')[0] for p in settings.problems()), ['modules.games', 'modules.musica'])
         self.config('modules = 1\n')
         self.assertEqual((all(settings.switches().values()), settings.problems()), (True, ['modules: esperava uma tabela']))

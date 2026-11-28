@@ -151,7 +151,7 @@ class Dependencies(unittest.TestCase):
         self.assertEqual({r['status'] for r in found},{'OK'})
         self.assertEqual(list(dict.fromkeys((r['module'],r['optional']) for r in found)),
                          [('system',False),('system',True),('music',False),('music',True),('games',True),
-                          ('terminal',False),('terminal',True)])
+                          ('terminal',False),('terminal',True),('devices',True)])
 
     def test_module_and_name_identify_a_line(self):
         # É a chave da tela DOCTOR; o nome sozinho se repete (wpctl, zenity).
@@ -163,10 +163,11 @@ class Dependencies(unittest.TestCase):
     def test_a_module_turned_off_is_not_checked(self):
         self.config.write_text('[modules]\nmusic = false\n')
         found=self.check(missing=('cliamp','cava'))
-        self.assertEqual({r['module'] for r in found},{'system','games','terminal'})
+        self.assertEqual({r['module'] for r in found},{'system','games','terminal','devices'})
 
     def test_missing_required_fails_and_missing_optional_informs(self):
-        found={r['name']:r for r in self.check(missing=('pactl','cava'))}
+        # O pactl também é opcional em DISPOSITIVOS: aqui vale a linha de MÚSICA.
+        found={r['name']:r for r in self.check(missing=('pactl','cava')) if r.get('module')!='devices'}
         self.assertEqual((found['pactl']['status'],found['cava']['status']),('FAIL','INFO'))
         self.assertIn('o visualizador',found['cava']['detail'])
         self.assertEqual((found['Pacotes obrigatórios']['status'],found['Pacotes obrigatórios']['detail']),('WARN','sudo pacman -S --needed libpulse'))

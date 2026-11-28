@@ -396,12 +396,6 @@ def shortcut_restore(args):
     return data
 
 
-def bluetooth_menu():
-    """lw bt: o menu de Bluetooth no terminal."""
-    import bluetooth
-    return bluetooth.run()
-
-
 def register(actions,common):
     """Cria os parsers deste módulo; cada um diz que função o executa."""
     def add(group,operation,run,parent=common):
@@ -413,7 +407,6 @@ def register(actions,common):
         """Um comando que tem operações (wallpaper list, wallpaper apply…)."""
         return actions.add_parser(name).add_subparsers(dest='operation',required=True)
     add(actions,'status',lambda args: status())
-    actions.add_parser('bt').set_defaults(run=lambda args: bluetooth_menu(),stream=True)
     wallpaper=group('wallpaper')
     add(wallpaper,'list',lambda args: wallpaper_list())
     wallpaper.add_parser('thumbs').set_defaults(run=lambda args: wallpaper_thumbs(),stream=True)

@@ -28,7 +28,8 @@ class Manifests(unittest.TestCase):
         found, errors = modules.load()
         self.assertEqual(errors, [])
         self.assertEqual({k: m['name'] for k, m in found.items()},
-                         {'system': 'SISTEMA', 'music': 'MÚSICA', 'games': 'JOGOS', 'terminal': 'TERMINAL'})
+                         {'system': 'SISTEMA', 'music': 'MÚSICA', 'games': 'JOGOS', 'terminal': 'TERMINAL',
+                          'devices': 'DISPOSITIVOS'})
 
     def test_the_contract_example_is_accepted(self):
         text = (Path(__file__).resolve().parents[1]/'docs/modulos.md').read_text()
@@ -139,7 +140,7 @@ class Contract(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
 
     def test_the_open_command_leads_to_its_module(self):
-        self.assertEqual(modules.openers(), {'music': 'music', 'games': 'games', 'terminal': 'terminal'})
+        self.assertEqual(modules.openers(), {'music': 'music', 'games': 'games', 'terminal': 'terminal', 'devices': 'devices'})
 
     def test_the_window_does_not_know_any_module(self):
         # O shell.qml inteiro (comentários também) não cita o que é de um módulo: nem os singletons, nem os

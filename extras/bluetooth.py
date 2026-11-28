@@ -197,6 +197,56 @@ def main(screen):
             app.message = ''
 
 
+# ---- lw bt list|do|scan --json (aba BLUETOOTH de DISPOSITIVOS) ----------------------------
+ACTIONS = ('connect', 'disconnect', 'pair', 'trust', 'untrust', 'remove')
+PIN_HINT = 'se o aparelho pede PIN ou confirmação, pareie pelo Bluetooth do Noctalia'
+
+
+def available():
+    """O bluetoothctl está instalado?"""
+    import shutil
+    return bool(shutil.which('bluetoothctl'))
+
+
+def state():
+    """O adaptador e os aparelhos, no formato da tela (conectados, depois pareados, depois novos)."""
+    if not available():
+        raise FileNotFoundError('bluetoothctl não instalado: sudo pacman -S bluez-utils')
+    adapter, devices = load()
+    return {'adapter': {'name': adapter.get('Alias') or adapter.get('Name') or '', 'powered': bool(adapter.get('Powered')),
+                        'found': bool(adapter)},
+            'devices': [{'mac': d['mac'], 'name': d['name'], 'kind': ICONS.get(d.get('Icon', ''), d.get('Icon') or '—'),
+                         'paired': bool(d.get('Paired')), 'trusted': bool(d.get('Trusted')),
+                         'connected': bool(d.get('Connected')), 'battery': d.get('Battery')} for d in devices]}
+
+
+def do(action, mac=None):
+    """lw bt do AÇÃO [MAC]: power-on/power-off ou uma ação num aparelho; devolve o estado novo."""
+    if action in ('power-on', 'power-off'):
+        args = ('power', action[6:])
+    elif action in ACTIONS:
+        if not mac or not re.fullmatch(r'[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}', mac):
+            raise ValueError('endereço inválido: ' + str(mac))
+        args = (action, mac.upper())
+    else:
+        raise ValueError('ação desconhecida: ' + action + ' (' + ', '.join(ACTIONS + ('power-on', 'power-off')) + ')')
+    if not available():
+        raise FileNotFoundError('bluetoothctl não instalado: sudo pacman -S bluez-utils')
+    ok, out = ctl(*args, timeout=40 if action == 'pair' else 25)
+    if not ok:
+        last = out.splitlines()[-1] if out else 'falhou'
+        raise RuntimeError(last + (' · ' + PIN_HINT if action == 'pair' else ''))
+    return state()
+
+
+def scan(seconds=10):
+    """lw bt scan: procura aparelhos por alguns segundos e devolve a lista com os novos."""
+    if not available():
+        raise FileNotFoundError('bluetoothctl não instalado: sudo pacman -S bluez-utils')
+    ctl('--timeout', str(seconds), 'scan', 'on', timeout=seconds + 10)
+    return state()
+
+
 def run():
     """Abre a TUI (usado por "lw bt")."""
     curses.wrapper(main)

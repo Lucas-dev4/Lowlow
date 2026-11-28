@@ -1,0 +1,85 @@
+# Manifesto do módulo DISPOSITIVOS (contrato em docs/modulos.md).
+# Impressora, áudio, monitores, controles e pendrive; Bluetooth; o hardware e os testes rápidos.
+# Volume, saída padrão e o Bluetooth com PIN ficam no Noctalia: o módulo não repete o que ele já faz.
+id = "devices"
+name = "DISPOSITIVOS"
+description = "Impressora, áudio, monitores, controle, pendrive, Bluetooth e testes rápidos do hardware."
+order = 50
+default = true                  # o lw bt mora aqui; ligado para não sumir de quem já usava
+required = false
+
+[gui]
+folder = "devices"
+hook = "DevicesModule.qml"
+screens = [
+    { name = "DISPOSITIVOS", file = "DevicesScreen.qml" },
+]
+
+[commands]
+handler = "cmd_devices"
+names = ["dev", "bt", "hw"]
+open = "devices"                # `lw devices` = `lw gui devices`
+
+[[dependency]]
+command = "lpstat"
+package = "cups"
+optional = true
+why = "a impressora: estado, fila, página de teste"
+
+[[dependency]]
+command = "pactl"
+package = "libpulse"
+optional = true
+why = "as saídas e os microfones, o teste esquerda/direita e o nível do microfone"
+
+[[dependency]]
+command = "aplay"
+package = "alsa-utils"
+optional = true
+why = "os sons do teste esquerda/direita (/usr/share/sounds/alsa)"
+
+[[dependency]]
+command = "udisksctl"
+package = "udisks2"
+optional = true
+why = "montar e ejetar o pendrive"
+
+[[dependency]]
+command = "bluetoothctl"
+package = "bluez-utils"
+optional = true
+why = "a aba BLUETOOTH e o menu no terminal (lw bt)"
+
+[[dependency]]
+command = "lspci"
+package = "pciutils"
+optional = true
+why = "a placa de vídeo em HARDWARE"
+
+[[dependency]]
+command = "sysbench"
+package = "sysbench"
+optional = true
+why = "os testes de CPU e RAM"
+
+[[dependency]]
+command = "fio"
+package = "fio"
+optional = true
+why = "o teste de disco"
+
+[[dependency]]
+command = "vkmark"
+package = "vkmark"
+optional = true
+why = "o teste de GPU"
+
+[[dependency]]
+command = "iperf3"
+package = "iperf3"
+optional = true
+why = "o teste de rede (precisa de um iperf3 -s em outra máquina)"
+
+[config.iperf_server]
+default = ""
+description = "Endereço de uma máquina com iperf3 -s, para o teste de rede; vazio: o teste fica desligado"

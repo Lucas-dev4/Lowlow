@@ -586,7 +586,7 @@ class Launcher(unittest.TestCase):
         ops, launch = self.press('games')
         launch.assert_called_once()
         self.assertEqual({m['id']:m['enabled'] for m in self.given},
-                         {'system':True,'music':False,'games':True,'terminal':True})
+                         {'system':True,'music':False,'games':True,'terminal':True,'devices':True})
 
     def test_a_module_turned_on_with_the_window_open_asks_to_reopen(self):
         for hidden in ('no','yes'):
@@ -605,7 +605,7 @@ class Launcher(unittest.TestCase):
             self.assertEqual(cli.main(['modules','list','--json']),0)
         result = json.loads(out.getvalue())
         self.assertEqual((result['ok'],result['action'],result['data']),(True,'modules list',given))
-        self.assertEqual([m['id'] for m in given],['system','music','games','terminal'])
+        self.assertEqual([m['id'] for m in given],['system','music','games','terminal','devices'])
         self.assertEqual(given[0]['screens'][0],{'name':'WALLPAPERS','file':'WallpaperScreen.qml'})
         self.assertIn('dir',given[1]['config'])
 
@@ -634,11 +634,11 @@ class Modules(unittest.TestCase):
         self.call('modules','disable','games')
         data = self.call('modules','list')[1]['data']
         self.assertEqual([(m['id'],m['enabled'],m['required']) for m in data],
-                         [('system',True,True),('music',True,False),('games',False,False),('terminal',True,False)])
+                         [('system',True,True),('music',True,False),('games',False,False),('terminal',True,False),('devices',True,False)])
         out = self.run_cli('modules','list')[1].splitlines()
         self.assertEqual([line.split() for line in out],[['ligado','sistema','SISTEMA','(obrigatório)'],
                                                          ['ligado','musica','MÚSICA'],['desligado','jogos','JOGOS'],
-                                                         ['ligado','terminal','TERMINAL']])
+                                                         ['ligado','terminal','TERMINAL'],['ligado','dispositivos','DISPOSITIVOS']])
 
     def test_disable_and_enable_by_id_or_name(self):
         code, result = self.call('modules','disable','MÚSICA')
@@ -659,10 +659,11 @@ class Modules(unittest.TestCase):
         self.assertFalse((self.home/'.config').exists())
 
     def test_the_commands_of_a_module_turned_off_are_refused_before_its_handler(self):
-        for module in ('music','games','terminal'):
+        for module in ('music','games','terminal','devices'):
             self.call('modules','disable',module)
         text = {'music':'módulo MÚSICA desligado · lw modules enable musica','games':'módulo JOGOS desligado · lw modules enable jogos',
-                'terminal':'módulo TERMINAL desligado · lw modules enable terminal'}
+                'terminal':'módulo TERMINAL desligado · lw modules enable terminal',
+                'devices':'módulo DISPOSITIVOS desligado · lw modules enable dispositivos'}
         with patch.object(cli.importlib,'import_module') as load:
             for command, owner in cli.modules.owners().items():
                 if owner == 'system':
@@ -1452,6 +1453,297 @@ class Terminal(unittest.TestCase):
         out = subprocess.run(['lua','-e',stub+f'dofile("{ROOT}/config/hypr/rice-appearance.lua") print(table.concat(seen, ","))'],
                              capture_output=True,text=True).stdout.strip()
         self.assertEqual(out,'gaps_out=3')
+
+
+# ---- DISPOSITIVOS: programas falsos num PATH só deles (nada chega à impressora, ao som, ao Bluetooth nem ao Hyprland)
+DEVICE_FAKE = """#!{python}
+import json, sys
+args = ' '.join(sys.argv[1:])
+with open({calls!r}, 'a') as f:
+    f.write({name!r} + ' ' + args + '\\n')
+for key, (code, out) in {table!r}.items():
+    if args == key or (key.endswith('*') and args.startswith(key[:-1])):
+        sys.stdout.write(out) if code == 0 else sys.stderr.write(out)
+        sys.exit(code)
+"""
+SINKS = [{'name': 'alsa_output.usb-headset', 'description': 'Headset USB', 'mute': False, 'sample_specification': 's16le 2ch 48000Hz',
+          'volume': {'front-left': {'value_percent': '62%'}}, 'properties': {'device.bus': 'usb'}}]
+SOURCES = [{'name': 'alsa_output.usb-headset.monitor', 'description': 'Monitor of Headset', 'properties': {'device.class': 'monitor'}},
+           {'name': 'alsa_input.usb-headset', 'description': 'Mic USB', 'mute': True, 'volume': {'mono': {'value_percent': '80%'}},
+            'properties': {'device.bus': 'usb'}}]
+MONITORS = [{'name': 'HDMI-A-1', 'make': 'Dell', 'model': 'P2419H', 'width': 1920, 'height': 1080, 'refreshRate': 74.97,
+             'x': 1920, 'y': 0, 'scale': 1.0, 'focused': False, 'dpmsStatus': True, 'disabled': False}]
+BT_INFO = {'AC:80:0A:1F:22:9B': 'Device AC:80:0A:1F:22:9B (public)\n\tAlias: Fone WH\n\tIcon: audio-headset\n\tPaired: yes\n\tTrusted: yes\n'
+                                '\tConnected: yes\n\tBattery Percentage: 0x46 (70)\n',
+           'E4:17:D8:3C:01:7A': 'Device E4:17:D8:3C:01:7A (public)\n\tName: 8BitDo\n\tIcon: input-gaming\n\tPaired: no\n\tConnected: no\n'}
+
+
+def pen(mounted):
+    """O lsblk de um SSD fixo e de um pendrive, montado ou não."""
+    part = {'name': 'sdc1', 'path': '/dev/sdc1', 'type': 'part', 'fstype': 'exfat', 'label': 'PEN',
+            'mountpoints': ['/run/media/x/PEN'] if mounted else [None], 'fsavail': 21400000000 if mounted else None}
+    return json.dumps({'blockdevices': [
+        {'name': 'sda', 'path': '/dev/sda', 'type': 'disk', 'rm': False, 'hotplug': False, 'tran': 'sata', 'size': 240000000000,
+         'model': 'SSD X', 'rota': False, 'children': [{'name': 'sda1', 'path': '/dev/sda1', 'type': 'part', 'fstype': 'ext4', 'mountpoints': ['/']}]},
+        {'name': 'sdc', 'path': '/dev/sdc', 'type': 'disk', 'rm': True, 'hotplug': True, 'tran': 'usb', 'size': 32000000000,
+         'model': 'Cruzer', 'vendor': 'SanDisk ', 'rota': False, 'children': [part]},
+        {'name': 'zram0', 'path': '/dev/zram0', 'type': 'disk', 'rm': False, 'size': 8000000000}]})
+
+
+class Devices(unittest.TestCase):
+    """lw dev, lw bt e lw hw (módulo DISPOSITIVOS) com programas falsos."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.bin = self.home/'bin'
+        self.bin.mkdir()
+        self.calls = self.home/'calls.txt'
+        env = patch.dict(os.environ, {'HOME': str(self.home), 'XDG_CONFIG_HOME': str(self.home/'.config'),
+                                      'XDG_STATE_HOME': str(self.home/'state'), 'XDG_DATA_HOME': str(self.home/'data'),
+                                      'XDG_CACHE_HOME': str(self.home/'cache'), 'PATH': str(self.bin)})
+        env.start()
+        self.addCleanup(env.stop)
+        import devices, hardware
+        self.devices, self.hardware = devices, hardware
+        (self.home/'testprint').write_text('teste')
+        (self.home/'sounds').mkdir()
+        for side in ('Front_Left', 'Front_Right'):
+            (self.home/'sounds'/f'{side}.wav').write_text('')
+        for target, value in ((devices, {'TESTPRINT': self.home/'testprint', 'SOUNDS': self.home/'sounds'}),
+                              (hardware, {'PROC': self.home/'proc', 'SYS': self.home/'sys'})):
+            for name, path in value.items():
+                p = patch.object(target, name, path)
+                p.start()
+                self.addCleanup(p.stop)
+        self.fakes()
+
+    def fake(self, name, table):
+        """Um programa falso: responde conforme os argumentos e anota cada chamada."""
+        (self.bin/name).write_text(DEVICE_FAKE.format(python=sys.executable, calls=str(self.calls), name=name, table=table))
+        (self.bin/name).chmod(0o755)
+
+    def fakes(self, mounted=False):
+        """A máquina de mentira inteira."""
+        self.fake('lpstat', {'-p': (0, 'printer DeskJet is idle.  enabled since Thu\nprinter Velha disabled since Thu -\n'),
+                             '-d': (0, 'system default destination: DeskJet\n'),
+                             '-v': (0, 'device for DeskJet: usb://HP/DeskJet\ndevice for Velha: socket://10.0.0.9\n'),
+                             '-o DeskJet': (0, 'DeskJet-7 lucas 1024 Thu\n')})
+        self.fake('lp', {'*': (0, 'request id is DeskJet-8 (1 file(s))\n')})
+        self.fake('cancel', {})
+        self.fake('pactl', {'-f json list sinks': (0, json.dumps(SINKS)), '-f json list sources': (0, json.dumps(SOURCES)),
+                            'get-default-sink': (0, 'alsa_output.usb-headset\n'), 'get-default-source': (0, 'outro\n')})
+        self.fake('paplay', {})
+        self.fake('hyprctl', {'monitors -j': (0, json.dumps(MONITORS))})
+        self.fake('lsblk', {'-J -b -o *': (0, pen(mounted)), '-J -b -d *': (0, pen(mounted))})
+        self.fake('udisksctl', {'mount -b /dev/sdc1 --no-user-interaction': (0, 'Mounted /dev/sdc1 at /run/media/x/PEN\n'),
+                                '*': (0, '')})
+        self.fake('bluetoothctl', {'devices': (0, 'Device AC:80:0A:1F:22:9B Fone WH\nDevice E4:17:D8:3C:01:7A 8BitDo\n'),
+                                   'show': (0, 'Controller 00:11:22:33:44:55 pc [default]\n\tAlias: pc\n\tPowered: yes\n'),
+                                   **{f'info {mac}': (0, text) for mac, text in BT_INFO.items()},
+                                   'pair E4:17:D8:3C:01:7A': (1, 'Failed to pair: org.bluez.Error.AuthenticationFailed\n'),
+                                   '*': (0, '')})
+
+    def call(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            code = cli.main(list(argv) + ['--json'])
+        return code, json.loads(out.getvalue())
+
+    def ran(self):
+        return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def test_the_list_has_every_kind_with_only_what_the_programs_say(self):
+        code, result = self.call('dev', 'list')
+        self.assertEqual((code, result['ok'], result['action']), (0, True, 'dev list'))
+        found = {d['id']: d for d in result['data']['devices']}
+        self.assertEqual(list(found), ['printer:DeskJet', 'printer:Velha', 'sink:alsa_output.usb-headset',
+                                       'source:alsa_input.usb-headset', 'monitor:HDMI-A-1', 'drive:/dev/sdc'])
+        printer = found['printer:DeskJet']
+        self.assertEqual((printer['state'], printer['bus'], printer['ok']), ('pronta', 'USB · CUPS', True))
+        self.assertIn(['fila', '1 trabalho(s): DeskJet-7'], printer['info'])
+        self.assertEqual([a['id'] for a in printer['actions']], ['test', 'cancel'])
+        self.assertEqual((found['printer:Velha']['state'], found['printer:Velha']['ok']), ('desativada', False))
+        sink = found['sink:alsa_output.usb-headset']
+        self.assertEqual((sink['state'], sink['info'][0]), ('padrão', ['volume', '62%']))
+        # Trocar a saída padrão é do Noctalia: a tela não oferece.
+        self.assertEqual([a['id'] for a in sink['actions']], ['test'])
+        self.assertEqual(found['source:alsa_input.usb-headset']['state'], 'conectado · mudo')
+        monitor = found['monitor:HDMI-A-1']
+        self.assertEqual((monitor['bus'], monitor['actions']), ('1920x1080 @ 75 Hz', []))
+        drive = found['drive:/dev/sdc']
+        self.assertEqual((drive['name'], drive['state'], [a['id'] for a in drive['actions']]),
+                         ('PEN SanDisk Cruzer 32.0 GB', 'não montado', ['mount', 'eject']))
+        self.assertNotIn('_parts', drive)
+        self.assertEqual(result['data']['missing'], [])
+
+    def test_without_the_programs_the_list_is_empty_and_says_what_to_install(self):
+        for program in self.bin.iterdir():
+            program.unlink()
+        result = self.call('dev', 'list')[1]['data']
+        self.assertEqual(result['devices'], [])
+        self.assertEqual([m['package'] for m in result['missing']], ['cups', 'libpulse', 'hyprland', 'udisks2'])
+
+    def test_printer_test_page_and_cancel(self):
+        code, result = self.call('dev', 'act', 'printer:DeskJet', 'test')
+        self.assertEqual((code, result['data']['done']), (0, 'página de teste enviada (DeskJet-8)'))
+        self.assertIn(f"lp -d DeskJet {self.home/'testprint'}", self.ran())
+        self.assertEqual(self.call('dev', 'act', 'printer:DeskJet', 'cancel')[1]['data']['done'], 'fila de DeskJet cancelada')
+        self.assertIn('cancel -a DeskJet', self.ran())
+
+    def test_only_a_device_on_the_list_with_that_action_runs(self):
+        for argv, text in ((('printer:Nada', 'test'), 'não encontrado'), (('printer:DeskJet', 'eject'), 'não tem a ação'),
+                           (('monitor:HDMI-A-1', 'off'), 'não tem a ação'), (('source:alsa_input.usb-headset', 'mic'), 'lw dev mic')):
+            code, result = self.call('dev', 'act', *argv)
+            self.assertEqual((code, result['error']['code']), (1, 'invalid'))
+            self.assertIn(text, result['error']['message'])
+        self.assertFalse([c for c in self.ran() if c.startswith(('lp ', 'cancel', 'paplay', 'udisksctl'))])
+
+    def test_the_speaker_test_is_quiet_left_then_right(self):
+        result = self.call('dev', 'act', 'sink:alsa_output.usb-headset', 'test')[1]
+        self.assertEqual(result['data']['done'], 'tocou esquerda, depois direita')
+        plays = [c for c in self.ran() if c.startswith('paplay')]
+        self.assertEqual(plays, [f"paplay --device=alsa_output.usb-headset --volume=16384 {self.home/'sounds'}/Front_{s}.wav"
+                                 for s in ('Left', 'Right')])
+
+    def test_the_pen_drive_mounts_opens_and_ejects(self):
+        self.assertIn('Mounted /dev/sdc1', self.call('dev', 'act', 'drive:/dev/sdc', 'mount')[1]['data']['done'])
+        self.fakes(mounted=True)
+        drive = [d for d in self.call('dev', 'list')[1]['data']['devices'] if d['kind'] == 'armazenamento'][0]
+        self.assertEqual(([a['id'] for a in drive['actions']], drive['info'][0]), (['open', 'eject'], ['montado em', '/run/media/x/PEN']))
+        self.fake('xdg-open', {})
+        self.assertEqual(self.call('dev', 'act', 'drive:/dev/sdc', 'open')[1]['data']['done'], 'abrindo /run/media/x/PEN')
+        end = time.time() + 5
+        while time.time() < end and 'xdg-open /run/media/x/PEN' not in self.ran():
+            time.sleep(0.05)
+        self.assertIn('xdg-open /run/media/x/PEN', self.ran())
+        self.calls.unlink()
+        self.assertEqual(self.call('dev', 'act', 'drive:/dev/sdc', 'eject')[1]['data']['done'], 'pode tirar o PEN SanDisk Cruzer 32.0 GB')
+        self.assertEqual([c for c in self.ran() if c.startswith('udisksctl')],
+                         ['udisksctl unmount -b /dev/sdc1 --no-user-interaction', 'udisksctl power-off -b /dev/sdc --no-user-interaction'])
+
+    def test_the_mic_level_is_a_stream_that_ends(self):
+        (self.bin/'parec').write_text(f'#!{sys.executable}\nimport sys\nsys.stdout.buffer.write(b"\\x00\\x40" * 1600 * 3)\n')
+        (self.bin/'parec').chmod(0o755)
+        out = StringIO()
+        self.assertEqual(self.devices.mic_level('alsa_input.usb-headset', seconds=5, out=out), 0)
+        lines = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(len(lines), 4)
+        self.assertEqual(lines[-1], {'done': True})
+        self.assertTrue(all(0.8 < x['level'] <= 1 for x in lines[:3]))
+
+    def test_bluetooth_list_and_actions(self):
+        code, result = self.call('bt', 'list')
+        self.assertEqual((code, result['action']), (0, 'bt list'))
+        data = result['data']
+        self.assertEqual(data['adapter'], {'name': 'pc', 'powered': True, 'found': True})
+        self.assertEqual([(d['name'], d['kind'], d['connected'], d['paired'], d['battery']) for d in data['devices']],
+                         [('Fone WH', 'fone', True, True, 70), ('8BitDo', 'controle', False, False, None)])
+        self.assertEqual(self.call('bt', 'do', 'disconnect', 'ac:80:0a:1f:22:9b')[0], 0)
+        self.assertIn('bluetoothctl disconnect AC:80:0A:1F:22:9B', self.ran())
+        self.assertEqual(self.call('bt', 'do', 'power-off')[0], 0)
+        self.assertIn('bluetoothctl power off', self.ran())
+        self.assertEqual(self.call('bt', 'scan', '--seconds', '3')[0], 0)
+        self.assertIn('bluetoothctl --timeout 3 scan on', self.ran())
+        # Parear pode pedir PIN: o erro manda para o Noctalia.
+        code, result = self.call('bt', 'do', 'pair', 'E4:17:D8:3C:01:7A')
+        self.assertEqual((code, result['error']['code']), (1, 'failed'))
+        self.assertIn('Noctalia', result['error']['message'])
+        for argv in (('do', 'connect', 'nada'), ('do', 'connect'), ('do', 'apagar', 'AC:80:0A:1F:22:9B')):
+            self.assertEqual(self.call('bt', *argv)[1]['error']['code'], 'invalid')
+
+    def test_bt_alone_still_opens_the_menu_in_the_terminal(self):
+        import bluetooth
+        with patch.object(bluetooth, 'run', return_value=0) as menu:
+            self.assertEqual(cli.main(['bt']), 0)
+        menu.assert_called_once()
+
+    def test_bluetooth_without_bluetoothctl(self):
+        (self.bin/'bluetoothctl').unlink()
+        code, result = self.call('bt', 'list')
+        self.assertEqual((code, result['error']['code']), (1, 'not_found'))
+        self.assertIn('bluez-utils', result['error']['message'])
+
+    def machine(self):
+        """lscpu, lspci, /proc/meminfo e /sys/class/net de mentira."""
+        cpu = {'lscpu': [{'field': 'CPU(s):', 'data': '12'},
+                         {'field': 'Model name:', 'data': 'Ryzen 5 5600', 'children': [{'field': 'Core(s) per socket:', 'data': '6'},
+                                                                                     {'field': 'Socket(s):', 'data': '1'},
+                                                                                     {'field': 'CPU max MHz:', 'data': '4400.0000'},
+                                                                                     {'field': 'CPU min MHz:', 'data': '550.0000'}]}]}
+        self.fake('lscpu', {'-J': (0, json.dumps(cpu))})
+        self.fake('lspci', {'-vmmk': (0, 'Slot:\t01:00.0\nClass:\tVGA compatible controller\nVendor:\tAMD\nDevice:\tRX 6600\nDriver:\tamdgpu\n\n'
+                                         'Slot:\t00:1f.3\nClass:\tAudio device\nVendor:\tIntel\nDevice:\tHDA\n')})
+        (self.home/'proc').mkdir()
+        (self.home/'proc/meminfo').write_text('MemTotal:       16777216 kB\nMemAvailable:   11534336 kB\nSwapTotal:       8388608 kB\n')
+        for nic, files in (('enp3s0', {'operstate': 'up', 'speed': '1000'}), ('wlan0', {'operstate': 'down', 'speed': '-1'}), ('lo', {})):
+            base = self.home/'sys/class/net'/nic
+            (base/'device').mkdir(parents=True)
+            if nic == 'wlan0':
+                (base/'wireless').mkdir()
+            for name, text in files.items():
+                (base/name).write_text(text)
+
+    def test_hardware_info_is_read_from_the_machine(self):
+        self.machine()
+        code, result = self.call('hw', 'info')
+        self.assertEqual((code, result['action']), (0, 'hw info'))
+        items = {i['id']: i for i in result['data']['items']}
+        self.assertEqual(list(items), ['cpu', 'gpu', 'ram', 'disk', 'net'])
+        self.assertEqual((items['cpu']['model'], items['cpu']['info'][:2]), ('Ryzen 5 5600', [['núcleos', '6c/12t'], ['clock', '0.6 GHz / 4.4 GHz']]))
+        self.assertEqual((items['gpu']['model'], items['gpu']['info']), ('AMD RX 6600', [['driver', 'amdgpu']]))
+        self.assertEqual((items['ram']['model'], items['ram']['info']), ('16.0 GiB', [['em uso', '5.0 GiB'], ['swap', '8.0 GiB']]))
+        self.assertEqual(items['disk']['model'], 'SSD X 240.0 GB')
+        self.assertEqual((items['net']['model'], items['net']['info'][:2]),
+                         ('enp3s0 (cabo), wlan0 (Wi-Fi)', [['ligada', 'enp3s0'], ['velocidade', 'enp3s0: 1000 Mb/s']]))
+        # Sem os programas dos testes, cada um diz o pacote; o de rede, que falta o servidor.
+        self.assertEqual([(i['test']['ready'], i['test']['note']) for i in items.values()][:2],
+                         [(False, 'precisa do sysbench'), (False, 'precisa do vkmark')])
+        self.assertIn('iperf_server', items['net']['test']['note'])
+        self.assertEqual(self.call('hw', 'test', 'cpu')[1]['error']['message'], 'sysbench não instalado: sudo pacman -S sysbench')
+
+    def test_a_test_keeps_its_history_and_compares_with_the_last(self):
+        self.machine()
+        self.fake('sysbench', {'cpu --threads=12 --time=5 run': (0, 'CPU speed:\n    events per second: 17800.52\n'),
+                               'memory*': (0, '102400.00 MiB transferred (11800.25 MiB/sec)\n')})
+        first = self.call('hw', 'test', 'cpu')[1]['data']
+        self.assertEqual((first['value'], first['unit'], first['previous'], first['best']), (17800.5, 'eventos/s', None, None))
+        second = self.call('hw', 'test', 'cpu')[1]['data']
+        self.assertEqual((second['previous']['value'], second['best'], len(second['recent'])), (17800.5, 17800.5, 2))
+        self.assertEqual(self.call('hw', 'test', 'ram')[1]['data']['value'], 11800.2)
+        saved = json.loads((self.home/'data/lw/hardware.json').read_text())['tests']
+        self.assertEqual((len(saved['cpu']), len(saved['ram'])), (2, 1))
+        for _ in range(25):
+            self.hardware.remember('cpu', 1, 'eventos/s')
+        self.assertEqual(len(self.hardware.history()['cpu']), 20)
+        cpu = [i for i in self.call('hw', 'info')[1]['data']['items'] if i['id'] == 'cpu'][0]['test']
+        # O melhor conta só o que ficou guardado (os 20 últimos).
+        self.assertEqual((cpu['ready'], cpu['best'], len(cpu['recent'])), (True, 1, 5))
+
+    def test_disk_gpu_and_network_tests(self):
+        self.machine()
+        target = self.home/'cache/lw/fio-teste.tmp'
+        (self.bin/'fio').write_text(f'#!{sys.executable}\nimport json\nopen({str(target)!r}, "w").write("x")\n'
+                                    'print("aviso"); print(json.dumps({"jobs": [{"read": {"bw": 3222656}}]}))\n')
+        (self.bin/'fio').chmod(0o755)
+        self.assertEqual(self.call('hw', 'test', 'disk')[1]['data']['value'], 3300.0)
+        self.assertFalse(target.exists())
+        self.fake('vkmark', {'': (0, '=====\n                                   vkmark Score: 9100\n')})
+        self.assertEqual(self.call('hw', 'test', 'gpu')[1]['data']['value'], 9100)
+        self.fake('iperf3', {'-c homelab -t 5 -J': (0, json.dumps({'end': {'sum_received': {'bits_per_second': 938000000}}}))})
+        self.assertEqual(self.call('hw', 'test', 'net')[1]['error']['code'], 'invalid')
+        (self.home/'.config/lw').mkdir(parents=True)
+        (self.home/'.config/lw/config.toml').write_text('[devices]\niperf_server = "homelab"\n')
+        self.assertEqual(self.call('hw', 'test', 'net')[1]['data']['value'], 938.0)
+
+    def test_a_test_without_a_number_fails_and_saves_nothing(self):
+        self.machine()
+        self.fake('sysbench', {'*': (0, 'saída estranha\n')})
+        code, result = self.call('hw', 'test', 'cpu')
+        self.assertEqual((code, result['error']['code']), (1, 'failed'))
+        self.assertIn('saída estranha', result['error']['message'])
+        self.assertFalse((self.home/'data/lw/hardware.json').exists())
+        self.assertEqual(self.call('hw', 'test', 'nada')[1]['error']['code'], 'invalid')
 
 
 if __name__ == '__main__':

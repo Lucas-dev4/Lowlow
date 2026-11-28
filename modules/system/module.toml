@@ -23,7 +23,7 @@ screens = [
 
 [commands]
 handler = "cmd_system"
-names = ["status", "wallpaper", "palette", "profile", "greeter", "sync", "shortcuts", "backups", "lock", "bt", "editor"]
+names = ["status", "wallpaper", "palette", "profile", "greeter", "sync", "shortcuts", "backups", "lock", "editor"]
 
 # O quickshell do extra. O noctalia-qs (fork que o noctalia-shell usa) também tem um qs, mas conflita
 # com o quickshell no pacman; com ele instalado, o LW não pede o quickshell.
@@ -118,12 +118,6 @@ command = "wl-copy"
 package = "wl-clipboard"
 optional = true
 why = "copiar cor em PALETTE e comando em BACKUPS"
-
-[[dependency]]
-command = "bluetoothctl"
-package = "bluez-utils"
-optional = true
-why = "o menu de Bluetooth (lw bt)"
 
 [config.editor]
 default = "neovim"
