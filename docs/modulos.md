@@ -1,6 +1,6 @@
 # Contrato de módulo do LW
 
-Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA, JOGOS, TERMINAL, DISPOSITIVOS e ENVIAR são os de hoje.
+Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA, JOGOS, TERMINAL, DISPOSITIVOS, ENVIAR e IA são os de hoje.
 
 Não é um sistema de plugins. Todo módulo mora neste repositório, o conjunto de campos é fechado (campo desconhecido é erro) e não há instalação de módulo de terceiros.
 
@@ -287,6 +287,19 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - **Opcionais**: `kdeconnect-cli` kdeconnect · `rsync` · `zenity`. Destino cujo programa falta some da lista.
 - **Config**: `destinations` (tabela nome → `"pasta:…"`, `"kdeconnect:…"` ou `"rsync:host:/caminho"`; padrão vazio) e `receive_dir` (`~/Downloads/Recebidos`). A tabela é `[send]`, o id do módulo, como as outras.
 - **Escreve fora do LW**: só a linha `incoming_path` do `~/.config/kdeconnect/<aparelho>/kdeconnect_share/config`, com `lw send receive`, backup antes e temp + rename.
+- **Atalhos**: nenhum.
+
+### IA: `modules/ai/`
+
+- `order = 70`, `default = false` (novo; liga com `lw modules enable ia`).
+- **Telas** (`gui/ai`): CHAT, PROCESSOS, MODELOS e PROMPTS, como no protótipo `docs/prototipos/lw-ia.html`.
+- **Comandos** (`cmd_ai`): `ai status|models|chats|chat|context|cancel`, `ai load|unload|rm`, `ai prompt list|save|remove` e os fluxos `ai ask`, `ai pull` e `ai run` (este sem `--lines` imprime só a resposta, para o pipe); `open = "ia"`.
+- **A fila do lw**: todo pedido que gera texto ou mexe em modelo (`ask`, `run`, `load`, `pull`) é um arquivo em `~/.local/share/lw/ai/fila/` e espera a vez com `flock`, na ordem de chegada; `pull` tem faixa própria. PROCESSOS é o `/api/ps` do ollama (só os carregados) mais essa fila; nada além disso.
+- **Gancho**: `summary`, `sidebar` (MODELO), `ready`/`gate` (sem o ollama: como instalar ou subir), `context`, `idleText`, `hints`, `entered`, `exited`, `screenLoaded` (entrega o gancho à tela), `key` (`r`), `state` (`aiReady`, `aiTasks`), `act` (`aiAsk`, `aiPick`, usados pelos prints e testes). A pergunta e o download rodam no gancho, para não morrer ao trocar de tela.
+- **Obrigatórias**: `ollama` (ou `ollama-cuda`/`ollama-rocm`).
+- **Opcionais**: `wl-copy` wl-clipboard (copiar o código) · `zenity` (anexar arquivo).
+- **Config**: `url` (`http://localhost:11434`) e `model` (vazio: o carregado, senão o primeiro instalado).
+- **Dados**: conversas em `~/.local/share/lw/ai/conversas/`, uso por modelo em `uso.json` ao lado; prompts em `~/.config/lw/ai/prompts.json` (backup antes de gravar, temp + rename).
 - **Atalhos**: nenhum.
 
 ## Módulo novo, passo a passo

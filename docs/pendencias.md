@@ -165,3 +165,26 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 
 - O KDE Connect não está instalado aqui: os destinos de celular e o receber só rodaram com um `kdeconnect-cli` falso, e o formato do `kdeconnect_share/config` (`[General]`, `incoming_path="…"`) veio do que conheço do código do KDE Connect, sem conferir num aparelho de verdade. Para testar: `sudo pacman -S --needed kdeconnect`.
 - O rsync foi testado de verdade só para uma pasta local (sem ssh); por ssh, só com programa falso.
+
+## Noite de 2026-11-28 (sessão 11, módulo IA)
+
+### Decidido sem confirmar
+
+- **Id `ai`, nome IA, `default = false`**, `lw ia` abre e `lw modules enable ia` liga. A config é `[ai]` (o id, como `[send]`).
+- **PROCESSOS só com o que existe**: o `/api/ps` do ollama (nome, tamanho, `size_vram`, `expires_at`, ctx quando ele manda) e a fila do lw. Fora do protótipo: o cartão "claude code" (não é do ollama), PID e CPU por modelo (o ollama não dá; o PID mostrado é o do pedido do lw), e o total de VRAM (o ollama não dá; a barra mostra quanto do modelo está na placa, como o PROCESSOR do `ollama ps`).
+- **A fila**: um arquivo por pedido em `~/.local/share/lw/ai/fila/` + `flock` por faixa. `gerar` (chat, prompt, carregar) um por vez, `baixar` (pull) à parte. A ordem de chegada é garantida conferindo os mais velhos, porque o `flock` sozinho não garante. `unload` e `rm` não entram na fila (são instantâneos e precisam valer com algo rodando).
+- **tok/s ao vivo = pedaços por segundo** (cada pedaço do stream do ollama é um token), só depois de 1 s; no fim vale o `eval_count / eval_duration` do ollama.
+- **USO em MODELOS = quantos pedidos do lw** cada modelo recebeu (`uso.json`); o ollama não conta uso.
+- **Sem BIBLIOTECA** (o chip do protótipo): o ollama não tem API de busca no ollama.com. `p` baixa pelo nome.
+- **Contextos**: "último erro do terminal" virou a saída do último comando do kitty (`kitty @ get-text --extent last_non_empty_output` no kitty com `lw-kitty-*` mais recente); "arquivo do nvim" virou um arquivo escolhido no zenity (o LW não fala com o nvim). Cada contexto vai cortado nos últimos 16 mil caracteres.
+- **Prompts sem atalho global** (`Super+?`, `Super+T` do protótipo): não mexo nos atalhos do Hyprland. Viram comando (`lw ai run ID`). Template só com `{{entrada}}`; as variáveis que rodariam comando (`{{git diff --staged}}`, `{{selection}}`) ficam no pipe de quem chama.
+- **Prompts de exemplo no código** (explicar erro, commit, resumir log, traduzir) valem enquanto `~/.config/lw/ai/prompts.json` não existe; a primeira gravação escreve a lista inteira ali.
+- **Gate**: sem o ollama, as telas somem e aparece `sudo pacman -S --needed ollama` (e `-cuda`/`-rocm`); instalado e parado, `sudo systemctl enable --now ollama`. O LW nunca roda nenhum dos dois.
+- **A pergunta e o download moram no gancho** (`AiModule.qml`), não na tela: trocar de tela não os mata. Fechar o LW mata (Theme.lw), e a resposta parcial fica gravada com `cut`.
+- **O `scripts/prints.py` importa o `FakeOllama` de `tests/test_cli_json.py`** para o print de IA, em vez de duplicar o servidor falso.
+
+### Achado e não mexido
+
+- O ollama não está instalado aqui: tudo rodou só contra o servidor falso (`FakeOllama`), que imita as rotas `/api/version`, `/api/ps`, `/api/tags`, `/api/show`, `/api/chat`, `/api/generate`, `/api/pull` e `/api/delete` como a documentação do ollama descreve. Conferir com um de verdade: `sudo pacman -S --needed ollama`.
+- O `context_length` no `/api/ps` só existe em versões novas do ollama; sem ele, o ctx da barra lateral fica `—` (o de MODELOS vem do `/api/show` e aparece).
+- O `kitty @ get-text --extent last_non_empty_output` não foi testado num kitty de verdade (só com programa falso).
