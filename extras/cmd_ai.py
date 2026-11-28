@@ -1,9 +1,10 @@
-"""Subcomandos do módulo IA: lw ai status|models|load|unload|pull|rm|ask|chats|chat|context|cancel|prompt|run."""
+"""Subcomandos do módulo IA: lw ai status|models|load|unload|pull|rm|ask|chats|chat|context|cancel|prompt|run|agent."""
 # cmd_ai.py — os comandos declarados em modules/ai/module.toml (contrato em docs/modulos.md).
 # Só chama a lógica (ai.py); o envelope JSON e os erros são do cli.py.
 # Fluxos sem envelope (uma linha JSON por pedaço): `lw ai ask`, `lw ai pull` e `lw ai run --lines`;
 # `lw ai run` sem --lines imprime só a resposta, para usar num pipe.
 import signal
+import agents
 import ai
 
 
@@ -69,3 +70,12 @@ def register(actions, common):
     p = prompt.add_parser('remove', parents=[common])
     p.add_argument('id')
     p.set_defaults(run=lambda args: ai.remove_prompt(args.id), stream=False)
+
+    agent = group.add_parser('agent').add_subparsers(dest='step', required=True)
+    p = agent.add_parser('open', parents=[common], help='abre um terminal na pasta de trabalho do agente')
+    p.add_argument('pid')
+    p.set_defaults(run=lambda args: agents.open_terminal(args.pid), stream=False)
+    p = agent.add_parser('stop', parents=[common], help='encerra o agente (SIGTERM)')
+    p.add_argument('pid')
+    p.add_argument('--start', type=int, help='o início do processo que a tela mostrou (confere que é o mesmo)')
+    p.set_defaults(run=lambda args: agents.stop(args.pid, args.start), stream=False)

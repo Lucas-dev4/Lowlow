@@ -1,6 +1,7 @@
 // ModelsScreen.qml — tela MODELOS de IA, como no protótipo (docs/prototipos/lw-ia.html): os modelos baixados no
 // ollama, o que está na memória e quantos pedidos do lw cada um recebeu (USO). Só desenha "lw ai models";
 // ⏎ é "lw ai load" (pela fila), u "lw ai unload", p "lw ai pull" (fluxo, com o % do ollama) e d d "lw ai rm".
+// Embaixo, a pasta dos modelos (OLLAMA_MODELS do serviço ollama) e o espaço livre do disco dela.
 import QtQuick
 import Quickshell.Io
 import qs
@@ -12,6 +13,7 @@ Item {
     property Item keyTarget: null
     property var hook: null
     property var models: []
+    property var store: null           // { path, origin, exists, free, total }
     property int sel: 0
     property string armed: ""          // d uma vez arma a remoção; d de novo no mesmo modelo apaga
     property string loading: ""
@@ -63,7 +65,7 @@ Item {
 
     RiceCommand {
         id: lister
-        onSucceeded: data => { root.models = data.models; root.sel = Math.min(root.sel, Math.max(0, data.models.length - 1)); }
+        onSucceeded: data => { root.models = data.models; root.store = data.store || null; root.sel = Math.min(root.sel, Math.max(0, data.models.length - 1)); }
         onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
     }
     RiceCommand {
@@ -132,8 +134,8 @@ Item {
         id: table
         anchors.top: bar.bottom
         anchors.topMargin: 14
-        anchors.bottom: cmdBox.top
-        anchors.bottomMargin: 12
+        anchors.bottom: storeLine.top
+        anchors.bottomMargin: 8
         width: parent.width
         color: Theme.panel
         border.width: 1
@@ -203,6 +205,32 @@ Item {
                 text: "nenhum modelo baixado · p e um nome (ex.: llama3.2:3b, qwen2.5-coder:7b)"
                 color: Theme.faint
             }
+        }
+    }
+
+    // Onde os modelos moram e quanto cabe ainda.
+    Item {
+        id: storeLine
+        anchors.bottom: cmdBox.top
+        anchors.bottomMargin: 8
+        width: parent.width
+        height: storeText.implicitHeight
+        RiceText {
+            id: storeText
+            width: parent.width - freeText.implicitWidth - 16
+            elide: Text.ElideMiddle
+            text: !root.store ? "pasta dos modelos: —" : "pasta dos modelos: " + root.store.path + (root.store.exists ? "" : " (não existe)") + "  · " + root.store.origin
+            color: Theme.dim
+            font.pixelSize: Theme.small
+        }
+        RiceText {
+            id: freeText
+            anchors.right: parent.right
+            text: !root.store || root.store.free === null ? "livre: —"
+                  : "livre: " + root.human(root.store.free) + " de " + root.human(root.store.total)
+                    + " · modelos: " + root.human(root.models.reduce((n, m) => n + (m.size || 0), 0))
+            color: root.store && root.store.free !== null && root.store.free < 10e9 ? Theme.yel : Theme.dim
+            font.pixelSize: Theme.small
         }
     }
 

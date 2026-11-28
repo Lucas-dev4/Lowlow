@@ -15,6 +15,7 @@ from io import StringIO
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'extras'))
+import agents
 import cli
 import cmd_games
 import cmd_music
@@ -2293,6 +2294,10 @@ class Ai(unittest.TestCase):
         env = patch.dict(os.environ, self.env)
         env.start()
         self.addCleanup(env.stop)
+        (self.home/'proc').mkdir()
+        proc = patch.object(agents, 'PROC', self.home/'proc')      # nenhum agente: o /proc de verdade fica de fora
+        proc.start()
+        self.addCleanup(proc.stop)
         self.config(self.ollama.url)
 
     def config(self, url):
@@ -2506,6 +2511,137 @@ class Ai(unittest.TestCase):
         (self.home/'.config/lw/config.toml').write_text('')
         code, result = self.call('ai', 'status')
         self.assertEqual((code, result['error']['message']), (1, 'módulo IA desligado · lw modules enable ia'))
+
+
+class AiAgents(unittest.TestCase):
+    """lw ai status → agents e lw ai agent open|stop, com um /proc falso montado como o da sessão real
+    (claude com o exe em versions/2.1.332, agy do Antigravity, codex node + binário nativo)."""
+    config, program, call, until = Ai.config, Ai.program, Ai.call, Ai.until
+
+    def setUp(self):
+        Ai.setUp(self)
+        self.proc = self.home/'proc'
+        (self.proc/'uptime').write_text('10000.00 20000.00\n')
+        (self.home/'work/rice').mkdir(parents=True)
+        (self.home/'work/outro').mkdir(parents=True)
+
+    def fake(self, pid, comm, argv, ppid=1, ticks=0, start=900000, rss_pages=1000, cwd=None):
+        """Um processo no /proc falso: stat (utime, starttime), statm, cmdline, comm e o link cwd."""
+        d = self.proc/str(pid)
+        d.mkdir(exist_ok=True)
+        rest = ['S', ppid, pid, pid, 0, -1, 0, 0, 0, 0, 0, ticks, 0, 0, 0, 20, 0, 1, 0, start, 0, rss_pages]
+        (d/'stat').write_text(f'{pid} ({comm}) ' + ' '.join(map(str, rest)) + '\n')
+        (d/'statm').write_text(f'5000 {rss_pages} 100 1 0 1 0\n')
+        (d/'cmdline').write_text('\0'.join(argv) + '\0')
+        (d/'comm').write_text(comm + '\n')
+        if cwd and not (d/'cwd').is_symlink():
+            (d/'cwd').symlink_to(cwd)
+
+    def session(self):
+        """Como estava a máquina: claude (com dois shells filhos que têm .claude na linha), agy, codex node → nativo."""
+        home = str(self.home)
+        self.fake(500, 'claude', ['claude', '-p', '--permission-mode', 'auto', '--append-system-prompt', 'SEGREDO do prompt'],
+                  ppid=400, start=700000, rss_pages=70000, cwd=self.home/'work/rice')
+        self.fake(501, 'zsh', ['/usr/bin/zsh', '-c', f'source {home}/.claude/shell-snapshots/snapshot-zsh.sh && make'],
+                  ppid=500, rss_pages=2000, cwd=self.home/'work/rice')
+        self.fake(502, 'make', ['make', 'test'], ppid=501, rss_pages=3000, cwd=self.home/'work/rice')
+        # Outro claude aberto pelo shell do primeiro (claude -p dentro do claude): é outro agente.
+        self.fake(503, 'claude', ['claude', '-p'], ppid=501, rss_pages=9000, cwd=self.home/'work/outro')
+        self.fake(600, 'agy', [f'{home}/.local/bin/agy'], ppid=400, start=800000, rss_pages=40000, cwd=self.home/'work/outro')
+        self.fake(700, 'node', ['node', f'{home}/.local/bin/codex', 'exec', 'conserta o teste'], ppid=400, rss_pages=10000,
+                  cwd=self.home/'work/outro')
+        self.fake(701, 'codex', [f'{home}/.local/lib/node_modules/@openai/codex/vendor/x86_64/codex/codex', 'exec'],
+                  ppid=700, rss_pages=20000, cwd=self.home/'work/outro')
+        # Não são agentes: um editor aberto na pasta .claude e o próprio servidor do ollama.
+        self.fake(800, 'nvim', ['nvim', f'{home}/.claude/settings.json'], cwd=self.home/'work/rice')
+        self.fake(900, 'ollama', ['/usr/bin/ollama', 'serve'])
+
+    def test_agents_are_found_by_the_program_name_and_merged_per_tree(self):
+        self.session()
+        def busy(seconds):          # entre as duas leituras, o make (filho do claude) gastou 0,2 s de CPU
+            self.fake(502, 'make', ['make', 'test'], ppid=501, ticks=20, rss_pages=3000)
+        with patch.object(agents, 'wait', busy):
+            data = self.call('ai', 'status')[1]['data']
+        self.assertEqual(sorted((a['id'], a['pid']) for a in data['agents']),
+                         [('antigravity', 600), ('claude', 500), ('claude', 503), ('codex', 700)])
+        found = {a['id']: a for a in data['agents'] if a['pid'] != 503}
+        claude = found['claude']
+        self.assertEqual((claude['name'], claude['pid'], claude['cwd'], claude['children']),
+                         ('Claude Code', 500, str(self.home/'work/rice'), 2))
+        self.assertEqual(claude['age'], int(10000 - 700000 / agents.TICK))
+        self.assertEqual(claude['ram'], (70000 + 2000 + 3000) * agents.PAGE)
+        self.assertEqual(claude['state'], 'ocupado')
+        self.assertGreater(claude['cpu'], 2)
+        # O prompt não sai: só o programa e as opções.
+        self.assertEqual(claude['command'], 'claude -p --permission-mode --append-system-prompt')
+        self.assertNotIn('SEGREDO', json.dumps(data))
+        self.assertEqual((found['antigravity']['name'], found['antigravity']['state'], found['antigravity']['cpu']),
+                         ('Antigravity', 'parado', 0.0))
+        # codex: o script node e o binário nativo são um agente só, com a RAM dos dois.
+        codex = found['codex']
+        self.assertEqual((codex['pid'], codex['children'], codex['ram'], codex['command']),
+                         (700, 1, 30000 * agents.PAGE, 'node codex'))
+        # Nada de tarefa inventada: só o que o /proc mostra.
+        self.assertEqual(set(claude), {'id', 'name', 'pid', 'cwd', 'command', 'age', 'cpu', 'ram', 'children', 'state', 'start'})
+
+    def test_the_cpu_window_is_the_time_between_two_readings(self):
+        self.session()
+        waits = []
+        with patch.object(agents, 'wait', waits.append):
+            self.call('ai', 'status')
+            self.assertEqual(len(waits), 1)
+            # A leitura anterior tem 1 s: vale como janela, sem esperar de novo.
+            cache = agents.cache_path()
+            saved = json.loads(cache.read_text())
+            cache.write_text(json.dumps({'at': saved['at'] - 1, 'ticks': saved['ticks']}))
+            self.fake(600, 'agy', [f'{self.home}/.local/bin/agy'], ppid=400, start=800000, ticks=50, rss_pages=40000)
+            found = {a['id']: a for a in self.call('ai', 'status')[1]['data']['agents']}
+            self.assertEqual(len(waits), 1)
+        self.assertEqual(found['antigravity']['state'], 'ocupado')
+        self.assertAlmostEqual(found['antigravity']['cpu'], 50 / agents.TICK * 100, delta=10)
+        # O limite vem da config.
+        (self.home/'.config/lw/config.toml').write_text(AI_CONFIG.format(url=self.ollama.url) + 'busy_cpu = 1000\n')
+        with patch.object(agents, 'wait', lambda s: None):
+            states = {a['id']: a['state'] for a in self.call('ai', 'status')[1]['data']['agents']}
+        self.assertEqual(set(states.values()), {'parado'})
+
+    def test_stop_and_open_terminal(self):
+        sleeper = subprocess.Popen(['/bin/sleep', '60'])
+        self.addCleanup(lambda: (sleeper.kill(), sleeper.wait()))
+        self.fake(sleeper.pid, 'claude', ['claude'], start=123, cwd=self.home/'work/rice')
+        self.fake(42, 'bash', ['bash'])
+        # Não é agente, ou o pid virou outro processo: recusa.
+        self.assertEqual(self.call('ai', 'agent', 'stop', '42')[1]['error']['message'], 'nenhum agente de IA com pid 42')
+        code, result = self.call('ai', 'agent', 'stop', str(sleeper.pid), '--start', '999')
+        self.assertEqual((code, result['ok']), (1, False))
+        self.assertIsNone(sleeper.poll())
+        # Terminal na pasta dele.
+        self.program('kitty', '#!/bin/sh\necho "$*" > "$HOME/kitty-args"\n')
+        code, result = self.call('ai', 'agent', 'open', str(sleeper.pid))
+        self.assertEqual((code, result['data']['cwd']), (0, str(self.home/'work/rice')))
+        self.until(lambda: (self.home/'kitty-args').exists())
+        self.assertEqual((self.home/'kitty-args').read_text().split(), ['--directory', str(self.home/'work/rice')])
+        # Encerrar: SIGTERM.
+        code, result = self.call('ai', 'agent', 'stop', str(sleeper.pid), '--start', '123')
+        self.assertEqual((code, result['data']['signal'], result['data']['name']), (0, 'SIGTERM', 'Claude Code'))
+        self.assertEqual(sleeper.wait(5), -signal.SIGTERM)
+
+    def test_models_show_the_ollama_folder_and_free_space(self):
+        (self.home/'models').mkdir()
+        self.program('systemctl', f'#!/bin/sh\necho "HOME=/var/lib/ollama OLLAMA_MODELS={self.home}/models"\n')
+        store = self.call('ai', 'models')[1]['data']['store']
+        self.assertEqual((store['path'], store['origin'], store['exists']),
+                         (str(self.home/'models'), 'OLLAMA_MODELS do serviço ollama', True))
+        st = os.statvfs(self.home)
+        self.assertAlmostEqual(store['free'], st.f_bavail * st.f_frsize, delta=1 << 30)
+        # Serviço sem OLLAMA_MODELS: o padrão do ollama no HOME do serviço; pasta que não existe mede o disco de cima.
+        self.program('systemctl', f'#!/bin/sh\necho "HOME={self.home}/svc"\n')
+        store = self.call('ai', 'models')[1]['data']['store']
+        self.assertEqual((store['path'], store['exists']), (str(self.home/'svc/.ollama/models'), False))
+        self.assertIsNotNone(store['free'])
+        # Sem systemctl: ~/.ollama/models.
+        (self.bin/'systemctl').unlink()
+        self.assertEqual(self.call('ai', 'models')[1]['data']['store']['path'], str(self.home/'.ollama/models'))
 
 
 MENUS_CONFIG = """[modules]

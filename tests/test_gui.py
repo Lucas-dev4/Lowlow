@@ -631,6 +631,37 @@ class Sections(Window):
         log = (self.home/'log').read_text().splitlines()
         self.assertEqual([l for l in log if '@ai/' in l], [])
 
+    def test_ai_draws_agents_and_the_models_folder_without_warnings(self):
+        sys.path.insert(0, str(ROOT/'tests'))
+        from test_cli_json import FakeOllama
+        ollama = FakeOllama()
+        self.addCleanup(ollama.close)
+        conf = self.home/'.config/lw/config.toml'
+        conf.parent.mkdir(parents=True)
+        conf.write_text(f'[modules]\nai = true\n\n[ai]\nurl = "{ollama.url}"\n')
+        self.program('systemctl', f'#!/bin/sh\necho "OLLAMA_MODELS={self.home}"\n')
+        # Um "claude" de verdade (script python): no /proc aparece como python3 …/claude, igual a um agente node.
+        (self.home/'projeto').mkdir()
+        self.program('claude', f'#!{sys.executable}\nimport time\ntime.sleep(60)\n')
+        agent = subprocess.Popen([str(self.bin/'claude')], cwd=self.home/'projeto')
+        self.addCleanup(lambda: (agent.kill(), agent.wait()))
+        status = self.until(lambda: json.loads(self.lw('ai', 'status'))['data'])
+        mine = [a for a in status['agents'] if a['pid'] == agent.pid]
+        self.assertEqual([(a['name'], a['cwd']) for a in mine], [('Claude Code', str(self.home/'projeto'))])
+        self.open('ai')
+        self.until(lambda: self.state().get('aiReady'))
+        self.ipc('open', '1')
+        self.until(lambda: self.state().get('screen') == 'PROCESSOS')
+        time.sleep(2)               # o status com os agentes chega
+        for i in range(len(status['agents']) + 2):
+            self.ipc('act', 'aiPick', str(i))
+            time.sleep(0.2)
+        self.ipc('open', '2')
+        self.until(lambda: self.state().get('screen') == 'MODELOS')
+        time.sleep(1)
+        log = (self.home/'log').read_text().splitlines()
+        self.assertEqual([l for l in log if '@ai/' in l], [])
+
     def test_ai_without_ollama_shows_how_to_install(self):
         conf = self.home/'.config/lw/config.toml'
         conf.parent.mkdir(parents=True)

@@ -238,3 +238,16 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 - Ativar o smartd (README do DISPOSITIVOS, "Saúde dos discos: ativar o smartd"): `sudo mkdir -p /var/lib/smartmontools`, o `SMARTD_ARGS` em `/etc/conf.d/smartd` e `sudo systemctl enable --now smartd`. Hoje o serviço está parado e o `/etc/conf.d/smartd` vazio.
 - Temperatura ao vivo do SSD SATA: `echo drivetemp | sudo tee /etc/modules-load.d/drivetemp.conf` (sem ele, vem do smartd a cada 30 min).
 - A regra `lw-btop` só vale depois do `install.py --apply` + `hyprctl reload` (não mexi no ~/.config nem na sessão).
+
+## Noite de 2026-11-28 (IA: agentes em PROCESSOS e pasta dos modelos)
+
+### Decidido sem confirmar
+
+- **Reconhecimento só pelo nome do programa** (`comm`, `argv[0]` ou o script quando roda por node/bun/deno/python), numa lista fixa em `extras/agents.py` (`KNOWN`): Claude Code, Antigravity (`agy`/`antigravity`), Gemini CLI, Codex, Aider, OpenCode, Copilot CLI, Cursor Agent, Qwen Code, Goose, Crush, Amp. Procurar na linha inteira dava falso positivo (os shells do Claude têm `.claude/shell-snapshots` na linha).
+- **Antigravity não estava rodando** na hora: o teste usa o que o binário instalado indica (`~/.local/bin/agy`, ELF → `comm=agy`). Se o `agy` se relançar com outro nome, conferir com `ps -o pid,comm,args -C agy` com ele aberto. O IDE `antigravity` (se existir) também entra pela mesma regra.
+- **Pai e filho do mesmo agente viram um só só quando o filho é direto** (codex node → binário nativo, gemini relançado). Um `claude` aberto por um shell de outro claude aparece à parte.
+- **"ocupado" = CPU recente da árvore ≥ 2 % de um núcleo** (`[ai] busy_cpu`). Esperando a resposta do servidor, o agente gasta quase nada e aparece "parado"; não tem como ver mais que isso sem a API dele. O limite precisa ser calibrado com um Claude parado no prompt (só vi um ocupado: 9–15 %).
+- **Encerrar = SIGTERM**, nunca SIGKILL; recusa se o pid não for mais um agente reconhecido ou se o início do processo mudou (`--start`).
+- **Linha de comando**: só o programa e as opções saem no JSON (o `claude -p` carrega o prompt inteiro nos argumentos).
+- **Sem o ollama, PROCESSOS some** (o portão do módulo troca as telas pelo "como subir"). Os agentes continuam no `lw ai status --json`. Mostrar agentes sem ollama pede mudar o portão (`ready` do gancho); não mexi.
+- **Pasta dos modelos**: `systemctl show ollama -p Environment` (só leitura); sem `OLLAMA_MODELS`, `HOME/.ollama/models` do serviço; sem serviço, `~/.ollama/models`. `EnvironmentFile=` não é lido.

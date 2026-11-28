@@ -8,7 +8,7 @@ Abre com `lw ia`. Vem desligado; liga com `lw modules enable ia`.
 
 ## O que faz
 
-Fala com o servidor do ollama (`http://localhost:11434`, ou o `url` da config) pela API dele. Toda pergunta, prompt, carregamento e download passa por uma **fila do lw**: cada pedido vira um arquivo em `~/.local/share/lw/ai/fila/` e espera a vez. Perguntas, prompts e carregar andam um por vez, na ordem de chegada; downloads têm a fila deles, para um modelo grande baixando não travar o chat. É essa fila que a tela PROCESSOS mostra, junto com o que o ollama diz que está na memória.
+Fala com o servidor do ollama (`http://localhost:11434`, ou o `url` da config) pela API dele. Toda pergunta, prompt, carregamento e download passa por uma **fila do lw**: cada pedido vira um arquivo em `~/.local/share/lw/ai/fila/` e espera a vez. Perguntas, prompts e carregar andam um por vez, na ordem de chegada; downloads têm a fila deles, para um modelo grande baixando não travar o chat. É essa fila que a tela PROCESSOS mostra, junto com o que o ollama diz que está na memória e os agentes de IA rodando na máquina (Claude Code, Antigravity, Gemini CLI, Codex e afins), vistos pelo `/proc`.
 
 Sem o ollama instalado (ou com ele parado), as telas dão lugar ao comando para instalar ou subir; o LW tenta de novo sozinho.
 
@@ -32,9 +32,15 @@ Um cartão por modelo na memória do ollama, com as tarefas que o lw mandou para
 
 O ollama só conta quais modelos estão carregados; não diz o que cada um está fazendo nem tem PID por modelo. As tarefas aparecem porque é o lw quem manda os pedidos. Pedido feito direto no ollama (outro programa, `ollama run`) não aparece como tarefa.
 
+Depois dos modelos, um cartão por **agente de IA** rodando: Claude Code, Antigravity (`agy`), Gemini CLI, Codex, Aider, OpenCode, Copilot CLI, Cursor Agent, Qwen Code, Goose, Crush e Amp. O lw acha cada um pelo nome do programa no `/proc` (sem falar com a API de nenhum): pid, pasta de trabalho, há quanto tempo roda, CPU e RAM, e **ocupado** ou **parado** pela CPU recente. A CPU e a RAM somam os comandos que o agente abriu (os testes que o Claude roda, por exemplo); por isso um agente rodando `make` aparece ocupado. Esperando a resposta do servidor dele, o agente gasta quase nada de CPU e pode aparecer parado: é só isso que o `/proc` mostra. O que ele está fazendo por dentro não aparece em lugar nenhum, e a tela não inventa.
+
+**Exemplo:** deixei um Claude Code rodando a suíte em outro projeto e esqueci em qual terminal. Em PROCESSOS, o cartão dele mostra a pasta e "ocupado"; `t` abre um kitty nessa pasta. Se ele travou, `e` e `e` de novo manda o SIGTERM (o pedido de sair, como fechar o terminal; não é `kill -9`).
+
+A linha de comando do agente pode ter o prompt inteiro (`claude -p --append-system-prompt …`); só o programa e as opções aparecem, nunca os valores.
+
 ### MODELOS
 
-Os modelos baixados: tamanho, quantização, contexto máximo, quantos pedidos do lw cada um recebeu (USO) e o estado (carregado, em disco, baixando N%). Embaixo, o comando do ollama que faz o mesmo.
+Os modelos baixados: tamanho, quantização, contexto máximo, quantos pedidos do lw cada um recebeu (USO) e o estado (carregado, em disco, baixando N%). Embaixo, a pasta onde o ollama guarda os modelos (o `OLLAMA_MODELS` do serviço `ollama`; sem ele, o padrão `~/.ollama/models` do usuário do serviço), quanto o disco dela tem livre e quanto os modelos ocupam; e o comando do ollama que faz o mesmo da linha escolhida. Com menos de 10 GB livres, o espaço fica amarelo.
 
 ![MODELOS](../../docs/prints/ia-modelos.png)
 
@@ -60,6 +66,8 @@ Prompts salvos que viram comando: o template, de onde vem a entrada e o comando 
 | `j/k` `h/l` | PROCESSOS | escolhe o cartão |
 | `f` | PROCESSOS | filtro: todas, ocupadas, ociosas |
 | `x` | PROCESSOS | cancela a última tarefa do modelo escolhido |
+| `t` | PROCESSOS | abre um kitty na pasta do agente escolhido |
+| `e` `e` | PROCESSOS | encerra o agente escolhido (SIGTERM; o primeiro `e` só avisa) |
 | `u` | PROCESSOS, MODELOS | descarrega o modelo da memória |
 | `⏎` | MODELOS | carrega o modelo |
 | `p` | MODELOS | baixa um modelo pelo nome |
@@ -82,7 +90,23 @@ lw ai status --json
 {"ok": true, "action": "ai status", "data": {"url": "http://localhost:11434", "installed": true, "running": true, "version": "0.12.0", "model": "qwen2.5-coder:7b", "loaded": [{"name": "qwen2.5-coder:7b", "size": 5000000000, "vram": 4000000000, "gpu": 80, "ctx": null, "expires_in": 241, …}], "tasks": [{"id": "…", "kind": "chat", "model": "qwen2.5-coder:7b", "title": "chat · por que a waybar não sobe?", "pid": 4182, "state": "rodando", "tokens": 52, "tps": 38.5, …}], "processes": […], …}, "warnings": []}
 ```
 
-Os modelos baixados:
+O `data.agents` do status, um por agente de IA rodando (`cpu` em % de um núcleo, `ram` em bytes, `age` em segundos, `children` os processos que ele abriu, `start` o início do processo no relógio do kernel):
+
+```json
+"agents": [{"id": "claude", "name": "Claude Code", "pid": 182692, "cwd": "/home/eu/Projetos/rice-minimal", "command": "claude -p --permission-mode --append-system-prompt", "age": 333, "cpu": 9.3, "ram": 314896384, "children": 2, "state": "ocupado", "start": 709768}]
+```
+
+Abrir um terminal na pasta do agente e encerrá-lo (`--start` confere que o pid ainda é o mesmo processo):
+
+```sh
+lw ai agent open 182692 --json
+```
+
+```sh
+lw ai agent stop 182692 --start 709768 --json
+```
+
+Os modelos baixados, com a pasta deles (`data.store`: `path`, `origin`, `exists`, `free`, `total`):
 
 ```sh
 lw ai models --json
@@ -191,7 +215,8 @@ Opcionais:
 
 - `wl-copy` (`wl-clipboard`): sem ele, o `y` não copia.
 - `zenity`: sem ele, não dá para anexar arquivo pela tela (o `--attach file:` do terminal funciona).
-- `kitty` com o `listen_on` do rice e `hyprctl`: sem eles, os contextos deles ficam apagados.
+- `kitty` com o `listen_on` do rice e `hyprctl`: sem eles, os contextos deles ficam apagados. Sem `kitty`, o `t` de PROCESSOS não abre terminal.
+- `systemctl`: de onde vem a pasta dos modelos (`systemctl show ollama`); sem ele, vale `~/.ollama/models`.
 
 ## Problemas comuns
 
@@ -211,13 +236,25 @@ lw ai pull llama3.2:3b
 
 **O contexto do kitty está apagado.** Só vale para o kitty aberto depois do `install` do rice (o `listen_on` do `kitty.conf`). E o kitty só sabe onde começa e termina a saída de um comando com a integração de shell ligada (o padrão dele no fish).
 
+**Um agente aparece "parado" enquanto pensa.** A CPU dele fica perto de zero esperando a resposta do servidor do modelo, e "ocupado" é só CPU recente (o padrão é 2 % de um núcleo). Para mudar o limite:
+
+```toml
+[ai]
+busy_cpu = 1
+```
+
+**Um agente não aparece.** O lw reconhece pelo nome do programa (a lista está em `extras/agents.py`, `KNOWN`). Agente com outro nome não entra; um agente rodando por `npx` aparece se o script tiver o nome dele.
+
+**PROCESSOS some sem o ollama.** Sem o servidor do ollama, o módulo mostra o como subir no lugar das telas, e os agentes não aparecem (o `lw ai status --json` traz `agents` mesmo assim).
+
 **O tok/s do PROCESSOS é diferente do fim.** Enquanto a resposta chega, o lw conta os pedaços por segundo (cada pedaço do ollama é um token); no fim vale a conta do próprio ollama (`eval_count` / `eval_duration`).
 
 ## Onde fica
 
 - Telas: `gui/ai/`
 - Comandos: `extras/cmd_ai.py` (lógica em `extras/ai.py`)
-- Config: `[ai]` em `~/.config/lw/config.toml` (`url`, `model`: vazio usa o carregado, senão o primeiro instalado)
+- Config: `[ai]` em `~/.config/lw/config.toml` (`url`, `model`: vazio usa o carregado, senão o primeiro instalado; `busy_cpu`: a CPU recente, em % de um núcleo, a partir da qual um agente conta como ocupado)
+- Agentes: lidos do `/proc` (`extras/agents.py`); a leitura anterior de CPU fica em `$XDG_RUNTIME_DIR/lw/agentes.json`
 - Prompts: `~/.config/lw/ai/prompts.json` (sem ele, valem os de exemplo; backup antes de gravar em `~/.local/state/rice-minimal/lw/backups`)
 - Conversas: `~/.local/share/lw/ai/conversas/`
 - Fila: `~/.local/share/lw/ai/fila/`

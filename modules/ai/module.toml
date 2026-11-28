@@ -1,6 +1,7 @@
 # Manifesto do módulo IA (contrato em docs/modulos.md).
 # Conversa, prompts salvos e modelos do ollama rodando na própria máquina. Todo pedido passa por uma fila
-# do lw, que é o que a tela PROCESSOS mostra junto com os modelos carregados (/api/ps).
+# do lw, que é o que a tela PROCESSOS mostra junto com os modelos carregados (/api/ps) e os agentes de IA
+# rodando na máquina (Claude Code, Antigravity, Gemini CLI, Codex…), vistos pelo /proc.
 id = "ai"
 name = "IA"
 description = "Conversa, prompts e modelos do ollama, local, com uma fila do lw na frente."
@@ -35,6 +36,12 @@ optional = true
 why = "copiar o bloco de código da resposta (y)"
 
 [[dependency]]
+command = "kitty"
+package = "kitty"
+optional = true
+why = "abrir um terminal na pasta de um agente (t em PROCESSOS)"
+
+[[dependency]]
 command = "zenity"
 package = "zenity"
 optional = true
@@ -47,3 +54,7 @@ description = "Endereço do servidor do ollama"
 [config.model]
 default = ""
 description = "Modelo das perguntas e prompts; vazio: o que estiver carregado, senão o primeiro instalado"
+
+[config.busy_cpu]
+default = 2
+description = "CPU recente (% de um núcleo, somando os processos que o agente abriu) a partir da qual um agente conta como ocupado"

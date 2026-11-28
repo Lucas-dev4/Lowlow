@@ -26,6 +26,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
+import agents
 import settings
 
 LANES = {'chat': 'gerar', 'prompt': 'gerar', 'load': 'gerar', 'pull': 'baixar'}
@@ -325,7 +326,8 @@ def cancel(ident):
 # ---- status, processos e modelos ---------------------------------------------------------------
 
 def status():
-    """lw ai status: instalado?, o servidor responde?, os carregados, a fila e os processos (modelo + pedidos)."""
+    """lw ai status: instalado?, o servidor responde?, os carregados, a fila, os processos (modelo + pedidos) e os
+    agentes de IA rodando na máquina (agents.py, pelo /proc)."""
     data = {'url': base(), 'installed': bool(which('ollama')), 'running': False, 'version': None,
             'error': None, 'install': INSTALL, 'start': START, 'model': settings.get('ai', 'model') or None,
             'loaded': [], 'tasks': tasks(), 'processes': [], 'last': usage().get('last')}
@@ -344,6 +346,7 @@ def status():
         memory = next((m for m in data['loaded'] if m['name'] == name), None)
         state = 'ocupada' if any(t['state'] == 'rodando' for t in mine) else 'na fila' if mine else 'ociosa'
         data['processes'].append({'model': name, 'loaded': memory, 'tasks': mine, 'state': state})
+    data['agents'] = agents.agents()
     return data
 
 
@@ -371,7 +374,7 @@ def models():
     top = max([f['uses'] for f in found] + [1])
     for f in found:
         f['share'] = round(100 * f['uses'] / top)
-    return {'models': found, 'url': base()}
+    return {'models': found, 'url': base(), 'store': agents.store()}
 
 
 def need_name(model):

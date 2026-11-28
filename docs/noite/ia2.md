@@ -32,3 +32,11 @@ Suíte no início: verde (455 testes, 1 skip).
    o espaço livre no rodapé.
 5. Testes em `tests/test_cli_json.py` com /proc falso (claude e agy como na sessão real, codex node+nativo,
    shell filho com ".claude" na linha que não pode contar), systemctl/kitty falsos. README, pendências, commit.
+
+## Resumo
+- Feito: `extras/agents.py` acha agentes de IA pelo /proc (nome do programa; node/python pelo script) com pid, pasta, tempo, CPU/RAM da árvore e ocupado/parado pela CPU recente; `lw ai status` traz `agents`; `lw ai agent open|stop PID` (kitty na pasta; SIGTERM conferindo o início do processo); `lw ai models` traz `store` (OLLAMA_MODELS do serviço + espaço livre).
+- GUI: PROCESSOS mostra os agentes como cartões junto dos modelos (como no protótipo), `t` terminal, `e e` encerrar; MODELOS mostra a pasta, o livre e o total dos modelos. Prints offscreen conferidos (1440×900).
+- Achado na sessão real: um claude aberto dentro do shell de outro era fundido ao de cima; a fusão agora é só pai→filho direto.
+- Testes: 4 em `test_cli_json.py` (/proc falso como o real: claude com exe em versions/, agy, codex node+nativo, shells com ".claude" na linha) e 1 em `test_gui.py` (um `claude` de verdade, script python). Suíte verde (460, 1 skip).
+- Pendências (docs/pendencias.md): calibrar `busy_cpu` com um Claude parado; conferir o `agy` aberto; PROCESSOS some sem o ollama (portão do módulo).
+- Roteiro manual: 1) `lw ai status --json | jq .data.agents` com um claude aberto; 2) `lw ia`, tecla 2: o cartão do claude com a pasta certa e "ocupado" enquanto ele roda algo; 3) `t` abre kitty na pasta; 4) num claude de teste, `e` (aviso) e `e` (sai); 5) tecla 3: rodapé "pasta dos modelos: /var/lib/ollama · livre …".
