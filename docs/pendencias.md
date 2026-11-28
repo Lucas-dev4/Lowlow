@@ -86,3 +86,10 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 - **`test_install.test_live_system_has_nothing_pending` falha até alguém instalar.** O `~/.config/nvim` real ainda tem o `init.lua` antigo e não tem o `nvim-pack-lock.json`. Esta noite eu não podia mexer nele. É a única pendência que o `install.plan()` mostra. Para fechar: `python3 scripts/install.py --apply`.
 - **Sobras do lazy.nvim:** `~/.config/nvim/lazy-lock.json` e `~/.local/share/nvim/lazy/` continuam no sistema (o install não apaga). Não atrapalham; dá para apagar à mão.
 - **No headless, o `vim.pack` instala mesmo com `confirm = true`** (não há quem pergunte). Por isso o teste automático não pega quem tirar o `confirm = false`. Quem conferiu a primeira abertura com interface de verdade foi o teste manual, num pty.
+
+## Noite de 2026-11-27 (documentação repetida)
+
+### Decidido sem confirmar
+
+- **READMEs não reescritos.** O pedido da sessão de documentação veio de novo, mas já estava cumprido (noite de 26/11) e atualizado pelas sessões seguintes. Se a ideia era outra versão (outro tom, outra estrutura), diga o que mudar.
+- **Nomes de tela em inglês nos READMEs** (NOW PLAYING, EQUALIZER, SHORTCUTS…) ficaram como a janela mostra. Traduzir é uma decisão da GUI, não do README.
