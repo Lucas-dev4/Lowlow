@@ -106,7 +106,7 @@ Corrigido em 2026-11-28: `python3 scripts/install.py --greeter` imprime o `greet
 - `config/hypr/rice-integration.lua:10-16` e `config/waybar/config.jsonc:38` chamam `/home/lucas/.local/bin/lw` e `/home/lucas/.local/bin/cliamp` pelo caminho absoluto. O `install.py` troca `/home/lucas` pelo HOME (`scripts/install.py:77-80`), mas o `cliamp` precisa ter sido posto lá à mão.
 - `extras/cli.py:117`: o `lw gui` acrescenta `~/.local/bin` ao PATH só da janela, porque o PATH do Hyprland não tem essa pasta (comentário em `gui/Music.qml:86`).
 - `extras/doctor.py:27`: o doctor também procura em `~/.local/bin`. Por isso ele dá `OK` para o cliamp mesmo quando o terminal não acha o programa.
-- No terminal, quem põe `~/.local/bin` no PATH é o `/usr/share/cachyos-fish-config/cachyos-config.fish` (`fish_add_path ~/.local/bin`, linha 25 na minha máquina), carregado por `config/fish/config.fish:3`. No CachyOS isso funciona. Sem esse arquivo (Arch puro), `lw` e `cliamp` digitados no fish não são achados.
+- No terminal, quem põe `~/.local/bin` no PATH é o `/usr/share/cachyos-fish-config/cachyos-config.fish` (`fish_add_path ~/.local/bin`, linha 25 na minha máquina), carregado por `config/fish/config.fish:3`. No CachyOS isso funciona. Sem esse arquivo (Arch puro), `lw` e `cliamp` digitados no fish não são achados. **Corrigido em 2026-11-28:** o `config/fish/config.fish` faz `fish_add_path -P ~/.local/bin` logo depois, então o fish do repositório acha os dois mesmo sem a config do CachyOS.
 
 ### 3. Biblioteca de JOGOS vazia na primeira vez (corrigido)
 

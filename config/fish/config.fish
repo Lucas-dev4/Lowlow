@@ -1,6 +1,8 @@
 # config.fish — Fish do rice. Mantém a configuração do CachyOS e troca só a saudação e o prompt.
 # Instalado em ~/.config/fish/config.fish. As cores vêm de rice_theme_refresh (rice-adaptive.fish).
 test -f /usr/share/cachyos-fish-config/cachyos-config.fish; and source /usr/share/cachyos-fish-config/cachyos-config.fish
+# lw e cliamp ficam em ~/.local/bin; o CachyOS já põe a pasta no PATH, mas fora dele ninguém põe.
+fish_add_path -P ~/.local/bin
 
 # overwrite greeting
 # potentially disabling fastfetch

@@ -132,6 +132,21 @@ class Install(unittest.TestCase):
         self.assertIn(f'{self.home}/.local/bin/cliamp toggle', config.read_text())
         self.assertIn(f'{self.home}/.local/state/rice-minimal/theme/current/colors.css', style.read_text())
 
+    def test_fish_puts_local_bin_in_path_without_cachyos(self):
+        import shutil, subprocess
+        if not shutil.which('fish'):
+            self.skipTest('sem fish')
+        (self.home/'.local/bin').mkdir(parents=True)
+        # Sem a config do CachyOS (Arch puro): só a do repositório.
+        text = '\n'.join(l for l in (ROOT/'config/fish/config.fish').read_text().splitlines() if 'cachyos-config' not in l)
+        config = self.home/'config.fish'
+        config.write_text(text+'\n')
+        env = dict(os.environ, HOME=str(self.home), XDG_CONFIG_HOME=str(self.home/'.config'),
+                   XDG_DATA_HOME=str(self.home/'.local/share'), PATH='/usr/bin:/bin')
+        done = subprocess.run(['fish', '--no-config', '-c', f'source {config}; string join \\n $PATH'],
+                              env=env, capture_output=True, text=True)
+        self.assertIn(str(self.home/'.local/bin'), done.stdout.split(), done.stderr)
+
     def test_greeter_suggests_the_current_user(self):
         import tomllib
         with patch.object(install.getpass, 'getuser', lambda: 'teste'):
