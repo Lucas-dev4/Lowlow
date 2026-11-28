@@ -16,6 +16,8 @@ def load(name, path):
     spec.loader.exec_module(module)
     return module
 install = load('rice_install', ROOT/'scripts/install.py')
+sys.path.insert(0, str(ROOT/'scripts'))
+session = load('rice_session', ROOT/'scripts/session.py')
 restore = load('rice_restore', ROOT/'scripts/restore.py')
 
 
@@ -120,6 +122,15 @@ class Install(unittest.TestCase):
         restore.restore(backup, home=self.home, reload=False)
         self.assertEqual(kitty.read_text(), 'mine\n')
         self.assertFalse((self.home/'.config/yazi/yazi.toml').exists())
+
+    def test_waybar_gets_the_paths_of_this_home(self):
+        with patch.object(session.install, 'HOME', self.home):
+            config, style = session.waybar_files(self.home/'run/lw-waybar')
+        for path in (config, style):
+            self.assertNotIn('/home/lucas/', path.read_text().replace(str(ROOT), ''))
+        self.assertIn(f'{ROOT}/extras/lwbar.py', config.read_text())
+        self.assertIn(f'{self.home}/.local/bin/cliamp toggle', config.read_text())
+        self.assertIn(f'{self.home}/.local/state/rice-minimal/theme/current/colors.css', style.read_text())
 
     def test_greeter_suggests_the_current_user(self):
         import tomllib
