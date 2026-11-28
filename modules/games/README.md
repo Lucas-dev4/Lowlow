@@ -267,7 +267,7 @@ prefix_dir = "~/Games"                         # prefixos do Wine que o LW cria
 retroarch = "retroarch"
 cores_dir = "/usr/lib/libretro"
 emulators = {}                                 # comando por extensão: ".xyz" = "emu {rom}"
-compat_list = "extras/games-list.json"         # jogos já jogados e a lista de desafios
+compat_list = "~/.config/lw/games-list.json"  # jogos já jogados e a lista de desafios (sem ele: o exemplo vazio extras/games-list.json)
 ```
 
 - Dados: `~/.local/share/lw/` (`games.json`, `covers/`, `controllers.txt`, `last-launch.log`); chave do IGDB em `~/.config/lw/igdb.json`; backups dos emuladores em `~/.local/state/rice-minimal/emulators/`

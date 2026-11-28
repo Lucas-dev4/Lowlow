@@ -45,7 +45,7 @@ class Config(unittest.TestCase):
             'rom_dirs': [h + '/ROMs', h + '/Jogos/ROMs'], 'ready_dirs': [h + '/Downloads/hydra_Jogos'],
             'emulator_dirs': [h + '/Jogos/Emuladores'], 'download_dirs': [h + '/Downloads'], 'prefix_dir': h + '/Games',
             'retroarch': 'retroarch', 'cores_dir': '/usr/lib/libretro', 'emulators': {},
-            'compat_list': 'extras/games-list.json'})
+            'compat_list': h + '/.config/lw/games-list.json'})
         self.assertEqual(settings.problems(), [])
 
     def test_partial_file_keeps_the_other_defaults(self):
@@ -105,7 +105,7 @@ class Config(unittest.TestCase):
         self.assertEqual(games.download_dirs(), [self.home/'baixados'])
 
     def test_game_list_can_be_replaced(self):
-        self.assertEqual(len(games.played_titles()), 35)
+        self.assertEqual(games.played_titles(), [])               # sem lista própria: o exemplo vazio
         (self.home/'lista.json').write_text(json.dumps({'list': [{'n': 'Meu Jogo', 'hrs': 3, 'plat': 1}]}))
         self.config('[games]\ncompat_list = "~/lista.json"\n')
         self.assertEqual(games.played_titles(), [{'n': 'Meu Jogo', 'hrs': 3, 'plat': True}])

@@ -6,7 +6,7 @@ check  cada jogo da lista e do mistério: ok / lim / no / na, com os motivos
 
 Tudo sem sudo e sem depender do idioma do sistema: lê /proc e /sys direto, usa os códigos
 numéricos do lspci e o nvidia-smi em CSV. Os requisitos e as tabelas de GPU/CPU vêm de
-compat-data.json; a lista e o mistério, do JSON de games.compat_list (padrão: games-list.json).
+compat-data.json; a lista e o mistério, do JSON de games.compat_list (padrão: ~/.config/lw/games-list.json; sem ele, o exemplo vazio games-list.json).
 Os dois saíram de docs/lw-jogos-prototype.html, e a avaliação é a mesma do evalG daquela página.
 """
 # compat.py — compatibilidade dos jogos com o hardware (lw compat scan|check).

@@ -126,8 +126,8 @@ default = {}
 description = "Comando por extensão de ROM, com {rom} no lugar do arquivo (ex.: \".xyz\" = \"emu {rom}\")"
 
 [config.compat_list]
-default = "extras/games-list.json"
-description = "JSON com a lista de jogos (já jogados e mistério); caminho relativo conta a partir do repositório"
+default = "~/.config/lw/games-list.json"
+description = "JSON com a lista de jogos (já jogados e mistério); sem o padrão, vale o exemplo vazio extras/games-list.json; caminho relativo conta a partir do repositório"
 
 [[shortcut]]
 keys = "SUPER + G"

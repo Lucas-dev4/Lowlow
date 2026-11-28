@@ -109,7 +109,11 @@ def config():
 
 def game_list():
     """A lista de jogos (games.compat_list): list, mystery, chaos e categories."""
-    path = Path(__file__).resolve().parents[1]/Path(config()['compat_list']).expanduser()
+    value = config()['compat_list']
+    path = Path(__file__).resolve().parents[1]/Path(value).expanduser()
+    # A lista é pessoal: sem ~/.config/lw/games-list.json (o padrão), vale o exemplo vazio do repositório.
+    if value == settings.expand(settings.manifest('games')['compat_list']['default']) and not path.exists():
+        path = Path(__file__).resolve().parent/'games-list.json'
     try:
         data = json.loads(path.read_text())
     except OSError as exc:

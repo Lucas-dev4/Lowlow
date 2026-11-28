@@ -21,6 +21,19 @@ AUDIO = ('0000:01:00.1 "Audio device [0403]" "NVIDIA Corporation [10de]" "TU117 
          '-ra1 -p00 "NVIDIA Corporation [10de]" "Device [145c]"')
 
 
+# Lista de teste com os jogos que os casos abaixo conferem (a lista de verdade é pessoal e fica fora do repo).
+OWN = ['Elden Ring', 'Monster Hunter Wilds', 'Cuphead', 'Bloodborne', 'Monster Hunter Generations Ultimate',
+       'Doom', 'Ninja Gaiden: Ragebound', 'Katana Zero', 'Celeste', 'Hades']
+
+
+def own_list(home):
+    """Grava ~/.config/lw/games-list.json com os jogos de OWN (Hades vai para o mistério)."""
+    path = home/'.config/lw/games-list.json'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({'list': [{'n': n, 'c': 'a2d', 'base': None, 'ch': []} for n in OWN if n != 'Hades'],
+                                'mystery': [{'n': 'Hades', 'g': 'ROGUELIKE', 'w': 'teste', 'ch': []}]}))
+
+
 class Machine(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -37,6 +50,7 @@ class Machine(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.addCleanup(self.tmp.cleanup)
+        own_list(self.home)
 
     def hardware(self, model, kb, threads, lspci, nvidia=None):
         (self.root/'proc/cpuinfo').write_text(f'processor\t: 0\nvendor_id\t: x\nmodel name\t: {model}\nflags\t\t: fpu\n\n')
@@ -132,10 +146,12 @@ class Machine(unittest.TestCase):
 class Data(unittest.TestCase):
     def test_every_game_has_requirements_and_a_source_flag(self):
         with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, {'HOME': home, 'XDG_CONFIG_HOME': home, 'XDG_DATA_HOME': home}):
+            d = compat.data()                                   # sem lista própria: o exemplo vazio
+            self.assertEqual((d['list'], d['mystery'], d['chaos']), ([], [], []))
+            own_list(Path(home))
             d = compat.data()
-        names = [g['n'] for g in d['list']] + [g['n'] for g in d['mystery']]
-        self.assertEqual((len(d['list']), len(d['mystery'])), (35, 21))
-        self.assertEqual(sorted(names), sorted(d['req']))
+        self.assertEqual([g['n'] for g in d['list']] + [g['n'] for g in d['mystery']], OWN)
+        self.assertTrue(set(OWN) <= set(d['req']))
         self.assertTrue(all(q.get('s', 0) in (0, 1) for q in d['req'].values()))
         self.assertEqual(compat.gpu_info('geforce gtx 1650', d['gpu_table']), (39, 4))
         self.assertEqual(compat.gpu_info('geforce gtx 1650 super', d['gpu_table']), (52, 4))
