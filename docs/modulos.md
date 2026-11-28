@@ -1,6 +1,6 @@
 # Contrato de módulo do LW
 
-Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA, JOGOS, TERMINAL, DISPOSITIVOS, ENVIAR e IA são os de hoje.
+Um **módulo** é uma seção da barra lateral do LW que pode ser ligada ou desligada inteira: telas, subcomandos e dependências juntos. SISTEMA, MÚSICA, JOGOS, TERMINAL, DISPOSITIVOS, ENVIAR, IA e MENUS são os de hoje.
 
 Não é um sistema de plugins. Todo módulo mora neste repositório, o conjunto de campos é fechado (campo desconhecido é erro) e não há instalação de módulo de terceiros.
 
@@ -301,6 +301,20 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - **Config**: `url` (`http://localhost:11434`) e `model` (vazio: o carregado, senão o primeiro instalado).
 - **Dados**: conversas em `~/.local/share/lw/ai/conversas/`, uso por modelo em `uso.json` ao lado; prompts em `~/.config/lw/ai/prompts.json` (backup antes de gravar, temp + rename).
 - **Atalhos**: nenhum.
+
+### MENUS: `modules/menus/`
+
+- `order = 80`, `default = false` (novo; liga com `lw modules enable menus`).
+- **Telas** (`gui/menus`): só MENUS na janela (o estado do processo, quem serve as notificações, a lista da troca e os atalhos de hoje). Os três menus do protótipo `docs/prototipos/lw-menus.html` (lançador, painel rápido, central e toasts) moram **fora da janela**: num segundo Quickshell, `gui/menus.qml`, aberto por `lw menu run`. Ele fica em `gui/` (não em `gui/menus/`) porque o Quickshell só resolve `qs.*` a partir da pasta da raiz. O contrato não tem um item para "processo fora da janela" (`docs/pendencias.md`); o módulo resolve sem mexer no núcleo.
+- **Comandos** (`cmd_menus`): `menu status|run|stop`, `menu launcher|panel|center` (pelo IPC `menus`; sobe o processo se preciso), `menu search|open`, `menu quick|set|media`, `menu power lock|suspend|reboot|poweroff` (os dois últimos com `--yes`), `menu notif add|list|clear`; `open = "menus"`.
+- **Um servidor de notificações só**: `lw menu run` olha o dono de `org.freedesktop.Notifications` (`busctl --user`); se for outro programa, o processo sobe sem o `NotificationServer` (`LW_MENUS_NOTIFY=0`) e avisa.
+- **Gancho**: `summary`, `sidebar` (processo, notificações, troca N/4), `context`, `idleText`, `hints`, `screenLoaded`, `exited`, `state` (`menusRunning`, `menusOwner`).
+- **Obrigatórias**: nenhuma além do Quickshell do LW.
+- **Opcionais**: `busctl` systemd · `nmcli` networkmanager · `bluetoothctl` bluez-utils · `wpctl` wireplumber · `pactl` libpulse · `brightnessctl` · `hyprsunset` · `playerctl` · `fd` · `wl-copy` wl-clipboard.
+- **Config**: `launcher`, `panel`, `notifications` (`true`), `file_dirs` (`["~"]`), `web` (DuckDuckGo), `night_temp` (4500), `toast_seconds` (5), `history` (100).
+- **Dados**: `~/.local/share/lw/menus/` (`notificacoes.json`, `uso.json`, `estado.json`; temp + rename).
+- **Escreve fora do LW**: nada. O modo jogo muda `animations:enabled` do Hyprland ao vivo (`hyprctl keyword`, sem gravar arquivo) e devolve ao desligar. A troca do Noctalia, dos atalhos e do autostart é à mão (`modules/menus/README.md`); `lw menu status` só lê.
+- **Atalhos**: nenhum gravado pelo LW. Os sugeridos são `SUPER+Espaço` (`lw menu launcher`) e `SUPER+CTRL+Espaço` (`lw menu panel`), hoje do Noctalia.
 
 ## Módulo novo, passo a passo
 

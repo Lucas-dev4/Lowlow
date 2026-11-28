@@ -1,7 +1,7 @@
 # LW
 
 Meu ambiente no CachyOS com Hyprland, com um app só para mandar em tudo: o **LW**.
-Ele tem sete seções: **SISTEMA** (wallpaper, cores, atalhos, bloqueio, backups), **MÚSICA** (player, rádio, biblioteca, downloads), **JOGOS** (biblioteca, backlog, horas jogadas, emuladores), **TERMINAL** (fonte, cores, prompt e saudação do kitty; animações, janelas e teclado do Hyprland), **DISPOSITIVOS** (impressora, áudio, monitores, controle, pendrive, Bluetooth e testes rápidos do hardware), **ENVIAR** (manda arquivos para uma pasta, o celular ou um servidor) e **IA** (conversa, prompts e modelos do ollama, local); as duas últimas ficam desligadas até você ligar.
+Ele tem oito seções: **SISTEMA** (wallpaper, cores, atalhos, bloqueio, backups), **MÚSICA** (player, rádio, biblioteca, downloads), **JOGOS** (biblioteca, backlog, horas jogadas, emuladores), **TERMINAL** (fonte, cores, prompt e saudação do kitty; animações, janelas e teclado do Hyprland), **DISPOSITIVOS** (impressora, áudio, monitores, controle, pendrive, Bluetooth e testes rápidos do hardware), **ENVIAR** (manda arquivos para uma pasta, o celular ou um servidor), **IA** (conversa, prompts e modelos do ollama, local) e **MENUS** (lançador, painel rápido e notificações fora da janela); as três últimas ficam desligadas até você ligar.
 As cores de tudo (LW, terminal, barra, Neovim, tela de login) saem do wallpaper, e a fonte é JetBrains Mono em todo canto.
 Por trás da janela tem o comando `lw`: cada botão do app é um `lw alguma-coisa --json`, então tudo também funciona pelo terminal.
 Nada aqui mexe em boot, partição, senha ou driver: é só configuração e código do usuário.
@@ -26,6 +26,8 @@ Nada aqui mexe em boot, partição, senha ou driver: é só configuração e có
 | DISPOSITIVOS | DISPOSITIVOS · HARDWARE |
 | ![ENVIAR](docs/prints/enviar.png) | ![IA: chat](docs/prints/ia-chat.png) |
 | ENVIAR | IA · CHAT |
+| ![MENUS: lançador](docs/prints/menus-lancador.png) | ![MENUS: painel rápido](docs/prints/menus-painel.png) |
+| MENUS · LANÇADOR | MENUS · PAINEL RÁPIDO |
 
 Os prints são gerados sem tela, com dados inventados (músicas, jogos e wallpapers de mentira). Para gerar de novo:
 
@@ -170,6 +172,7 @@ O código do projeto nunca é restaurado por esses comandos: para isso use o git
 | [DISPOSITIVOS](modules/devices/README.md) | `lw devices` | impressora, áudio, monitores, controle e pendrive; Bluetooth; testes rápidos de CPU, GPU, RAM, disco e rede com histórico |
 | [ENVIAR](modules/send/README.md) | `lw enviar` | arrasta um arquivo e manda para uma pasta (local ou samba montado), o celular (KDE Connect) ou um servidor (rsync); o que o celular manda cai numa pasta escolhida |
 | [IA](modules/ai/README.md) | `lw ia` | conversa, prompts salvos e modelos do ollama, rodando na máquina; todo pedido passa por uma fila do lw, que a tela PROCESSOS mostra |
+| [MENUS](modules/menus/README.md) | `lw menus` | lançador de apps, painel rápido e central de notificações num Quickshell à parte (`lw menu run`), para trocar os do Noctalia à mão |
 
 Ligar ou desligar um módulo (vale na próxima abertura do LW):
 
@@ -363,7 +366,7 @@ Um `[ WARN ]` costuma se resolver com `lw sync` (reaplica wallpaper, paleta, blo
 
 ```
 gui/        o app LW: shell.qml, Theme.qml e as telas
-  screens/  SISTEMA     player/  MÚSICA     arcade/  JOGOS     terminal/  TERMINAL     devices/  DISPOSITIVOS     send/  ENVIAR     ai/  IA     components/
+  screens/  SISTEMA     player/  MÚSICA     arcade/  JOGOS     terminal/  TERMINAL     devices/  DISPOSITIVOS     send/  ENVIAR     ai/  IA     menus/  MENUS     components/
 extras/     o comando lw (rice.py, cli.py, cmd_*.py) e a lógica de cada parte
 modules/    um manifesto (module.toml) e um README por módulo
 config/     hypr, waybar, kitty, fish, nvim, yazi, nemo, cliamp, fastfetch, greeter
