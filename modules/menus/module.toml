@@ -1,0 +1,114 @@
+# Manifesto do módulo MENUS (contrato em docs/modulos.md).
+# Lançador, painel rápido e notificações fora da janela do LW: um segundo Quickshell (gui/menus.qml),
+# aberto por `lw menu run`. Nasce desligado e não substitui nada sozinho: a troca do Noctalia e dos
+# atalhos está em modules/menus/README.md, para fazer à mão.
+id = "menus"
+name = "MENUS"
+description = "Lançador de apps, painel rápido e notificações, no lugar dos do Noctalia."
+order = 80
+default = false                 # novo: só aparece para quem ligar (lw modules enable menus)
+required = false
+
+[gui]
+folder = "menus"
+hook = "MenusModule.qml"
+screens = [
+    { name = "MENUS", file = "MenusScreen.qml" },
+]
+
+[commands]
+handler = "cmd_menus"
+names = ["menu"]
+open = "menus"                  # `lw menus` = `lw gui menus`
+
+[[dependency]]
+command = "busctl"
+package = "systemd"
+optional = true
+why = "saber quem é o servidor de notificações (sem ele, os menus nunca ligam o servidor)"
+
+[[dependency]]
+command = "nmcli"
+package = "networkmanager"
+optional = true
+why = "Wi-Fi e a linha de rede do painel"
+
+[[dependency]]
+command = "bluetoothctl"
+package = "bluez-utils"
+optional = true
+why = "Bluetooth no painel"
+
+[[dependency]]
+command = "wpctl"
+package = "wireplumber"
+optional = true
+why = "volume e microfone no painel"
+
+[[dependency]]
+command = "pactl"
+package = "libpulse"
+optional = true
+why = "trocar a saída de áudio no painel"
+
+[[dependency]]
+command = "brightnessctl"
+package = "brightnessctl"
+optional = true
+why = "brilho no painel (só com tela que tenha backlight)"
+
+[[dependency]]
+command = "hyprsunset"
+package = "hyprsunset"
+optional = true
+why = "luz noturna no painel"
+
+[[dependency]]
+command = "playerctl"
+package = "playerctl"
+optional = true
+why = "o que toca no cliamp, no painel"
+
+[[dependency]]
+command = "fd"
+package = "fd"
+optional = true
+why = "busca de arquivos rápida no lançador (sem ele, uma varredura com limite)"
+
+[[dependency]]
+command = "wl-copy"
+package = "wl-clipboard"
+optional = true
+why = "copiar o resultado das contas (=) no lançador"
+
+[config.launcher]
+default = true
+description = "O processo dos menus tem o lançador (lw menu launcher)"
+
+[config.panel]
+default = true
+description = "O processo dos menus tem o painel rápido (lw menu panel)"
+
+[config.notifications]
+default = true
+description = "O processo dos menus é o servidor de notificações, se nenhum outro for"
+
+[config.file_dirs]
+default = ["~"]
+description = "Pastas onde o lançador procura arquivos (/ ou 3 letras sem prefixo)"
+
+[config.web]
+default = "https://duckduckgo.com/?q="
+description = "Endereço da busca na web (!); o texto vai no fim"
+
+[config.night_temp]
+default = 4500
+description = "Temperatura da luz noturna, em kelvin (hyprsunset -t)"
+
+[config.toast_seconds]
+default = 5
+description = "Quanto tempo um toast fica na tela (crítica fica até fechar)"
+
+[config.history]
+default = 100
+description = "Quantas notificações a central guarda"

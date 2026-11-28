@@ -586,7 +586,7 @@ class Launcher(unittest.TestCase):
         ops, launch = self.press('games')
         launch.assert_called_once()
         self.assertEqual({m['id']:m['enabled'] for m in self.given},
-                         {'system':True,'music':False,'games':True,'terminal':True,'devices':True,'send':False,'ai':False})
+                         {'system':True,'music':False,'games':True,'terminal':True,'devices':True,'send':False,'ai':False,'menus':False})
 
     def test_a_module_turned_on_with_the_window_open_asks_to_reopen(self):
         for hidden in ('no','yes'):
@@ -605,7 +605,7 @@ class Launcher(unittest.TestCase):
             self.assertEqual(cli.main(['modules','list','--json']),0)
         result = json.loads(out.getvalue())
         self.assertEqual((result['ok'],result['action'],result['data']),(True,'modules list',given))
-        self.assertEqual([m['id'] for m in given],['system','music','games','terminal','devices','send','ai'])
+        self.assertEqual([m['id'] for m in given],['system','music','games','terminal','devices','send','ai','menus'])
         self.assertEqual(given[0]['screens'][0],{'name':'WALLPAPERS','file':'WallpaperScreen.qml'})
         self.assertIn('dir',given[1]['config'])
 
@@ -635,12 +635,13 @@ class Modules(unittest.TestCase):
         data = self.call('modules','list')[1]['data']
         self.assertEqual([(m['id'],m['enabled'],m['required']) for m in data],
                          [('system',True,True),('music',True,False),('games',False,False),('terminal',True,False),('devices',True,False),
-                          ('send',False,False),('ai',False,False)])
+                          ('send',False,False),('ai',False,False),('menus',False,False)])
         out = self.run_cli('modules','list')[1].splitlines()
         self.assertEqual([line.split() for line in out],[['ligado','sistema','SISTEMA','(obrigatório)'],
                                                          ['ligado','musica','MÚSICA'],['desligado','jogos','JOGOS'],
                                                          ['ligado','terminal','TERMINAL'],['ligado','dispositivos','DISPOSITIVOS'],
-                                                         ['desligado','enviar','ENVIAR'],['desligado','ia','IA']])
+                                                         ['desligado','enviar','ENVIAR'],['desligado','ia','IA'],
+                                                     ['desligado','menus','MENUS']])
 
     def test_disable_and_enable_by_id_or_name(self):
         code, result = self.call('modules','disable','MÚSICA')
@@ -667,7 +668,8 @@ class Modules(unittest.TestCase):
                 'terminal':'módulo TERMINAL desligado · lw modules enable terminal',
                 'devices':'módulo DISPOSITIVOS desligado · lw modules enable dispositivos',
                 'send':'módulo ENVIAR desligado · lw modules enable enviar',
-                'ai':'módulo IA desligado · lw modules enable ia'}
+                'ai':'módulo IA desligado · lw modules enable ia',
+                'menus':'módulo MENUS desligado · lw modules enable menus'}
         with patch.object(cli.importlib,'import_module') as load:
             for command, owner in cli.modules.owners().items():
                 if owner == 'system':
@@ -2273,6 +2275,280 @@ class Ai(unittest.TestCase):
         (self.home/'.config/lw/config.toml').write_text('')
         code, result = self.call('ai', 'status')
         self.assertEqual((code, result['error']['message']), (1, 'módulo IA desligado · lw modules enable ia'))
+
+
+MENUS_CONFIG = """[modules]
+menus = true
+
+[menus]
+file_dirs = ["~/docs"]
+history = 3
+"""
+DESKTOP = """[Desktop Entry]
+Type=Application
+Name={name}
+Name[pt_BR]={name_pt}
+Comment={about}
+Exec={exec}
+{extra}
+[Desktop Action Nova]
+Name=Janela nova
+Exec=nao-use-esta
+"""
+
+
+class Menus(unittest.TestCase):
+    """lw menu … (módulo MENUS) com .desktop, programas falsos e um HOME temporário. Nada encosta na sessão."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.bin = self.home/'bin'
+        self.bin.mkdir()
+        self.calls = self.home/'calls.txt'
+        self.system = self.home/'usr/share'
+        env = patch.dict(os.environ, {'HOME': str(self.home), 'XDG_CONFIG_HOME': str(self.home/'.config'),
+                                      'XDG_DATA_HOME': str(self.home/'.local/share'), 'XDG_DATA_DIRS': str(self.system),
+                                      'XDG_STATE_HOME': str(self.home/'state'), 'XDG_CURRENT_DESKTOP': 'Hyprland',
+                                      'LANG': 'pt_BR.UTF-8', 'PATH': str(self.bin)})
+        env.start()
+        self.addCleanup(env.stop)
+        (self.home/'.config/lw').mkdir(parents=True)
+        (self.home/'.config/lw/config.toml').write_text(MENUS_CONFIG)
+        self.app('editor.desktop', 'Text Editor', 'Editor de texto', 'Escreve', 'gedit %U')
+        self.app('calc.desktop', 'Calculator', 'Calculadora', 'Contas', 'gnome-calculator')
+        self.app('btop.desktop', 'btop', 'btop', 'Monitor', 'btop', 'Terminal=true')
+        self.app('escondido.desktop', 'Hidden', 'Escondido', '', 'x', 'NoDisplay=true')
+        self.app('kde.desktop', 'KDE only', 'Só KDE', '', 'x', 'OnlyShowIn=KDE;')
+        self.app('falta.desktop', 'Missing', 'Sem programa', '', 'x', 'TryExec=nao-existe')
+        # O do usuário vale por cima do do sistema.
+        self.app('calc.desktop', 'Calc', 'Minha calculadora', 'Contas', 'qalculate-gtk', base=self.home/'.local/share')
+        (self.home/'docs/.oculto').mkdir(parents=True)
+        (self.home/'docs/notas.md').write_text('')
+        (self.home/'docs/.oculto/notas-velhas.md').write_text('')
+        self.spawned = []
+        spawn = patch('menus.spawn', side_effect=lambda argv: self.spawned.append(argv))
+        spawn.start()
+        self.addCleanup(spawn.stop)
+        import menus
+        self.menus = menus
+
+    def app(self, file, name, name_pt, about, exec, extra='', base=None):
+        folder = (base or self.system)/'applications'
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder/file).write_text(DESKTOP.format(name=name, name_pt=name_pt, about=about, exec=exec, extra=extra))
+
+    def fake(self, name, table):
+        (self.bin/name).write_text(DEVICE_FAKE.format(python=sys.executable, calls=str(self.calls), name=name, table=table))
+        (self.bin/name).chmod(0o755)
+
+    def call(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            code = cli.main(list(argv) + ['--json'])
+        return code, json.loads(out.getvalue())
+
+    def data(self, *argv):
+        code, result = self.call(*argv)
+        self.assertEqual((code, result['ok']), (0, True), result)
+        return result['data']
+
+    def ran(self):
+        return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def titles(self, text):
+        return [(i['group'], i['title']) for i in self.data('menu', 'search', text)['items']]
+
+    def test_the_launcher_lists_the_desktop_files_that_would_show(self):
+        found = self.menus.apps()
+        self.assertEqual(sorted(found), ['btop.desktop', 'calc.desktop', 'editor.desktop'])
+        self.assertEqual((found['calc.desktop']['name'], found['calc.desktop']['exec']), ('Minha calculadora', ['qalculate-gtk']))
+        self.assertEqual(found['editor.desktop']['exec'], ['gedit'])
+        self.assertTrue(found['btop.desktop']['terminal'])
+        self.assertEqual(self.titles(''), [('APPS', 'btop'), ('APPS', 'Editor de texto'), ('APPS', 'Minha calculadora')])
+        self.assertEqual(self.titles('edi')[0], ('APPS', 'Editor de texto'))
+
+    def test_what_was_opened_comes_first_as_recent(self):
+        self.data('menu', 'open', 'app:calc.desktop')
+        self.data('menu', 'open', 'app:btop.desktop')
+        self.assertEqual(self.spawned, [['qalculate-gtk'], ['kitty', '-e', 'btop']])
+        self.assertEqual(self.titles('')[:2], [('RECENTES', 'btop'), ('RECENTES', 'Minha calculadora')])
+        uso = json.loads((self.home/'.local/share/lw/menus/uso.json').read_text())
+        self.assertEqual(uso['app:calc.desktop']['count'], 1)
+
+    def test_uwsm_launches_the_desktop_id_when_it_exists(self):
+        self.fake('uwsm', {'*': (0, '')})
+        self.data('menu', 'open', 'app:editor.desktop')
+        self.assertEqual(self.spawned, [['uwsm', 'app', '--', 'editor.desktop']])
+
+    def test_the_prefixes_change_what_is_searched(self):
+        found = self.data('menu', 'search', '>doc')
+        self.assertEqual(found['mode'], 'COMANDO')
+        self.assertIn(('COMANDOS DO LW', 'lw doctor'), [(i['group'], i['title']) for i in found['items']])
+        sums = self.data('menu', 'search', '=2^10+1,5*2')
+        self.assertEqual((sums['mode'], sums['items'][0]['preview']['big'], sums['items'][0]['id']), ('CONTA', '1027', 'calc:2^10+1,5*2'))
+        bad = self.data('menu', 'search', "=__import__('os').system('x')")['items'][0]
+        self.assertEqual((bad['id'], bad['preview']['line']), ('', 'não sei fazer essa conta'))
+        self.assertEqual(self.data('menu', 'search', '=1/0')['items'][0]['preview']['line'], 'divisão por zero')
+        self.assertEqual(self.data('menu', 'search', '=9**9**9')['items'][0]['preview']['line'], 'número grande demais')
+        web = self.data('menu', 'search', '!gatos pretos')
+        self.assertEqual((web['mode'], web['items'][0]['id']), ('WEB', 'web:gatos pretos'))
+        self.assertIn('https://duckduckgo.com/?q=gatos%20pretos', web['items'][0]['preview']['cmd'])
+        files = self.data('menu', 'search', '/notas')
+        # Sem fd: a varredura pula as pastas ocultas.
+        self.assertEqual([i['id'] for i in files['items']], ['file:' + str(self.home/'docs/notas.md')])
+        self.assertEqual(files['items'][0]['sub'], '~/docs')
+        self.assertEqual(self.titles('zzzz'), [('NADA ENCONTRADO', 'buscar "zzzz" na web')])
+
+    def test_opening_files_sums_and_the_web(self):
+        path = str(self.home/'docs/notas.md')
+        self.data('menu', 'open', 'file:' + path)
+        self.data('menu', 'open', 'file:' + path, '--how', 'editor')
+        self.data('menu', 'open', 'file:' + path, '--how', 'folder')
+        self.data('menu', 'open', 'web:a b')
+        self.assertEqual(self.spawned, [['xdg-open', path], ['kitty', '-e', 'nvim', path], ['xdg-open', str(self.home/'docs')],
+                                        ['xdg-open', 'https://duckduckgo.com/?q=a%20b']])
+        code, result = self.call('menu', 'open', 'calc:2*3')
+        self.assertEqual((code, result['error']['code']), (1, 'not_found'))
+        self.fake('wl-copy', {'*': (0, '')})
+        self.assertEqual(self.data('menu', 'open', 'calc:2*3'), {'copied': '6'})
+        self.assertEqual(self.ran(), ['wl-copy -- 6'])
+        code, result = self.call('menu', 'open', 'file:' + str(self.home/'sumiu.txt'))
+        self.assertEqual((code, result['error']['message']), (1, 'não existe mais: ~/sumiu.txt'))
+
+    def quick_fakes(self):
+        self.fake('nmcli', {'-t -f WIFI radio': (0, 'disabled\n'), '-t -f TYPE,STATE,CONNECTION device': (0, 'ethernet:connected:Cabo casa\nwifi:unavailable:\n'),
+                            '*': (0, '')})
+        self.fake('bluetoothctl', {'show': (0, 'Controller AA\n\tPowered: yes\n'), 'devices Connected': (0, 'Device AC:80 Fone WH\n'), '*': (0, '')})
+        self.fake('wpctl', {'get-volume @DEFAULT_AUDIO_SOURCE@': (0, 'Volume: 0.80 [MUTED]\n'), 'get-volume @DEFAULT_AUDIO_SINK@': (0, 'Volume: 0.55\n'),
+                            '*': (0, '')})
+        self.fake('brightnessctl', {'-m': (1, 'no backlight')})
+        self.fake('pactl', {'-f json list sinks': (0, json.dumps([{'name': 'caixa', 'description': 'Caixa de som'}, {'name': 'fone', 'description': 'Fone'}])),
+                            'get-default-sink': (0, 'fone\n'), '*': (0, '')})
+        self.fake('playerctl', {'-p cliamp metadata*': (0, 'Playing\tEstrela\tBanda\t30000000\t120000000\n'), '*': (0, '')})
+        self.fake('hyprctl', {'-j getoption animations:enabled': (0, '{"option": "animations:enabled", "int": 1}'), '*': (0, '')})
+
+    def test_the_panel_reads_each_program(self):
+        self.quick_fakes()
+        (self.home/'bat/BAT0').mkdir(parents=True)
+        (self.home/'bat/BAT0/capacity').write_text('80\n')
+        (self.home/'bat/BAT0/status').write_text('Charging\n')
+        with patch('menus.POWER', self.home/'bat'), patch('menus.procs', return_value=[]):
+            info = self.data('menu', 'quick')
+        toggles = {t['id']: (t['ready'], t['on'], t['text']) for t in info['toggles']}
+        self.assertEqual(toggles, {'wifi': (True, False, 'off · cabo ligado'), 'bluetooth': (True, True, 'Fone WH'),
+                                   'dnd': (True, False, 'off'), 'night': (False, False, 'desligada'),
+                                   'mic': (True, False, 'mudo'), 'game': (True, False, 'off')})
+        self.assertEqual(info['volume'], {'ready': True, 'value': 55, 'muted': False})
+        self.assertEqual(info['brightness'], {'ready': False, 'value': 0})
+        self.assertEqual([(s['name'], s['default']) for s in info['sinks']], [('caixa', False), ('fone', True)])
+        self.assertEqual(info['player'], {'ready': True, 'playing': True, 'title': 'Estrela', 'artist': 'Banda', 'progress': 25})
+        self.assertEqual((info['battery'], info['network']), ('bateria 80% · carregando', 'rede: cabo · Cabo casa'))
+
+    def test_the_panel_changes_go_to_the_right_program(self):
+        self.quick_fakes()
+        for key, value in (('wifi', 'on'), ('bluetooth', 'off'), ('mic', 'on'), ('volume', '120'), ('sink', 'caixa')):
+            self.data('menu', 'set', key, value)
+        self.assertEqual([c for c in self.ran() if 'get' not in c and 'list' not in c],
+                         ['nmcli radio wifi on', 'bluetoothctl power off', 'wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0',
+                          'wpctl set-volume @DEFAULT_AUDIO_SINK@ 100%', 'pactl set-default-sink caixa'])
+        code, result = self.call('menu', 'set', 'sink', 'outra')
+        self.assertEqual((code, result['error']['message']), (1, 'saída de áudio desconhecida: outra'))
+        code, result = self.call('menu', 'set', 'wifi', 'talvez')
+        self.assertEqual((code, result['error']['code']), (1, 'invalid'))
+        self.data('menu', 'media', 'next')
+        self.assertEqual(self.ran()[-1], 'playerctl -p cliamp next')
+
+    def test_game_mode_turns_animations_off_and_gives_them_back(self):
+        self.quick_fakes()
+        self.data('menu', 'set', 'game', 'on')
+        self.assertEqual(self.ran()[-1], 'hyprctl keyword animations:enabled 0')
+        self.assertTrue(self.data('menu', 'notif', 'list')['dnd'])
+        self.assertFalse(self.data('menu', 'notif', 'add', '--app', 'x', '--summary', 'segura')['show'])
+        self.data('menu', 'set', 'game', 'off')
+        self.assertEqual(self.ran()[-1], 'hyprctl keyword animations:enabled 1')
+        self.assertFalse(self.data('menu', 'notif', 'list')['dnd'])
+
+    def test_reboot_and_poweroff_need_yes(self):
+        self.fake('systemctl', {'*': (0, '')})
+        code, result = self.call('menu', 'power', 'reboot')
+        self.assertEqual((code, result['error']['message'], self.ran()), (1, 'reboot precisa de --yes', []))
+        self.data('menu', 'power', 'poweroff', '--yes')
+        self.data('menu', 'power', 'suspend')
+        self.fake('noctalia', {'*': (0, '')})
+        self.data('menu', 'power', 'lock')
+        self.assertEqual(self.ran(), ['systemctl poweroff', 'systemctl suspend', 'noctalia msg session lock'])
+
+    def test_do_not_disturb_holds_toasts_but_not_critical_ones(self):
+        self.assertTrue(self.data('menu', 'notif', 'add', '--app', 'cliamp', '--summary', 'Tocando')['show'])
+        self.data('menu', 'set', 'dnd', 'on')
+        self.assertFalse(self.data('menu', 'notif', 'add', '--app', 'cliamp', '--summary', 'Outra')['show'])
+        self.assertTrue(self.data('menu', 'notif', 'add', '--app', 'lw doctor', '--summary', 'Bateria', '--urgency', '2')['show'])
+        self.data('menu', 'notif', 'add', '--app', 'JOGOS', '--summary', 'Baixou')
+        found = self.data('menu', 'notif', 'list')
+        # history = 3: a mais velha saiu.
+        self.assertEqual((found['dnd'], found['total']), (True, 3))
+        self.assertEqual([(g['app'], [i['summary'] for i in g['items']]) for g in found['groups']],
+                         [('JOGOS', ['Baixou']), ('lw doctor', ['Bateria']), ('cliamp', ['Outra'])])
+        self.assertEqual(self.data('menu', 'notif', 'clear', '--app', 'cliamp'), {'removed': 1, 'left': 2})
+        self.assertEqual(self.data('menu', 'notif', 'clear'), {'removed': 2, 'left': 0})
+
+    def test_status_only_reads_noctalia_and_the_shortcuts(self):
+        hypr = self.home/'.config/hypr/config'
+        hypr.mkdir(parents=True)
+        binds = ('local noctCall = "noctalia msg "\n'
+                 'hl.bind(mainMod .. " + Space",      hl.dsp.exec_cmd(noctCall .. "panel-toggle launcher"))\n'
+                 'hl.bind(mainMod .. " + CONTROL + Space",    hl.dsp.exec_cmd(noctCall .. "panel-toggle session"))\n'
+                 'hl.bind(mainMod .. " + ALT + Space", hl.dsp.window.float({ action = "toggle" }))\n'
+                 'hl.bind(mainMod .. " + CONTROL + Right", hl.dsp.focus({ workspace = "m+1" }))\n'
+                 'hl.bind(mainMod .. " + S", hl.dsp.workspace.toggle_special())\n'
+                 'hl.bind("SUPER + BackSpace", hl.dsp.exec_cmd("lw gui"))\n'
+                 '-- hl.bind("SUPER + Space", hl.dsp.exec_cmd("lw menu launcher"))\n')
+        (hypr/'binds.lua').write_text(binds)
+        (self.home/'.config/noctalia').mkdir()
+        (self.home/'.config/noctalia/config.toml').write_text('[notification]\nenable_daemon = true\n')
+        self.fake('busctl', {'--user status org.freedesktop.Notifications': (0, 'PID=1042\nPPID=1\nComm=noctalia\n')})
+        info = self.data('menu', 'status')
+        self.assertEqual((info['running'], info['owner'], info['ours']), (False, {'pid': 1042, 'program': 'noctalia'}, False))
+        self.assertEqual([(b['keys'], b['file'], b['line'], b['ours']) for b in info['binds']],
+                         [('SUPER+Espaço', '~/.config/hypr/config/binds.lua', 2, False),
+                          ('SUPER+CTRL+Espaço', '~/.config/hypr/config/binds.lua', 3, False)])
+        self.assertEqual([(s['id'], s['done']) for s in info['switch']],
+                         [('noctalia', False), ('launcher', False), ('panel', False), ('autostart', False)])
+        self.assertEqual(self.ran(), ['busctl --user status org.freedesktop.Notifications'])
+        self.assertEqual((hypr/'binds.lua').read_text(), binds)
+        # Feita a troca, a lista fica toda marcada.
+        (hypr/'binds.lua').write_text('hl.bind("SUPER + Space", hl.dsp.exec_cmd("lw menu launcher"))\n'
+                                      'hl.bind("SUPER + CONTROL + Space", hl.dsp.exec_cmd("lw menu panel"))\n'
+                                      'hl.exec_cmd("lw menu run")\n')
+        (self.home/'.config/noctalia/config.toml').write_text('[notification]\nenable_daemon = false\n')
+        self.fake('busctl', {'*': (1, 'Unit name org.freedesktop.Notifications not found')})
+        self.assertEqual([s['done'] for s in self.data('menu', 'status')['switch']], [True, True, True, True])
+
+    def test_run_never_makes_a_second_notification_server(self):
+        self.fake('qs', {'list --all': (0, '')})
+        self.fake('busctl', {'--user status org.freedesktop.Notifications': (0, 'PID=1042\nComm=noctalia\n')})
+        with patch('menus.daemon') as popen:
+            code, result = self.call('menu', 'run')
+        self.assertEqual((code, result['data']), (0, {'started': True, 'running': True, 'notifications': False}))
+        self.assertIn('noctalia já é o servidor de notificações', result['warnings'][0])
+        argv, env = popen.call_args.args
+        self.assertEqual((argv[:3], env['LW_MENUS_NOTIFY'], env['LW_MENUS_TOAST']), (['qs', '-n', '-d'], '0', '5'))
+        self.fake('busctl', {'*': (1, 'not found')})
+        with patch('menus.daemon') as popen:
+            code, result = self.call('menu', 'run')
+        self.assertEqual((result['data']['notifications'], result['warnings'], popen.call_args.args[1]['LW_MENUS_NOTIFY']), (True, [], '1'))
+
+    def test_a_part_turned_off_does_not_open(self):
+        with open(self.home/'.config/lw/config.toml', 'a') as conf:
+            conf.write('launcher = false\n')
+        code, result = self.call('menu', 'launcher')
+        self.assertEqual((code, result['error']['message']), (1, 'launcher desligado em [menus] no config.toml'))
+
+    def test_the_module_off_refuses_its_commands(self):
+        (self.home/'.config/lw/config.toml').write_text('')
+        code, result = self.call('menu', 'status')
+        self.assertEqual((code, result['error']['message']), (1, 'módulo MENUS desligado · lw modules enable menus'))
 
 if __name__ == '__main__':
     unittest.main()

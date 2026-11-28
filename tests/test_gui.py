@@ -642,6 +642,18 @@ class Sections(Window):
         log = (self.home/'log').read_text().splitlines()
         self.assertEqual([l for l in log if '@ai/' in l], [])
 
+    def test_menus_shows_who_serves_notifications_without_touching_anything(self):
+        conf = self.home/'.config/lw/config.toml'
+        conf.parent.mkdir(parents=True)
+        conf.write_text('[modules]\nmenus = true\n')
+        self.program('busctl', '#!/bin/sh\nprintf "PID=1042\\nComm=noctalia\\n"\n')
+        self.open('menus')
+        self.assertEqual(self.state()['screen'], 'MENUS')
+        self.until(lambda: self.state().get('menusOwner') == 'noctalia')
+        self.assertFalse(self.state()['menusRunning'])
+        log = (self.home/'log').read_text().splitlines()
+        self.assertEqual([l for l in log if '@menus/' in l], [])
+
     def test_the_window_is_fullscreen_unless_the_config_says_no(self):
         conf = self.home/'.config/lw/config.toml'
         conf.parent.mkdir(parents=True)
@@ -716,6 +728,129 @@ class Sections(Window):
         self.assertEqual((run.returncode, run.stderr), (1, 'lw: módulo MÚSICA desligado · lw modules enable musica\n'))
         self.until(lambda: 'MÚSICA desligado' in self.state()['message'])
         self.assertEqual(self.state()['section'], 'system')
+
+
+# O D-Bus dos testes de MENUS: privado e sem pasta de serviços, para nenhum servidor de notificações
+# de verdade (Plasma, Noctalia) ser ativado nele.
+BUS_CONF = """<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
+<busconfig><type>session</type><listen>unix:tmpdir={tmp}</listen>
+<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy>
+</busconfig>
+"""
+# Os programas que o painel e o lançador chamam: todos falsos, cada chamada anotada.
+RECORD = '#!/bin/sh\necho "$(basename "$0") $*" >> {calls}\n'
+
+
+@unittest.skipUnless(shutil.which('qs') and shutil.which('dbus-daemon') and shutil.which('notify-send'),
+                     'precisa do Quickshell, do dbus-daemon e do notify-send')
+class MenusProcess(Window):
+    """O processo dos menus (gui/menus.qml) offscreen, com um D-Bus só dele: o servidor, os toasts e o lançador."""
+    def setUp(self):
+        super().setUp()
+        self.calls = self.home/'calls.txt'
+        for name in ('nmcli', 'bluetoothctl', 'wpctl', 'pactl', 'brightnessctl', 'hyprsunset', 'playerctl', 'hyprctl',
+                     'systemctl', 'loginctl', 'uwsm', 'xdg-open', 'kitty', 'wl-copy', 'nemo', 'fd', 'code'):
+            self.program(name, RECORD.format(calls=self.calls))
+        apps = self.home/'share/applications'
+        apps.mkdir(parents=True)
+        (apps/'editor.desktop').write_text('[Desktop Entry]\nType=Application\nName=Editor de texto\nExec=gedit %U\n')
+        conf = self.home/'.config/lw/config.toml'
+        conf.parent.mkdir(parents=True)
+        conf.write_text('[modules]\nmenus = true\n')
+        (self.home/'bus.conf').write_text(BUS_CONF.format(tmp=self.home))
+        self.bus = subprocess.Popen(['dbus-daemon', '--config-file', str(self.home/'bus.conf'), '--nofork', '--print-address=1'],
+                                    stdout=subprocess.PIPE, text=True)
+        self.addCleanup(self.stop_bus)
+        self.env.update(DBUS_SESSION_BUS_ADDRESS=self.bus.stdout.readline().strip(), XDG_DATA_DIRS=str(self.home/'share'),
+                        XDG_DATA_HOME=str(self.home/'.local/share'), LW_MENUS_TOAST='30')
+
+    def stop_bus(self):
+        self.bus.kill()
+        self.bus.wait()
+        self.bus.stdout.close()
+
+    def start(self, notify='1'):
+        log = open(self.home/'log', 'w')
+        self.addCleanup(log.close)
+        self.qs = subprocess.Popen(['qs', '-p', str(ROOT/'gui/menus.qml')], env=dict(self.env, LW_MENUS_NOTIFY=notify),
+                                   stdout=log, stderr=subprocess.STDOUT)
+        self.addCleanup(self.close)
+        self.until(lambda: self.ipc('ping').strip() == 'pong')
+
+    def ipc(self, *args):
+        return subprocess.run(['qs', 'ipc', '--pid', str(self.qs.pid), 'call', 'menus', *args], env=self.env,
+                              capture_output=True, text=True, timeout=10).stdout
+
+    def notify(self, *args):
+        sender = subprocess.Popen(['notify-send', *args], env=self.env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        self.addCleanup(sender.stdout.close)
+        self.addCleanup(lambda: sender.poll() is None and (sender.kill(), sender.wait()))
+        return sender
+
+    def history(self):
+        path = self.home/'.local/share/lw/menus/notificacoes.json'
+        return [n['summary'] for n in json.loads(path.read_text())] if path.exists() else []
+
+    def ran(self):
+        return self.calls.read_text().splitlines() if self.calls.exists() else []
+
+    def test_a_notification_becomes_a_toast_with_its_action_and_goes_to_history(self):
+        self.start()
+        sender = self.notify('-a', 'JOGOS', 'Download terminou', 'Demo · 1,2 GB', '-A', 'jogar=JOGAR', '-A', 'depois=depois')
+        self.until(lambda: self.state().get('toasts'))
+        self.assertEqual(self.state()['toasts'], [{'app': 'JOGOS', 'summary': 'Download terminou', 'critical': False,
+                                                   'actions': ['JOGAR', 'depois']}])
+        self.assertEqual(self.history(), ['Download terminou'])
+        # A ação volta para quem mandou (o notify-send imprime o nome dela).
+        self.ipc('act', 'act', '0')
+        self.assertEqual(sender.communicate(timeout=10)[0].strip(), 'jogar')
+        self.assertEqual(self.state()['toasts'], [])
+
+    def test_do_not_disturb_holds_the_toast_but_keeps_the_history(self):
+        self.start()
+        subprocess.run([sys.executable, str(ROOT/'extras/rice.py'), 'menu', 'set', 'dnd', 'on', '--json'], env=self.env,
+                       capture_output=True, timeout=20)
+        self.notify('-a', 'cliamp', 'Tocando agora').wait(timeout=10)
+        self.until(lambda: self.history() == ['Tocando agora'])
+        time.sleep(0.5)
+        self.assertEqual(self.state()['toasts'], [])
+        self.notify('-a', 'lw doctor', '-u', 'critical', 'Bateria do fone em 10%').wait(timeout=10)
+        self.until(lambda: self.state().get('toasts'))
+        self.assertTrue(self.state()['toasts'][0]['critical'])
+        # Abrir a central limpa os toasts e mostra o histórico por app.
+        self.assertEqual(self.ipc('toggle', 'center').strip(), 'center')
+        self.until(lambda: self.state()['center']['total'] == 2)
+        self.assertEqual(([g['app'] for g in self.state()['center']['groups']], self.state()['toasts']), (['lw doctor', 'cliamp'], []))
+
+    def test_without_the_name_free_there_is_no_server(self):
+        self.start(notify='0')
+        found = subprocess.run(['busctl', '--user', 'status', 'org.freedesktop.Notifications'], env=self.env,
+                               capture_output=True, text=True, timeout=10)
+        self.assertNotEqual(found.returncode, 0)
+        self.assertFalse(self.state()['notify'])
+
+    def test_the_launcher_searches_and_opens_through_lw(self):
+        self.start()
+        self.assertEqual(self.ipc('toggle', 'launcher').strip(), 'launcher')
+        self.ipc('act', 'type', 'edi')
+        self.until(lambda: ['APPS', 'Editor de texto'] in self.state()['launcher']['items'])
+        self.ipc('act', 'type', '=6*7')
+        self.until(lambda: self.state()['launcher']['mode'] == 'CONTA')
+        self.ipc('act', 'type', 'edi')
+        self.until(lambda: self.state()['launcher']['items'][:1] == [['APPS', 'Editor de texto']])
+        self.ipc('act', 'enter', '')
+        self.until(lambda: self.state()['open'] == '')
+        self.until(lambda: 'uwsm app -- editor.desktop' in self.ran())
+        # O painel lê o estado pelo lw (com os programas falsos, quase tudo some).
+        self.assertEqual(self.ipc('toggle', 'panel').strip(), 'panel')
+        self.until(lambda: self.state()['panel']['loaded'])
+        self.assertEqual([t[0] for t in self.state()['panel']['toggles']], ['wifi', 'bluetooth', 'dnd', 'night', 'mic', 'game'])
+        self.ipc('act', 'flip', '2')
+        self.until(lambda: json.loads((self.home/'.local/share/lw/menus/estado.json').read_text()).get('dnd') if
+                   (self.home/'.local/share/lw/menus/estado.json').exists() else False)
+        log = (self.home/'log').read_text().splitlines()
+        self.assertEqual([l for l in log if '@menus' in l], [])
 
 
 if __name__ == '__main__':
