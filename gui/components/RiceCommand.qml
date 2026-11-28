@@ -32,7 +32,7 @@ Process {
         try {
             parsed = JSON.parse(out.text);
         } catch (error) {
-            failed(err.text.trim() || "rice exited " + code + " without JSON");
+            failed(err.text.trim() || "lw exited " + code + " without JSON");
             return;
         }
         // doctor --json is a bare list and exits 1 on FAIL findings, which is valid data.

@@ -73,6 +73,13 @@ class Envelope(unittest.TestCase):
         self.assertFalse(result['ok'])
         self.assertEqual(result['error']['stderr'],'socket gone')
 
+    def test_failure_without_json_says_lw(self):
+        error = subprocess.CalledProcessError(1,'noctalia',stderr=' socket gone\n')
+        out, err = StringIO(), StringIO()
+        with patch.object(theme,'current_wallpaper',side_effect=error), redirect_stdout(out), redirect_stderr(err):
+            self.assertEqual(cli.main(['status']),1)
+        self.assertTrue(err.getvalue().startswith('lw: '),err.getvalue())
+
 
 class Wallpapers(Envelope):
     def setUp(self):

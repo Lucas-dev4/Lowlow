@@ -140,7 +140,7 @@ Item {
     function askDelete() {
         const b = selected;
         if (!b || busy) return;
-        if (!b.editable) { Status.say("[ -- ] atalho do rice: não pode ser apagado aqui", Theme.dim); return; }
+        if (!b.editable) { Status.say("[ -- ] atalho do LW: não pode ser apagado aqui", Theme.dim); return; }
         if (!armedDelete) {
             armedDelete = true;
             disarm.restart();
@@ -721,7 +721,7 @@ Item {
                 color: Theme.faint
                 visible: text !== ""
                 text: !root.selected ? "" : !root.selected.editable
-                    ? "Atalho do rice: edite config/hypr/rice-integration.lua. Descrição e grupo podem mudar."
+                    ? "Atalho do LW: edite config/hypr/rice-integration.lua. Descrição e grupo podem mudar."
                     : root.fixedAction && !root.replacing ? "Ação do Hyprland: escreva um comando ou uma frase para trocá-la." : ""
             }
         }

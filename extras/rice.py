@@ -146,5 +146,5 @@ if __name__ == '__main__':
     except KeyboardInterrupt:
         pass
     except Exception as exc:
-        print('rice: '+str(exc),file=sys.stderr)
+        print('lw: '+str(exc),file=sys.stderr)
         sys.exit(1)

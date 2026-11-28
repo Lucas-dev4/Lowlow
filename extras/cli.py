@@ -218,5 +218,5 @@ def main(argv):
     elif result['ok']:
         print(args.show(result['data']) if hasattr(args,'show') else json.dumps(result['data'],indent=2,ensure_ascii=False))
     else:
-        print('rice: '+result['error']['message'],file=sys.stderr)
+        print('lw: '+result['error']['message'],file=sys.stderr)
     return 0 if result['ok'] else 1
