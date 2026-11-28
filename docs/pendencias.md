@@ -93,3 +93,13 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 
 - **READMEs não reescritos.** O pedido da sessão de documentação veio de novo, mas já estava cumprido (noite de 26/11) e atualizado pelas sessões seguintes. Se a ideia era outra versão (outro tom, outra estrutura), diga o que mudar.
 - **Nomes de tela em inglês nos READMEs** (NOW PLAYING, EQUALIZER, SHORTCUTS…) ficaram como a janela mostra. Traduzir é uma decisão da GUI, não do README.
+
+## Noite de 2026-11-27 (sessão 7C pedida de novo)
+
+### Decidido sem confirmar
+
+- **Nada reescrito.** O pedido já estava cumprido por `c50d129` e `77cd48c` (noite de 26/11). Só conferi e repeti os testes. Se a ideia era outra versão (outros plugins, outro menu), diga o que mudar.
+
+### Achado e não mexido
+
+- **Um backup a mais em `~/.local/state/rice-minimal/lw/backups/config.toml.20261127-220018.229102130`.** Erro meu no teste manual: rodei `lw editor set` com o `HOME` temporário, mas esqueci de tirar o `XDG_STATE_HOME` real do ambiente. O conteúdo é o `config.toml` do HOME temporário (`[system]` / `editor = "vscode"`), não o seu. O seu `~/.config/lw/config.toml` não foi tocado. Pela regra, não apago nada ali; pode apagar à mão. O código está certo (segue o `XDG_STATE_HOME`).
