@@ -11,6 +11,7 @@ import qs.arcade
 import qs.terminal
 import qs.devices
 import qs.send
+import qs.ai
 
 // shell.qml — a janela principal do LW (Quickshell). Barra lateral com as seções, que são os
 // módulos ativos (Modules.qml), a área da tela escolhida, o rodapé de status e o painel LOG.

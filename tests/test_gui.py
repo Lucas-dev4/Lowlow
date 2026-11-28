@@ -603,6 +603,45 @@ class Sections(Window):
         log = (self.home/'log').read_text().splitlines()
         self.assertEqual([l for l in log if '@send/' in l], [])
 
+    def test_ai_asks_through_the_queue_and_keeps_answering_on_another_screen(self):
+        sys.path.insert(0, str(ROOT/'tests'))
+        from test_cli_json import FakeOllama
+        ollama = FakeOllama()
+        self.addCleanup(ollama.close)
+        conf = self.home/'.config/lw/config.toml'
+        conf.parent.mkdir(parents=True)
+        conf.write_text(f'[modules]\nai = true\n\n[ai]\nurl = "{ollama.url}"\n')
+        self.open('ai')
+        self.until(lambda: self.state().get('aiReady'))
+        ollama.hold.clear()
+        self.until(lambda: self.ipc('act', 'aiAsk', 'por que a waybar não sobe?').strip() == 'ok')
+        self.until(lambda: self.state().get('aiTasks') == 1)
+        # Trocar de tela não para a pergunta: ela mora no gancho.
+        self.ipc('open', '1')
+        self.until(lambda: self.state().get('screen') == 'PROCESSOS')
+        ollama.hold.set()
+        chats = self.home/'.local/share/lw/ai/conversas'
+        self.until(lambda: chats.exists() and any('assistant' in p.read_text() for p in chats.glob('*.json')))
+        [saved] = [json.loads(p.read_text()) for p in chats.glob('*.json')]
+        self.assertEqual([m['role'] for m in saved['messages']], ['user', 'assistant'])
+        self.assertNotIn('cut', saved['messages'][1])
+        for screen in (2, 3, 0):
+            self.ipc('open', str(screen))
+            time.sleep(0.5)
+        log = (self.home/'log').read_text().splitlines()
+        self.assertEqual([l for l in log if '@ai/' in l], [])
+
+    def test_ai_without_ollama_shows_how_to_install(self):
+        conf = self.home/'.config/lw/config.toml'
+        conf.parent.mkdir(parents=True)
+        conf.write_text('[modules]\nai = true\n\n[ai]\nurl = "http://127.0.0.1:9"\n')
+        self.open('ai')
+        self.until(lambda: 'ollama' in self.lw('ai', 'status'))
+        time.sleep(1.5)
+        self.assertFalse(self.state().get('aiReady'))
+        log = (self.home/'log').read_text().splitlines()
+        self.assertEqual([l for l in log if '@ai/' in l], [])
+
     def test_the_window_is_fullscreen_unless_the_config_says_no(self):
         conf = self.home/'.config/lw/config.toml'
         conf.parent.mkdir(parents=True)

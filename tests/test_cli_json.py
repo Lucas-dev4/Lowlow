@@ -586,7 +586,7 @@ class Launcher(unittest.TestCase):
         ops, launch = self.press('games')
         launch.assert_called_once()
         self.assertEqual({m['id']:m['enabled'] for m in self.given},
-                         {'system':True,'music':False,'games':True,'terminal':True,'devices':True,'send':False})
+                         {'system':True,'music':False,'games':True,'terminal':True,'devices':True,'send':False,'ai':False})
 
     def test_a_module_turned_on_with_the_window_open_asks_to_reopen(self):
         for hidden in ('no','yes'):
@@ -605,7 +605,7 @@ class Launcher(unittest.TestCase):
             self.assertEqual(cli.main(['modules','list','--json']),0)
         result = json.loads(out.getvalue())
         self.assertEqual((result['ok'],result['action'],result['data']),(True,'modules list',given))
-        self.assertEqual([m['id'] for m in given],['system','music','games','terminal','devices','send'])
+        self.assertEqual([m['id'] for m in given],['system','music','games','terminal','devices','send','ai'])
         self.assertEqual(given[0]['screens'][0],{'name':'WALLPAPERS','file':'WallpaperScreen.qml'})
         self.assertIn('dir',given[1]['config'])
 
@@ -635,12 +635,12 @@ class Modules(unittest.TestCase):
         data = self.call('modules','list')[1]['data']
         self.assertEqual([(m['id'],m['enabled'],m['required']) for m in data],
                          [('system',True,True),('music',True,False),('games',False,False),('terminal',True,False),('devices',True,False),
-                          ('send',False,False)])
+                          ('send',False,False),('ai',False,False)])
         out = self.run_cli('modules','list')[1].splitlines()
         self.assertEqual([line.split() for line in out],[['ligado','sistema','SISTEMA','(obrigatório)'],
                                                          ['ligado','musica','MÚSICA'],['desligado','jogos','JOGOS'],
                                                          ['ligado','terminal','TERMINAL'],['ligado','dispositivos','DISPOSITIVOS'],
-                                                         ['desligado','enviar','ENVIAR']])
+                                                         ['desligado','enviar','ENVIAR'],['desligado','ia','IA']])
 
     def test_disable_and_enable_by_id_or_name(self):
         code, result = self.call('modules','disable','MÚSICA')
@@ -666,7 +666,8 @@ class Modules(unittest.TestCase):
         text = {'music':'módulo MÚSICA desligado · lw modules enable musica','games':'módulo JOGOS desligado · lw modules enable jogos',
                 'terminal':'módulo TERMINAL desligado · lw modules enable terminal',
                 'devices':'módulo DISPOSITIVOS desligado · lw modules enable dispositivos',
-                'send':'módulo ENVIAR desligado · lw modules enable enviar'}
+                'send':'módulo ENVIAR desligado · lw modules enable enviar',
+                'ai':'módulo IA desligado · lw modules enable ia'}
         with patch.object(cli.importlib,'import_module') as load:
             for command, owner in cli.modules.owners().items():
                 if owner == 'system':
@@ -1929,6 +1930,349 @@ class Send(unittest.TestCase):
         code, result = self.call('send', 'list')
         self.assertEqual((code, result['error']['message']), (1, 'módulo ENVIAR desligado · lw modules enable enviar'))
 
+
+
+AI_CONFIG = """[modules]
+ai = true
+
+[ai]
+url = "{url}"
+"""
+
+
+class FakeOllama:
+    """Um servidor ollama falso (http.server numa thread): as rotas que o lw usa, com os campos do ollama de verdade.
+    hold: enquanto não for liberado, o /api/chat fica parado depois do primeiro pedaço (para ver a fila)."""
+
+    def __init__(self):
+        import http.server
+        import threading
+        self.requests = []
+        self.tags = [{'name': 'qwen2.5-coder:7b', 'size': 4683087332,
+                      'details': {'parameter_size': '7.6B', 'quantization_level': 'Q4_K_M', 'family': 'qwen2'}},
+                     {'name': 'llama3.2:3b', 'size': 2019393189,
+                      'details': {'parameter_size': '3.2B', 'quantization_level': 'Q4_K_M', 'family': 'llama'}}]
+        self.ps = [{'name': 'qwen2.5-coder:7b', 'model': 'qwen2.5-coder:7b', 'size': 5000000000, 'size_vram': 4000000000,
+                    'expires_at': '2099-01-01T00:00:00.123456789-03:00',
+                    'details': {'parameter_size': '7.6B', 'quantization_level': 'Q4_K_M'}}]
+        self.reply = ['Troque ', 'assim:\n', '```\nsed -i s/a/b/ x\n```\n']
+        self.hold = threading.Event()
+        self.hold.set()
+        fake = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *args):
+                pass
+
+            def send(self, value, code=200):
+                body = json.dumps(value).encode()
+                self.send_response(code)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def stream(self, items):
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/x-ndjson')
+                self.end_headers()
+                try:
+                    for i, item in enumerate(items):
+                        self.wfile.write((json.dumps(item) + '\n').encode())
+                        self.wfile.flush()
+                        if i == 0:
+                            fake.hold.wait(20)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass            # o lw cancelou (x): o ollama de verdade também só para de mandar
+
+            def body(self):
+                size = int(self.headers.get('Content-Length') or 0)
+                return json.loads(self.rfile.read(size)) if size else None
+
+            def do_GET(self):
+                fake.requests.append(('GET', self.path, None))
+                if self.path == '/api/version':
+                    return self.send({'version': '0.12.0'})
+                if self.path == '/api/ps':
+                    return self.send({'models': fake.ps})
+                if self.path == '/api/tags':
+                    return self.send({'models': fake.tags})
+                self.send({'error': 'not found'}, 404)
+
+            def do_DELETE(self):
+                body = self.body()
+                fake.requests.append(('DELETE', self.path, body))
+                if not any(m['name'] == body['model'] for m in fake.tags):
+                    return self.send({'error': f"model '{body['model']}' not found"}, 404)
+                fake.tags = [m for m in fake.tags if m['name'] != body['model']]
+                self.send_response(200)
+                self.send_header('Content-Length', '0')
+                self.end_headers()
+
+            def do_POST(self):
+                body = self.body()
+                fake.requests.append(('POST', self.path, body))
+                if self.path == '/api/show':
+                    return self.send({'model_info': {'general.architecture': 'qwen2', 'qwen2.context_length': 32768}})
+                if self.path == '/api/chat':
+                    done = {'done': True, 'eval_count': 80, 'eval_duration': 2000000000, 'total_duration': 2500000000,
+                            'message': {'role': 'assistant', 'content': ''}}
+                    return self.stream([{'message': {'role': 'assistant', 'content': p}, 'done': False} for p in fake.reply] + [done])
+                if self.path == '/api/generate':
+                    if 'prompt' not in body:
+                        return self.send({'model': body['model'], 'done': True, 'done_reason': 'unload' if body.get('keep_alive') == 0 else 'load'})
+                    return self.stream([{'response': 'feat: ', 'done': False}, {'response': 'algo', 'done': False},
+                                        {'response': '', 'done': True, 'eval_count': 10, 'eval_duration': 500000000}])
+                if self.path == '/api/pull':
+                    return self.stream([{'status': 'pulling manifest'},
+                                        {'status': 'pulling abc', 'digest': 'abc', 'total': 200, 'completed': 50},
+                                        {'status': 'pulling abc', 'digest': 'abc', 'total': 200, 'completed': 200},
+                                        {'status': 'success'}])
+                self.send({'error': 'not found'}, 404)
+
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server.daemon_threads = True
+        self.url = f'http://127.0.0.1:{self.server.server_address[1]}'
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.hold.set()
+        self.server.shutdown()
+        self.server.server_close()
+
+    def posted(self, path):
+        return [b for method, p, b in self.requests if p == path and method != 'GET']
+
+
+class Ai(unittest.TestCase):
+    """lw ai … (módulo IA) contra um servidor ollama falso."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        self.bin = self.home/'bin'
+        self.bin.mkdir()
+        (self.home/'run').mkdir()
+        self.ollama = FakeOllama()
+        self.addCleanup(self.ollama.close)
+        self.env = {'HOME': str(self.home), 'XDG_CONFIG_HOME': str(self.home/'.config'), 'XDG_DATA_HOME': str(self.home/'data'),
+                    'XDG_STATE_HOME': str(self.home/'state'), 'XDG_RUNTIME_DIR': str(self.home/'run'), 'PATH': str(self.bin)}
+        env = patch.dict(os.environ, self.env)
+        env.start()
+        self.addCleanup(env.stop)
+        self.config(self.ollama.url)
+
+    def config(self, url):
+        (self.home/'.config/lw').mkdir(parents=True, exist_ok=True)
+        (self.home/'.config/lw/config.toml').write_text(AI_CONFIG.format(url=url))
+
+    def program(self, name, text='#!/bin/sh\nexit 0\n'):
+        (self.bin/name).write_text(text)
+        (self.bin/name).chmod(0o755)
+
+    def call(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            code = cli.main(list(argv) + ['--json'])
+        return code, json.loads(out.getvalue())
+
+    def flow(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            code = cli.main(list(argv))
+        return code, [json.loads(line) for line in out.getvalue().splitlines()]
+
+    def spawn(self, *argv):
+        """Um lw ai em outro processo (a fila é entre processos)."""
+        return subprocess.Popen([sys.executable, str(Path(__file__).resolve().parents[1]/'extras/rice.py'), 'ai', *argv],
+                                env=dict(self.env, PATH=str(self.bin) + ':/usr/bin:/bin'), stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, text=True)
+
+    def started(self, *argv):
+        proc = self.spawn(*argv)
+        self.addCleanup(lambda: (proc.kill(), proc.communicate()))
+        return proc
+
+    def until(self, test, limit=15):
+        end = time.time() + limit
+        while time.time() < end:
+            value = test()
+            if value:
+                return value
+            time.sleep(0.05)
+        self.fail('não aconteceu a tempo')
+
+    def tasks(self):
+        return self.call('ai', 'status')[1]['data']['tasks']
+
+    def test_without_ollama_it_says_how_to_install(self):
+        self.config('http://127.0.0.1:9')       # porta fechada: ninguém responde
+        code, result = self.call('ai', 'status')
+        self.assertEqual((code, result['ok'], result['action']), (0, True, 'ai status'))
+        data = result['data']
+        self.assertEqual((data['installed'], data['running'], data['loaded'], data['processes']), (False, False, [], []))
+        self.assertIn('sudo pacman -S --needed ollama', data['install'])
+        self.assertIn('127.0.0.1:9', data['error'])
+        # Instalado e parado: o mesmo status, com o comando de subir.
+        self.program('ollama')
+        data = self.call('ai', 'status')[1]['data']
+        self.assertEqual((data['installed'], data['running']), (True, False))
+        self.assertIn('sudo systemctl enable --now ollama', data['start'])
+        # Os comandos que precisam do servidor falham com a mensagem, sem travar.
+        code, result = self.call('ai', 'models')
+        self.assertEqual((code, result['ok']), (1, False))
+        self.assertIn('não responde', result['error']['message'])
+        code, lines = self.flow('ai', 'ask', 'oi')
+        self.assertEqual(code, 1)
+        self.assertIn('não responde', lines[-1]['error'])
+
+    def test_status_shows_only_what_ollama_gives(self):
+        data = self.call('ai', 'status')[1]['data']
+        self.assertEqual((data['running'], data['version'], data['model']), (True, '0.12.0', 'qwen2.5-coder:7b'))
+        [m] = data['loaded']
+        self.assertEqual((m['name'], m['size'], m['vram'], m['gpu'], m['ctx'], m['quant']),
+                         ('qwen2.5-coder:7b', 5000000000, 4000000000, 80, None, 'Q4_K_M'))
+        self.assertGreater(m['expires_in'], 10 ** 9)
+        # Sem pedido do lw, o carregado está ocioso; nada de pid, CPU ou tarefa inventada.
+        self.assertEqual([(p['model'], p['state'], p['tasks']) for p in data['processes']], [('qwen2.5-coder:7b', 'ociosa', [])])
+        self.assertEqual(data['tasks'], [])
+        # [ai] model manda mais que o carregado.
+        (self.home/'.config/lw/config.toml').write_text(AI_CONFIG.format(url=self.ollama.url) + 'model = "llama3.2:3b"\n')
+        self.assertEqual(self.call('ai', 'status')[1]['data']['model'], 'llama3.2:3b')
+
+    def test_models_list_the_installed_with_what_is_loaded(self):
+        code, result = self.call('ai', 'models')
+        self.assertEqual((code, result['action']), (0, 'ai models'))
+        rows = result['data']['models']
+        self.assertEqual([(m['name'], m['loaded'], m['ctx'], m['quant'], m['uses'], m['pulling']) for m in rows],
+                         [('qwen2.5-coder:7b', True, 32768, 'Q4_K_M', 0, None), ('llama3.2:3b', False, 32768, 'Q4_K_M', 0, None)])
+
+    def test_a_question_streams_and_the_conversation_is_kept(self):
+        attached = self.home/'erro.txt'
+        attached.write_text("style.css:42: unknown property 'gap'")
+        code, lines = self.flow('ai', 'ask', 'por que a waybar não sobe?', '--attach', f'file:{attached}')
+        self.assertEqual(code, 0)
+        self.assertEqual([l['state'] for l in lines[:2]], ['na fila', 'rodando'])
+        self.assertEqual(''.join(l.get('token', '') for l in lines), ''.join(self.ollama.reply))
+        end = lines[-1]
+        self.assertEqual((end['done'], end['tps'], end['tokens'], end['seconds'], end['code']), (True, 40.0, 80, 2.5, 'sed -i s/a/b/ x'))
+        ident = lines[0]['chat']
+        # O contexto vai para o ollama, mas a conversa mostra só a pergunta e o nome do anexo.
+        [sent] = self.ollama.posted('/api/chat')
+        self.assertEqual(sent['model'], 'qwen2.5-coder:7b')
+        self.assertIn("unknown property 'gap'", sent['messages'][0]['content'])
+        convo = self.call('ai', 'chat', ident)[1]['data']
+        self.assertEqual([(m['role'], m['content']) for m in convo['messages']],
+                         [('user', 'por que a waybar não sobe?'), ('assistant', ''.join(self.ollama.reply))])
+        self.assertEqual(convo['messages'][0]['context'], [str(attached)])
+        # A segunda pergunta leva a conversa inteira.
+        code, lines = self.flow('ai', 'ask', 'e agora?', '--chat', ident)
+        self.assertEqual(code, 0)
+        self.assertEqual([m['role'] for m in self.ollama.posted('/api/chat')[1]['messages']], ['user', 'assistant', 'user'])
+        data = self.call('ai', 'chats')[1]['data']
+        self.assertEqual([(c['id'], c['title'], c['count'], c['ago']) for c in data['chats']],
+                         [(ident, 'por que a waybar não sobe?', 4, 'agora')])
+        self.assertEqual([c['id'] for c in data['contexts']], ['kitty', 'hypr', 'file'])
+        # O uso conta para o MODELOS e o tok/s fica para a barra lateral.
+        self.assertEqual(self.call('ai', 'models')[1]['data']['models'][0]['uses'], 2)
+        self.assertEqual(self.call('ai', 'status')[1]['data']['last']['tps'], 40.0)
+        # Conversa que não existe e id com barra.
+        self.assertEqual(self.call('ai', 'chat', 'nada')[1]['error']['code'], 'not_found')
+        self.assertEqual(self.call('ai', 'chat', '../x')[1]['error']['code'], 'invalid')
+
+    def test_requests_wait_in_the_lw_queue_in_order(self):
+        self.ollama.hold.clear()
+        first = self.started('ask', 'primeira')
+        self.until(lambda: [t['state'] for t in self.tasks()] == ['rodando'])
+        second = self.started('ask', 'segunda')
+        self.until(lambda: [t['state'] for t in self.tasks()] == ['rodando', 'na fila'])
+        data = self.call('ai', 'status')[1]['data']
+        [proc] = data['processes']
+        self.assertEqual((proc['model'], proc['state'], [t['title'] for t in proc['tasks']]),
+                         ('qwen2.5-coder:7b', 'ocupada', ['chat · primeira', 'chat · segunda']))
+        self.assertEqual(proc['tasks'][0]['pid'], first.pid)
+        self.assertEqual(len(self.ollama.posted('/api/chat')), 1)     # a segunda não chegou ao ollama
+        self.ollama.hold.set()
+        self.assertEqual((first.wait(15), second.wait(15)), (0, 0))
+        self.assertEqual([b['messages'][-1]['content'] for b in self.ollama.posted('/api/chat')], ['primeira', 'segunda'])
+        self.assertEqual(self.tasks(), [])
+
+    def test_cancel_stops_the_request_and_keeps_what_came(self):
+        self.ollama.hold.clear()
+        asking = self.started('ask', 'longa')
+        [task] = self.until(lambda: [t for t in self.tasks() if t['state'] == 'rodando' and t['tokens']])
+        code, result = self.call('ai', 'cancel', task['id'])
+        self.assertEqual((code, result['data']['title']), (0, 'chat · longa'))
+        self.assertEqual(asking.wait(10), 130)
+        self.assertEqual(self.tasks(), [])
+        [c] = self.call('ai', 'chats')[1]['data']['chats']
+        last = self.call('ai', 'chat', c['id'])[1]['data']['messages'][-1]
+        self.assertEqual((last['content'], last['cut']), ('Troque ', True))
+        # Um pedido cujo processo morreu sai sozinho da fila.
+        stale = self.home/'data/lw/ai/fila/1-999999.json'
+        stale.write_text(json.dumps({'id': '1-999999', 'pid': 999999999, 'lane': 'gerar', 'state': 'rodando', 'model': 'x', 'kind': 'chat', 'title': 't'}))
+        self.assertEqual(self.tasks(), [])
+        self.assertFalse(stale.exists())
+        self.assertEqual(self.call('ai', 'cancel', 'nada')[1]['error']['code'], 'not_found')
+
+    def test_load_unload_pull_and_remove_use_the_api(self):
+        self.assertEqual(self.call('ai', 'load', 'llama3.2:3b')[1]['data'], {'model': 'llama3.2:3b', 'loaded': True})
+        self.assertEqual(self.call('ai', 'unload', 'llama3.2:3b')[1]['data'], {'model': 'llama3.2:3b', 'loaded': False})
+        self.assertEqual(self.ollama.posted('/api/generate'), [{'model': 'llama3.2:3b'}, {'model': 'llama3.2:3b', 'keep_alive': 0}])
+        code, lines = self.flow('ai', 'pull', 'gemma3:12b')
+        self.assertEqual(code, 0)
+        self.assertEqual([l.get('percent') for l in lines if 'status' in l], [None, 25, 100, None])
+        self.assertTrue(lines[-1]['done'])
+        self.assertEqual(self.ollama.posted('/api/pull'), [{'model': 'gemma3:12b', 'stream': True}])
+        code, result = self.call('ai', 'rm', 'llama3.2:3b')
+        self.assertEqual((code, result['data']['removed']), (0, True))
+        self.assertEqual([m['name'] for m in self.call('ai', 'models')[1]['data']['models']], ['qwen2.5-coder:7b'])
+        code, result = self.call('ai', 'rm', 'llama3.2:3b')
+        self.assertEqual((code, result['error']['message']), (1, "ollama: model 'llama3.2:3b' not found"))
+        self.assertEqual(self.call('ai', 'load', 'a b')[1]['error']['code'], 'invalid')
+
+    def test_prompts_are_saved_with_backup_and_run_through_the_queue(self):
+        data = self.call('ai', 'prompt', 'list')[1]['data']
+        self.assertTrue(data['examples'])
+        self.assertEqual([p['id'] for p in data['prompts']], ['explicar', 'commit', 'resumir', 'traduzir'])
+        self.assertEqual(data['prompts'][1]['command'], 'lw ai run commit')
+        code, result = self.call('ai', 'prompt', 'save', 'revisar', '--name', 'revisar C', '--template', 'Aponte bugs:\n{{entrada}}')
+        self.assertEqual((code, result['data']['created'], result['data']['backup']), (0, True, None))
+        saved = json.loads((self.home/'.config/lw/ai/prompts.json').read_text())['prompts']
+        self.assertEqual([p['id'] for p in saved], ['explicar', 'commit', 'resumir', 'traduzir', 'revisar'])
+        result = self.call('ai', 'prompt', 'save', 'revisar', '--name', 'revisar código')[1]
+        self.assertTrue(Path(result['data']['backup']).exists())
+        self.assertEqual(result['data']['prompt']['template'], 'Aponte bugs:\n{{entrada}}')
+        self.assertEqual(self.call('ai', 'prompt', 'save', 'novo')[1]['error']['code'], 'invalid')
+        self.assertEqual(self.call('ai', 'prompt', 'remove', 'traduzir')[1]['data']['removed'], True)
+        self.assertNotIn('traduzir', [p['id'] for p in self.call('ai', 'prompt', 'list')[1]['data']['prompts']])
+        # --lines para a tela; sem ele, só o texto (para o pipe).
+        code, lines = self.flow('ai', 'run', 'revisar', 'int x;', '--lines')
+        self.assertEqual((code, ''.join(l.get('token', '') for l in lines), lines[-1]['tps']), (0, 'feat: algo', 20.0))
+        self.assertEqual(self.ollama.posted('/api/generate')[-1]['prompt'], 'Aponte bugs:\nint x;')
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            self.assertEqual(cli.main(['ai', 'run', 'commit', 'diff']), 0)
+        self.assertEqual(out.getvalue(), 'feat: algo\n')
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            self.assertEqual(cli.main(['ai', 'run', 'nada', 'x']), 1)
+
+    def test_contexts_come_from_the_real_programs(self):
+        self.program('hyprctl', '#!/bin/sh\n[ "$1" = configerrors ] && echo "linha 3: erro"\n')
+        self.assertEqual(self.call('ai', 'context', 'hypr')[1]['data']['text'], 'linha 3: erro')
+        self.program('kitty', '#!/bin/sh\necho "$*" > "$HOME/kitty-args"; echo "make: *** erro 2"\n')
+        self.assertEqual(self.call('ai', 'context', 'kitty')[1]['error']['message'], 'nenhum kitty com controle remoto aberto')
+        (self.home/'run/lw-kitty-42').write_text('')
+        data = self.call('ai', 'context', 'kitty')[1]['data']
+        self.assertEqual(data['text'], 'make: *** erro 2')
+        self.assertEqual((self.home/'kitty-args').read_text().split()[:2], ['@', '--to'])
+        self.assertIn('last_non_empty_output', (self.home/'kitty-args').read_text())
+        self.assertEqual(self.call('ai', 'context', 'outro')[1]['error']['code'], 'invalid')
+
+    def test_a_disabled_module_refuses(self):
+        (self.home/'.config/lw/config.toml').write_text('')
+        code, result = self.call('ai', 'status')
+        self.assertEqual((code, result['error']['message']), (1, 'módulo IA desligado · lw modules enable ia'))
 
 if __name__ == '__main__':
     unittest.main()

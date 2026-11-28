@@ -1,0 +1,49 @@
+# Manifesto do módulo IA (contrato em docs/modulos.md).
+# Conversa, prompts salvos e modelos do ollama rodando na própria máquina. Todo pedido passa por uma fila
+# do lw, que é o que a tela PROCESSOS mostra junto com os modelos carregados (/api/ps).
+id = "ai"
+name = "IA"
+description = "Conversa, prompts e modelos do ollama, local, com uma fila do lw na frente."
+order = 70
+default = false                 # novo: só aparece para quem ligar (lw modules enable ia)
+required = false
+
+[gui]
+folder = "ai"
+hook = "AiModule.qml"
+screens = [
+    { name = "CHAT",      file = "ChatScreen.qml" },
+    { name = "PROCESSOS", file = "ProcessScreen.qml" },
+    { name = "MODELOS",   file = "ModelsScreen.qml" },
+    { name = "PROMPTS",   file = "PromptsScreen.qml" },
+]
+
+[commands]
+handler = "cmd_ai"
+names = ["ai"]
+open = "ia"                     # `lw ia` = `lw gui ai`
+
+[[dependency]]
+command = "ollama"
+package = "ollama"
+why = "o servidor dos modelos (ollama-cuda ou ollama-rocm para usar a placa de vídeo)"
+
+[[dependency]]
+command = "wl-copy"
+package = "wl-clipboard"
+optional = true
+why = "copiar o bloco de código da resposta (y)"
+
+[[dependency]]
+command = "zenity"
+package = "zenity"
+optional = true
+why = "anexar um arquivo à pergunta"
+
+[config.url]
+default = "http://localhost:11434"
+description = "Endereço do servidor do ollama"
+
+[config.model]
+default = ""
+description = "Modelo das perguntas e prompts; vazio: o que estiver carregado, senão o primeiro instalado"

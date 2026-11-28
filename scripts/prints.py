@@ -35,7 +35,16 @@ SHOTS = [
     ('devices', 0, 'dispositivos-bluetooth.png', ('devicesTab', '1')),
     ('devices', 0, 'dispositivos-hardware.png', ('devicesTab', '2')),
     ('send', 0, 'enviar.png', ('sendFiles', '1:{home}/Vídeos/viagem.mp4')),
+    # IA: o ollama falso dos testes segura a resposta (fake:hold) para PROCESSOS mostrar a fila, e solta depois.
+    ('ai', 1, 'ia-processos.png', ('fake:hold', ''), ('aiAsk', 'por que a waybar não sobe depois do reload?')),
+    ('ai', 0, 'ia-chat.png', ('fake:go', '')),
+    ('ai', 2, 'ia-modelos.png'),
 ]
+
+# IA: a resposta inventada do ollama falso (tests/test_cli_json.py).
+AI_REPLY = ["No log anexado: \"style.css:42: unknown property 'gap'\". O GTK3 não tem gap; ",
+            "a Waybar sai com erro antes de desenhar.\n\nTroque por margem no módulo:\n",
+            "```\nsed -i 's/^\\(\\s*\\)gap: 6px;/\\1margin: 0 3px;/' ~/.config/waybar/style.css\n```\n"]
 
 # DISPOSITIVOS: impressora, áudio, monitor, pendrive, Bluetooth e hardware inventados (programas falsos).
 DEVICES = {
@@ -132,7 +141,7 @@ def fake_home(home):
     song.write_text('')
     (bin_dir/'cliamp').write_text(CLIAMP.format(python=sys.executable, song=str(song)))
     (bin_dir/'cliamp').chmod(0o755)
-    (home/'.config/lw/config.toml').write_text('[system]\nfullscreen = true\n\n[modules]\nsend = true\n\n'
+    (home/'.config/lw/config.toml').write_text('[system]\nfullscreen = true\n\n[modules]\nsend = true\nai = true\n\n'
                                                '[send.destinations]\n"Pasta da casa" = "pasta:~/Casa"\n'
                                                '"Servidor de exemplo" = "rsync:servidor:/srv/entrada"\n')
     # ENVIAR: a pasta da casa, um vídeo para mandar e uma foto que chegou do celular.
@@ -212,6 +221,12 @@ def main(argv):
                    RICE_MUSIC_VOLUME='cliamp', RICE_GUI_MOTION='0', QT_QPA_PLATFORM=f'offscreen:configfile={home/"telas.json"}')
         if (home/'palette.json').exists():
             env['RICE_GUI_PALETTE'] = str(home/'palette.json')
+        sys.path.insert(0, str(ROOT/'tests'))
+        from test_cli_json import FakeOllama
+        ollama = FakeOllama()
+        ollama.reply = AI_REPLY
+        with open(home/'.config/lw/config.toml', 'a') as conf:
+            conf.write(f'\n[ai]\nurl = "{ollama.url}"\n')
         log = open(home/'qs.log', 'w')
         qs = subprocess.Popen(['qs', '-p', str(ROOT/'gui')], env=dict(env, LW_START_GROUP='system'),
                               stdout=log, stderr=subprocess.STDOUT)
@@ -230,7 +245,12 @@ def main(argv):
                 ipc('open', str(index))
                 for op, arg in act:
                     time.sleep(1)
-                    ipc('act', op, arg.replace('{home}', str(home)))
+                    if op == 'fake:hold':
+                        ollama.hold.clear()
+                    elif op == 'fake:go':
+                        ollama.hold.set()
+                    else:
+                        ipc('act', op, arg.replace('{home}', str(home)))
                 time.sleep(3)
                 path = target/name
                 path.unlink(missing_ok=True)
@@ -243,6 +263,7 @@ def main(argv):
             qs.kill()
             qs.wait()
             log.close()
+            ollama.close()
     return 0
 
 
