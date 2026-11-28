@@ -50,7 +50,6 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 
 ### Achado e não mexido
 
-- **Waybar com `/home/lucas` fixo:** o `scripts/session.py` abre a Waybar com `config/waybar/*` do repositório, sem trocar o caminho. Numa máquina com outro usuário, o módulo LW e as cores da barra quebram (`docs/teste-vm.md`).
 - **`extras/theme/README.md`, `extras/supers/README.md` e `extras/wallpapers/README.md`** foram traduzidos, mas ainda descrevem fases antigas (Fase 3, `rice`).
 - **Conflito noctalia-shell × quickshell:** a dependência ganhou `conflicts`. Só quem está na lista conta como conflito; se outro fork do Quickshell aparecer, entra no manifesto.
 
@@ -251,3 +250,19 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 - **Linha de comando**: só o programa e as opções saem no JSON (o `claude -p` carrega o prompt inteiro nos argumentos).
 - **Sem o ollama, PROCESSOS some** (o portão do módulo troca as telas pelo "como subir"). Os agentes continuam no `lw ai status --json`. Mostrar agentes sem ollama pede mudar o portão (`ready` do gancho); não mexi.
 - **Pasta dos modelos**: `systemctl show ollama -p Environment` (só leitura); sem `OLLAMA_MODELS`, `HOME/.ollama/models` do serviço; sem serviço, `~/.ollama/models`. `EnvironmentFile=` não é lido.
+
+## Noite de 2026-11-28 (pendências pequenas: greeter, Waybar, PATH, jogos, nvim, lw:)
+
+### Decidido sem confirmar
+
+- **A sua lista de jogos não foi copiada para `~/.config/lw/`** (o modo noturno não mexe no `~/.config` real). Até rodar `mkdir -p ~/.config/lw && git show fb56a49:extras/games-list.json > ~/.config/lw/games-list.json`, JOGOS mostra a lista e o mistério vazios.
+- **Lista de jogos:** o padrão de `games.compat_list` virou `~/.config/lw/games-list.json`; sem esse arquivo vale o exemplo vazio `extras/games-list.json` (só as `categories` ficaram). Um caminho escolhido no `config.toml` que não existe continua dando erro, como antes.
+- **Greeter:** o `config/greeter/greeter.toml` do repositório continua com `lucas`; quem troca pelo usuário atual é o `python3 scripts/install.py --greeter` (a dica no fim do `--apply` traz o `sudo install`). O `restore_greeter.sh` pega o usuário do `$SUDO_USER` e se recusa a rodar sem ele (root direto, sem sudo), antes de mudar qualquer coisa.
+- **Waybar:** as cópias com os caminhos certos ficam em `$XDG_RUNTIME_DIR/lw-waybar/` e são refeitas a cada `session.py`. Editar `config/waybar/*` e mandar a Waybar recarregar (SIGUSR2) não pega a edição até a próxima sessão (ou `Super+Ctrl+Alt+B`).
+- **fish:** `fish_add_path -P ~/.local/bin` (mexe só no `PATH` da sessão, não grava variável universal).
+- **"rice:" → "lw:"** também em "atalho do LW:" (ATALHOS) e "lw exited … without JSON" (`RiceCommand.qml`). Os nomes internos (`rice.py`, `Theme.rice`, `rice-integration.lua`, o apelido `rice`) ficaram.
+
+### Achado e não mexido
+
+- **A lista antiga continua no histórico do git** e também em `docs/lw-jogos-prototype.html` (protótipo, de onde ela saiu). Os requisitos por jogo em `extras/compat-data.json` ficaram: são dados de hardware, não a lista.
+- **`/home/lucas` em outros arquivos que não passam pelo `render()`:** `config/waypaper/config.ini` e o `rice-minimal.desktop` passam (install.py); o `scripts/test_adaptive_session.py:96` continua fixo (fora da suíte).

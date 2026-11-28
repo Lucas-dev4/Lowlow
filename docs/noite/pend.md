@@ -10,3 +10,10 @@ Plano (um commit por item):
 7. `lw modules list`: coluna alinhada pela maior entrada.
 
 Suíte inicial: 460 testes OK (1 pulado).
+
+## Resumo (fim da noite)
+1. Feito, um commit por item: greeter com o usuário atual (`install.py --greeter`, `$SUDO_USER` no restore), Waybar renderizada em `$XDG_RUNTIME_DIR/lw-waybar/`, `fish_add_path -P ~/.local/bin`, lista de jogos fora do repo, `:LwUpdate` (+ `:RiceUpdate` avisando), `rice:` → `lw:`, `lw modules list` alinhado.
+2. **Pendente seu:** `git show fb56a49:extras/games-list.json > ~/.config/lw/games-list.json` (sem isso JOGOS fica com a lista vazia).
+3. Greeter: `python3 scripts/install.py --greeter | sudo install -m 644 /dev/stdin /var/lib/noctalia-greeter/greeter.toml` (só se quiser reinstalar; o atual já é `lucas`).
+4. Roteiro manual: `lw modules list` (colunas alinhadas); `nvim` → `:LwUpdate` e `:RiceUpdate` (aviso); `Super+Ctrl+Alt+B` e conferir módulo LW e cores da Waybar; `lw status` sem `--json` com erro mostra `lw:`.
+5. Decisões e achados em `docs/pendencias.md` (noite de 2026-11-28, pendências pequenas).
