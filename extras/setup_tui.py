@@ -1,8 +1,9 @@
 """lw setup: escolher os módulos e instalar o que falta, para quem acabou de baixar o LW."""
 # setup_tui.py — a TUI do "lw setup", em curses, com as peças de ui.py (mesma moldura e destaque do "lw").
-# Painel principal: os módulos; Espaço liga/desliga (SISTEMA é fixo). Mini painel: as dependências do
-# módulo selecionado; Espaço marca o que instalar. Abaixo dos módulos, o editor (e troca entre Neovim e
-# VSCode; muda as dependências de SISTEMA). Embaixo, o comando exato e o mapa das teclas.
+# Uma tela só: uma lista com cada módulo e, embaixo dele, as dependências. w/s (ou as setas) andam,
+# Espaço marca/desmarca a linha: num módulo, liga ou desliga (SISTEMA é fixo) e marca ou desmarca as
+# obrigatórias que faltam; numa dependência, marca ou desmarca o pacote. i instala tudo o que está marcado
+# de uma vez (um sudo pacman e um paru/yay), e com o editor troca entre Neovim e VSCode.
 # Não tem lógica: tudo é "lw modules … --json" ou "lw editor … --json". Instalar só roda depois de
 # confirmar, fora do curses, para o sudo pedir a senha no terminal.
 import curses
@@ -13,8 +14,9 @@ import sys
 import ui
 
 RICE = Path(__file__).resolve().parent/'rice.py'
-KEYS = {'modules': 'Tab dependências  ↑↓ mover  Espaço liga/desliga  e editor  i instalar marcadas  q sair',
-        'deps': 'Tab módulos  ↑↓ mover  Espaço marca/desmarca  e editor  i instalar marcadas  q sair'}
+KEYS = 'w/s ↑↓ mover  Espaço marca/desmarca  e editor  i instalar marcados  q sair'
+UP = (curses.KEY_UP, ord('w'), ord('W'), ord('k'))
+DOWN = (curses.KEY_DOWN, ord('s'), ord('S'), ord('j'))
 
 
 def call(*argv):
@@ -47,70 +49,77 @@ def picks(argv, marked):
     return argv + [arg for key in sorted(marked) for arg in ('--pick', key)]
 
 
+def markable(dep):
+    """Só o que falta, tem pacote (pacman ou AUR) e não tem conflito pode ser marcado."""
+    return not dep['found'] and bool(dep['key']) and not dep.get('conflict')
+
+
 class Setup:
     def __init__(self, screen, run=call, launch=execute):
         self.screen, self.run, self.launch = screen, run, launch
-        self.focus, self.index, self.row, self.offset = 'modules', 0, 0, 0
+        self.row, self.offset = 0, 0
         self.message = ''
-        self.deps, self.marks, self.plans = {}, {}, {}
+        self.marks = set()
         self.load()
+        result = self.run('editor', 'get')
+        # Sem o lw editor (lw antigo), a linha EDITOR some e o resto segue.
+        self.editor = result['data'] if result.get('ok') else None
 
     # Dados, sempre do lw.
     def load(self):
-        """Lê a lista de módulos; sem ela não há o que mostrar."""
-        result = self.run('modules', 'list')
+        """Módulos e dependências numa chamada; as obrigatórias que faltam nos módulos ligados vêm marcadas."""
+        result = self.run('modules', 'batch')
         if not result.get('ok'):
             raise RuntimeError(result['error']['message'])
-        self.modules = result['data']
-        # Sem o lw editor (lw antigo), a linha EDITOR some e o resto segue.
-        result = self.run('editor', 'get')
-        self.editor = result['data'] if result.get('ok') else None
-
-    def module(self):
-        return self.modules[self.index]
-
-    def dependencies(self, refresh=False):
-        """As dependências do módulo selecionado; as obrigatórias que faltam já vêm marcadas."""
-        mid = self.module()['id']
-        if refresh or mid not in self.deps:
-            result = self.run('modules', 'deps', mid)
-            if not result.get('ok'):
-                self.message = '[ FAIL ] ' + result['error']['message']
-                return []
-            self.deps[mid] = result['data']['dependencies']
-            self.marks[mid] = {d['key'] for d in self.deps[mid] if self.markable(d) and not d['optional']}
-            self.plans = {k: v for k, v in self.plans.items() if k[0] != mid}
-        return self.deps[mid]
+        self.modules = result['data']['modules']
+        known = {d['key'] for m in self.modules for d in m['dependencies'] if markable(d)}
+        self.marks &= known
+        for m in self.modules:
+            if m['enabled']:
+                self.marks |= self.required(m)
+        self.lines = [line for m in self.modules for line in [(m, None)] + [(m, d) for d in m['dependencies']]]
+        self.row = min(self.row, len(self.lines) - 1)
 
     @staticmethod
-    def markable(dep):
-        """Só o que falta, tem pacote (pacman ou AUR) e não tem conflito pode ser marcado."""
-        return not dep['found'] and bool(dep['key']) and not dep.get('conflict')
-
-    def plan(self):
-        """O plano do lw para o que está marcado (None se nada marcado)."""
-        mid = self.module()['id']
-        marked = self.marks.get(mid, set())
-        if not marked:
-            return None
-        key = (mid, tuple(sorted(marked)))
-        if key not in self.plans:
-            result = self.run(*picks(['modules', 'deps', mid], marked))
-            self.plans[key] = result['data']['install'] if result.get('ok') else {'commands': [], 'blocked': [result['error']['message']]}
-        return self.plans[key]
+    def required(module):
+        """Os pacotes das obrigatórias que faltam no módulo."""
+        return {d['key'] for d in module['dependencies'] if markable(d) and not d['optional']}
 
     # Ações.
-    def toggle_module(self):
-        m = self.module()
+    def toggle(self):
+        module, dep = self.lines[self.row]
+        if dep is None:
+            self.toggle_module(module)
+        else:
+            self.toggle_mark(dep)
+
+    def toggle_module(self, m):
         if m['required']:
-            self.message = f'{m["name"]} é fixo: sem ele o LW não abre'
+            self.message = f'{m["name"]} é fixo: sem ele o LW não abre · as dependências dele são marcadas uma a uma'
             return
         result = self.run('modules', 'disable' if m['enabled'] else 'enable', m['id'])
         if not result.get('ok'):
             self.message = '[ FAIL ] ' + result['error']['message']
             return
         m['enabled'] = result['data']['enabled']
+        if m['enabled']:
+            self.marks |= self.required(m)
+        else:
+            # Desmarca o que é só dele: o que outro módulo ligado também pede continua marcado.
+            others = set().union(*(self.required(o) for o in self.modules if o['enabled'] and o is not m))
+            self.marks -= {d['key'] for d in m['dependencies']} - others
         self.message = f'[ OK ] {m["name"]} ' + ('ligado' if m['enabled'] else 'desligado') + ' · vale na próxima abertura do LW'
+
+    def toggle_mark(self, dep):
+        if dep.get('conflict'):
+            self.message = dep['name'] + ': ' + dep['conflict']
+        elif dep['found']:
+            self.message = dep['name'] + ' já está instalada'
+        elif not dep['key']:
+            self.message = dep['name'] + ': ' + dep['manual']
+        else:
+            self.marks.symmetric_difference_update({dep['key']})
+            self.message = ''
 
     def toggle_editor(self):
         """Troca entre os editores; as dependências de SISTEMA passam a ser as do escolhido."""
@@ -124,135 +133,100 @@ class Setup:
             self.message = '[ FAIL ] ' + result['error']['message']
             return
         self.editor = result['data']
-        self.deps.pop('system', None)
-        self.marks.pop('system', None)
-        self.plans = {k: v for k, v in self.plans.items() if k[0] != 'system'}
-        if self.module()['id'] == 'system':
-            self.row = self.offset = 0
+        self.load()
         self.message = f'[ OK ] editor: {self.editor["name"]} · as dependências de SISTEMA mudaram'
 
-    def toggle_mark(self):
-        deps = self.dependencies()
-        if not deps:
-            return
-        dep = deps[self.row]
-        marked = self.marks[self.module()['id']]
-        if dep.get('conflict'):
-            self.message = dep['name'] + ': ' + dep['conflict']
-        elif dep['found']:
-            self.message = dep['name'] + ' já está instalada'
-        elif not dep['key']:
-            self.message = dep['name'] + ': ' + dep['manual']
-        else:
-            marked.symmetric_difference_update({dep['key']})
-            self.message = ''
-
     def install(self):
-        """Mostra os comandos exatos e só roda com Confirmar."""
-        plan = self.plan()
-        if plan is None:
-            self.message = 'nada marcado · Tab e Espaço para marcar'
+        """Tudo o que está marcado, de uma vez: mostra a lista e os comandos e só roda com Confirmar."""
+        if not self.marks:
+            self.message = 'nada marcado · Espaço marca a linha selecionada'
             return
-        if not plan['commands']:
-            self.message = ' · '.join(plan['blocked']) or 'nada a instalar'
+        result = self.run(*picks(['modules', 'batch'], self.marks))
+        if not result.get('ok'):
+            self.message = '[ FAIL ] ' + result['error']['message']
+            return
+        plan = result['data']
+        if not plan['install']['commands']:
+            self.message = ' · '.join(plan['install']['blocked']) or 'nada a instalar'
             return
         if not self.confirm(plan):
             self.message = 'instalação cancelada · nada foi instalado'
             return
-        mid = self.module()['id']
-        code = self.launch(self.screen, picks([sys.executable, str(RICE), 'modules', 'install', mid],
-                                               self.marks[mid]) + ['--yes'])
-        self.dependencies(refresh=True)
+        code = self.launch(self.screen, picks([sys.executable, str(RICE), 'modules', 'batch'], self.marks) + ['--yes'])
+        self.load()
         self.message = '[ OK ] instalado' if code == 0 else f'[ FAIL ] a instalação saiu com {code}; nada mais foi rodado'
 
     def confirm(self, plan):
         """Cancelar vem selecionado; Enter em Confirmar é o único jeito de seguir."""
         choice = 0
         while True:
-            h, _ = ui.frame(self.screen, 'CONFIRMAR INSTALAÇÃO')
-            lines = ['Vai rodar no terminal, nesta ordem:', ''] + ['  ' + ' '.join(c) for c in plan['commands']]
-            lines += [''] + [f'não instala: {b}' for b in plan['blocked']] + ([''] if plan['blocked'] else [])
+            h, w = ui.frame(self.screen, 'CONFIRMAR INSTALAÇÃO')
+            lines = [f'{len(plan["packages"])} pacotes: ' + ' '.join(plan['packages']), '',
+                     'Vai rodar no terminal, nesta ordem:', '']
+            lines += ['  ' + ' '.join(c) for c in plan['install']['commands']]
+            lines += [''] + [f'não instala: {b}' for b in plan['install']['blocked']] + ([''] if plan['install']['blocked'] else [])
             lines += ['O sudo pede a sua senha. O resto do LW não muda.']
             for row, line in enumerate(lines, 2):
                 ui.text(self.screen, row, 2, line)
             for pos, label in enumerate(('Cancelar', 'Confirmar')):
                 ui.text(self.screen, len(lines) + 3 + pos, 2, ('> ' if pos == choice else '  ') + label,
                         ui.selected() if pos == choice else 0)
-            ui.text(self.screen, h - 2, 2, '↑↓ escolher  Enter seguir  q/Esc cancelar')
+            ui.text(self.screen, h - 2, 2, 'w/s ↑↓ escolher  Enter seguir  q/Esc cancelar')
             ui.present(self.screen)
             key = self.screen.getch()
             if key in (ord('q'), ord('Q'), 27):
                 return False
-            if key in (curses.KEY_UP, curses.KEY_DOWN, ord('j'), ord('k')):
+            if key in UP + DOWN:
                 choice = 1 - choice
             elif key in (10, 13, curses.KEY_ENTER):
                 return choice == 1
 
     # Desenho.
+    def line(self, module, dep):
+        """O texto de uma linha da lista: o módulo, ou uma dependência dele (recuada)."""
+        if dep is None:
+            return (f'[{"x" if module["enabled"] else " "}] {module["name"]:<12} {"fixo" if module["required"] else "    "}'
+                    + (' — ' + module['description'] if module.get('description') else ''))
+        box = ('[x]' if dep['key'] in self.marks else '[ ]') if markable(dep) else '   '
+        state = 'conflito' if dep.get('conflict') else 'OK   ' if dep['found'] else 'falta'
+        extra = ' · opcional' if dep['optional'] else ''
+        extra += ' · ' + dep['conflict'] if dep.get('conflict') else ' · ' + dep['why'] if not dep['found'] else ''
+        extra += ' · ' + dep['manual'] if dep['manual'] and not dep['found'] else ''
+        return f'      {box} {state} {dep["name"]}{extra}'
+
     def draw(self):
         h, w = ui.frame(self.screen, 'LW SETUP')
-        left = max(24, min(40, w // 3))
-        accent = lambda focus: ui.selected() if self.focus == focus else curses.A_BOLD
-        ui.text(self.screen, 2, 2, 'MÓDULOS', accent('modules'))
-        for pos, m in enumerate(self.modules):
-            line = f'[{"x" if m["enabled"] else " "}] {m["name"]:<9} {"fixo" if m["required"] else ""}'
-            here = pos == self.index
-            ui.text(self.screen, 3 + pos, 2, ('> ' if here else '  ') + line,
-                    ui.selected() if here and self.focus == 'modules' else curses.A_BOLD if here else 0)
-        if self.editor:
-            row = 4 + len(self.modules)
-            ui.text(self.screen, row, 2, 'EDITOR', curses.A_BOLD)
-            ui.text(self.screen, row + 1, 2, '  ' + '  '.join(('(•) ' if c['id'] == self.editor['editor'] else '( ) ') + c['name']
-                                                         for c in self.editor['choices']))
-        m = self.module()
-        x = left + 3
-        ui.text(self.screen, 2, x, 'DEPENDÊNCIAS', accent('deps'))
-        ui.text(self.screen, 3, x, m['name'] + (' — ' + m['description'] if m.get('description') else ''))
-        deps = self.dependencies()
-        marked = self.marks.get(m['id'], set())
-        visible = max(1, h - 12)
+        visible = max(1, h - 9)
         self.offset = min(self.offset, self.row)
         if self.row >= self.offset + visible:
             self.offset = self.row - visible + 1
-        for pos, d in enumerate(deps[self.offset:self.offset + visible], self.offset):
-            box = ('[x]' if d['key'] in marked else '[ ]') if self.markable(d) else '   '
-            state = 'conflito' if d.get('conflict') else 'OK   ' if d['found'] else 'falta'
-            extra = ' · opcional' if d['optional'] else ''
-            extra += ' · ' + d['conflict'] if d.get('conflict') else ' · ' + d['why'] if not d['found'] else ''
-            extra += ' · ' + d['manual'] if d['manual'] and not d['found'] else ''
-            here = pos == self.row and self.focus == 'deps'
-            ui.text(self.screen, 5 + pos - self.offset, x, ('> ' if here else '  ') + f'{box} {state} {d["name"]}{extra}',
-                    ui.selected() if here else 0)
-        if len(deps) > visible:
-            ui.text(self.screen, 5 + visible, x, f'{self.offset + 1}–{min(len(deps), self.offset + visible)} de {len(deps)}')
-        plan = self.plan()
-        commands = plan['commands'] if plan else []
-        ui.text(self.screen, h - 6, 2, 'Comando: ' + ('  ;  '.join(' '.join(c) for c in commands) if commands
-                                                     else 'nada marcado' if plan is None else 'nenhum'))
-        if plan and plan['blocked']:
-            ui.text(self.screen, h - 5, 2, 'Não instala: ' + ' · '.join(plan['blocked']))
+        for pos, (module, dep) in enumerate(self.lines[self.offset:self.offset + visible], self.offset):
+            here = pos == self.row
+            text = ('> ' if here else '  ') + self.line(module, dep)
+            # A selecionada ocupa a largura toda, para ser vista de longe.
+            ui.text(self.screen, 2 + pos - self.offset, 2, text.ljust(w - 4) if here else text,
+                    ui.selected() if here else curses.A_BOLD if dep is None else 0)
+        if len(self.lines) > visible:
+            ui.text(self.screen, 2 + visible, 4, f'{self.offset + 1}–{min(len(self.lines), self.offset + visible)} de {len(self.lines)}')
+        if self.editor:
+            ui.text(self.screen, h - 6, 2, 'EDITOR  ' + '  '.join(('(•) ' if c['id'] == self.editor['editor'] else '( ) ') + c['name']
+                                                              for c in self.editor['choices']), curses.A_BOLD)
+        ui.text(self.screen, h - 5, 2, f'Marcados ({len(self.marks)}): ' + (' '.join(sorted(self.marks)) or 'nada'))
         ui.text(self.screen, h - 4, 2, self.message)
-        ui.text(self.screen, h - 2, 2, KEYS[self.focus])
+        ui.text(self.screen, h - 2, 2, KEYS, curses.A_BOLD)
         ui.present(self.screen)
 
     def loop(self):
         while True:
             self.draw()
             key = self.screen.getch()
-            count = len(self.modules) if self.focus == 'modules' else len(self.dependencies())
             if key in (ord('q'), ord('Q'), 27):
                 return 0
-            if key == 9:
-                self.focus = 'deps' if self.focus == 'modules' else 'modules'
-            elif key in (curses.KEY_UP, ord('k'), curses.KEY_DOWN, ord('j')) and count:
-                step = -1 if key in (curses.KEY_UP, ord('k')) else 1
-                if self.focus == 'modules':
-                    self.index, self.row, self.offset = (self.index + step) % count, 0, 0
-                    self.message = ''
-                else:
-                    self.row = (self.row + step) % count
+            if key in UP + DOWN and self.lines:
+                self.row = (self.row + (-1 if key in UP else 1)) % len(self.lines)
+                self.message = ''
             elif key == ord(' '):
-                self.toggle_module() if self.focus == 'modules' else self.toggle_mark()
+                self.toggle()
             elif key in (ord('i'), ord('I')):
                 self.install()
             elif key in (ord('e'), ord('E')):
