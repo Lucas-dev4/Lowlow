@@ -11,6 +11,21 @@ O que fica para depois do lançamento. Em cima, o plano da 1.1; embaixo, as deci
 - **`scripts/restore.py` em pt-BR.** Só o `install.py` e o `instalar.sh` foram traduzidos na sessão 12; o `restore.py` ainda fala inglês ("Run again with --apply to restore…").
 - **Branch padrão no GitHub.** O `git clone` do README pega a branch padrão: ela precisa ter o `instalar.sh` (hoje o trabalho está em `noite`/`modulos`).
 
+## Noite de 2026-11-28 (sessão 13, PKGBUILD lowlow-git)
+
+### Decidido sem confirmar
+
+- **O pacote não roda o LW de `/usr/share`.** O LW grava `backups/` na própria pasta; em vez de mexer no núcleo, o pacote traz o `lowlow-instalar`, que copia a árvore para `~/.local/share/lowlow` e roda o `instalar.sh` de lá. Não há `/usr/bin/lw`. Na 1.1, dá para levar os `backups/` para `~/.local/state` e rodar direto de `/usr/share`.
+- **`quickshell` é obrigatório e `noctalia` é opcional.** O `noctalia-qs` tem `provides=quickshell` (banco do pacman), então o conflito do manifesto não atrapalha; o `noctalia` não é fornecido pelo `noctalia-shell`, e obrigar o pacote poria dois shells na máquina.
+- **O editor (`neovim`/`code`, com `when`) e as obrigatórias dos outros módulos (wireplumber, libpulse da MÚSICA; ollama da IA) ficaram em `optdepends`**, porque o módulo pode estar desligado. O `git` entra em `depends` por causa do `instalar.sh`.
+- **`license=('unknown')`** até a licença existir (ver 1.1); o AUR não aceita assim, então publicar espera por ela.
+- **`pkgver=r0.0000000` no repositório**: o `pkgver()` calcula no build; o `.SRCINFO` se refaz na hora de publicar.
+
+### Achado e não mexido
+
+- `waypaper` (obrigatória) só existe no repo `cachyos`: no Arch puro o `makepkg -si` sozinho para nela; precisa de `paru`/`yay`.
+- Quem já usa um clone (como você, em `~/Projetos/rice-minimal`) e rodar `lowlow-instalar` passa a ter o `lw` apontando para `~/.local/share/lowlow`. Para voltar: `python3 scripts/install.py --apply` no clone.
+
 ## Noite de 2026-11-28 (sessão 12, lançamento)
 
 ### Decidido sem confirmar
