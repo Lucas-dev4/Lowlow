@@ -38,7 +38,6 @@ SHOTS = [
     # IA: o ollama falso dos testes segura a resposta (fake:hold) para PROCESSOS mostrar a fila, e solta depois.
     ('ai', 1, 'ia-processos.png', ('fake:hold', ''), ('aiAsk', 'por que a waybar não sobe depois do reload?')),
     ('ai', 0, 'ia-chat.png', ('fake:go', '')),
-    ('menus', 0, 'menus-secao.png'),
     ('ai', 2, 'ia-modelos.png'),
 ]
 
@@ -148,7 +147,7 @@ def fake_home(home):
     song.write_text('')
     (bin_dir/'cliamp').write_text(CLIAMP.format(python=sys.executable, song=str(song)))
     (bin_dir/'cliamp').chmod(0o755)
-    (home/'.config/lw/config.toml').write_text('[system]\nfullscreen = true\n\n[modules]\nsend = true\nai = true\nmenus = true\n\n'
+    (home/'.config/lw/config.toml').write_text('[system]\nfullscreen = true\n\n[modules]\nsend = true\nai = true\n\n'
                                                f'[devices]\nsmartd_dir = "{home}/smartd"\n\n'
                                                '[send.destinations]\n"Pasta da casa" = "pasta:~/Casa"\n'
                                                '"Servidor de exemplo" = "rsync:servidor:/srv/entrada"\n')
@@ -216,79 +215,6 @@ def games(home):
     (data/'games.json').write_text(json.dumps({'games': out, 'scanned_at': now}, ensure_ascii=False))
 
 
-# MENUS: o processo dos menus (gui/menus.qml) num HOME à parte, sem servidor de notificações (LW_MENUS_NOTIFY=0)
-# e com o histórico já escrito. Os programas do painel são falsos; nada encosta no som, na rede ou no D-Bus.
-MENUS_FAKES = {
-    'nmcli': '''case "$*" in "-t -f WIFI radio") echo disabled;; "-t -f TYPE,STATE,CONNECTION device") echo "ethernet:connected:Cabo";; esac''',
-    'bluetoothctl': '''case "$*" in show) printf "Controller\\n\\tPowered: yes\\n";; "devices Connected") echo "Device AC:80 Fone de exemplo";; esac''',
-    'wpctl': '''case "$*" in *SOURCE*) echo "Volume: 0.80";; *SINK*) echo "Volume: 0.55";; esac''',
-    'brightnessctl': 'echo "backlight,backlight,336,70%,480"',
-    'pactl': """case "$*" in "-f json list sinks") echo '[{"name":"p2","description":"Caixa de som (P2)"},{"name":"usb","description":"Headset USB"}]';; get-default-sink) echo p2;; esac""",
-    'playerctl': '''printf "Playing\\tEstrela Cadente\\t\\t34000000\\t100000000\\n"''',
-    'hyprctl': 'exit 1', 'busctl': 'exit 1',
-}
-MENUS_APPS = [('kitty', 'terminal', 'kitty'), ('Firefox', 'navegador', 'firefox'), ('Nemo', 'arquivos (janela)', 'nemo'),
-              ('Neovim', 'editor', 'nvim'), ('Steam', 'jogos', 'steam'), ('OBS Studio', 'gravar tela', 'obs')]
-MENUS_SHOTS = [('launcher', 'fi', 'menus-lancador.png'), ('panel', '', 'menus-painel.png'), ('center', '', 'menus-central.png')]
-
-
-def menus_shots(target):
-    """Os prints do lançador, do painel e da central (o processo dos menus, não a janela do LW)."""
-    with tempfile.TemporaryDirectory() as temp:
-        home = Path(temp)
-        for name in ('run', 'bin', '.config/lw', 'share/applications', '.local/share/lw/menus'):
-            (home/name).mkdir(parents=True, exist_ok=True)
-        (home/'run').chmod(0o700)
-        (home/'.config/lw/config.toml').write_text('[modules]\nmenus = true\n')
-        for name, about, cmd in MENUS_APPS:
-            (home/f'share/applications/{cmd}.desktop').write_text(
-                f'[Desktop Entry]\nType=Application\nName={name}\nGenericName={about}\nExec={cmd}\n')
-        for name, body in MENUS_FAKES.items():
-            (home/'bin'/name).write_text('#!/bin/sh\n' + body + '\n')
-            (home/'bin'/name).chmod(0o755)
-        now = time.time()
-        history = [('JOGOS', 'Download do Centuries terminou', 'Demo · 1,2 GB', 1, 600),
-                   ('lw doctor', 'Bateria do fone em 10%', 'Fone de exemplo vai desligar logo', 2, 1500),
-                   ('cliamp', 'Tocando agora', 'Vento Norte · ~/Músicas', 1, 3000)]
-        (home/'.local/share/lw/menus/notificacoes.json').write_text(json.dumps(
-            [{'key': str(i), 'id': i, 'app': a, 'summary': s, 'body': b, 'urgency': u, 'time': now - ago}
-             for i, (a, s, b, u, ago) in enumerate(history)], ensure_ascii=False))
-        env = {k: v for k, v in os.environ.items()
-               if not k.startswith(('LW_', 'RICE_', 'HYPRLAND_', 'XDG_')) and k not in ('WAYLAND_DISPLAY', 'DISPLAY', 'DBUS_SESSION_BUS_ADDRESS')}
-        env.update(HOME=str(home), USER='voce', LOGNAME='voce', XDG_CONFIG_HOME=str(home/'.config'), XDG_RUNTIME_DIR=str(home/'run'),
-                   XDG_DATA_DIRS=str(home/'share'), PATH=f'{home/"bin"}:{os.environ["PATH"]}', QT_QPA_PLATFORM='offscreen',
-                   LW_MENUS_NOTIFY='0', LW_MENUS_BACKDROP='1', RICE_GUI_MOTION='0')
-        if PALETTE.exists():
-            env['RICE_GUI_PALETTE'] = str(PALETTE)
-        log = open(home/'qs.log', 'w')
-        qs = subprocess.Popen(['qs', '-p', str(ROOT/'gui/menus.qml')], env=env, stdout=log, stderr=subprocess.STDOUT)
-
-        def ipc(*args):
-            return subprocess.run(['qs', 'ipc', '--pid', str(qs.pid), 'call', 'menus', *args], env=env,
-                                  capture_output=True, text=True, timeout=10).stdout.strip()
-
-        try:
-            end = time.time() + 20
-            while time.time() < end and ipc('ping') != 'pong':
-                time.sleep(0.2)
-            for part, typed, name in MENUS_SHOTS:
-                ipc('toggle', part)
-                if typed:
-                    ipc('act', 'type', typed)
-                time.sleep(2.5)
-                path = target/name
-                path.unlink(missing_ok=True)
-                ipc('shot', str(path))
-                end = time.time() + 10
-                while time.time() < end and not path.exists():
-                    time.sleep(0.2)
-                print(('ok   ' if path.exists() else 'falhou ') + str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path))
-        finally:
-            qs.kill()
-            qs.wait()
-            log.close()
-
-
 def main(argv):
     target = Path(argv[1]) if len(argv) > 1 else ROOT/'docs/prints'
     target.mkdir(parents=True, exist_ok=True)
@@ -345,7 +271,6 @@ def main(argv):
             qs.wait()
             log.close()
             ollama.close()
-    menus_shots(target)
     return 0
 
 

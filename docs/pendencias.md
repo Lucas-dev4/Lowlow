@@ -188,24 +188,6 @@ Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o
 - O `context_length` no `/api/ps` só existe em versões novas do ollama; sem ele, o ctx da barra lateral fica `—` (o de MODELOS vem do `/api/show` e aparece).
 - O `kitty @ get-text --extent last_non_empty_output` não foi testado num kitty de verdade (só com programa falso).
 
-## Noite de 2026-11-28 (sessão 11B, módulo MENUS)
-
-### Decidido sem confirmar
-
-- **Id `menus`, nome MENUS, `default = false`**, `lw menus` abre a seção e `lw modules enable menus` liga. A config é `[menus]`.
-- **Processo fora da janela**: os menus são um segundo Quickshell (`gui/menus.qml`, aberto por `lw menu run`), porque precisam ficar no ar com o LW fechado. O contrato (`docs/modulos.md`) só conhece seção; falta nele um item "processo fora da janela" (raiz, IPC, quem sobe). Resolvido no módulo, sem mexer no núcleo.
-- **Um servidor de notificações só**: com outro dono de `org.freedesktop.Notifications`, os menus sobem sem servidor e avisam. Nunca desligam o Noctalia sozinhos.
-- **Wi-Fi só liga/desliga o rádio**; escolher rede continua no `nmtui` (ou no Noctalia, enquanto existir).
-- **Sem `notif close`** (estava no plano): a central fecha por app (`notif clear --app`) ou tudo; não precisei de fechar uma por uma.
-- **Bloquear** usa `noctalia msg session lock` se o `noctalia` existir, senão `loginctl lock-session`.
-
-### Achado e não mexido
-
-- **Tirar o Noctalia (decisão nova, outra sessão)**: sem ele, `loginctl lock-session` só bloqueia se algum programa escutar o sinal (hyprlock/hypridle); hoje quem bloqueia é o Noctalia. O mesmo vale para a barra (widget de notificações) e o volume do MÚSICA (`noctalia` está nas exceções de `docs/modulos.md`). Revisar na sessão da troca.
-- **A checagem dos atalhos** em `lw menu status` lê só `hl.bind`: um `hl.unbind("SUPER + Space")` em outro arquivo não tira o atalho antigo da lista. O README manda comentar a linha em `binds.lua`, que a checagem entende.
-- A troca não foi feita aqui: o Noctalia continua servidor de notificações e dono de `SUPER+Espaço`/`SUPER+CTRL+Espaço`. Os menus só rodaram offscreen, num D-Bus privado (testes e prints).
-- O `PanelWindow` (camada do Wayland, `gui/menus/Layer.qml`) não roda offscreen: posição, foco do teclado e clique fora só se conferem numa sessão Hyprland de verdade.
-
 ## Noite de 2026-11-28 (MÚSICA: pastas na LIBRARY)
 
 ### Decidido sem confirmar

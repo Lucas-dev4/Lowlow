@@ -29,6 +29,59 @@ def located(dep):
     return next((found for found in (shutil.which(name,path=path) for name in names) if found),'')
 
 
+
+# Variáveis da NVIDIA na sessão (S2 do docs/historico/sem-noctalia.md). Só lê /sys, /proc e arquivos.
+PROFILE_D=Path('/etc/profile.d/Hyprland.sh')
+SYS_MODULE=Path('/sys/module')
+
+
+def _text(path):
+    try:
+        return Path(path).read_text(errors='replace')
+    except OSError:
+        return ''
+
+
+def nvidia_facts():
+    """O que a linha da NVIDIA precisa saber: placa só NVIDIA, onde o usuário pôs GBM_BACKEND, o Hyprland rodando."""
+    only=(SYS_MODULE/'nvidia').is_dir() and not (SYS_MODULE/'i915').is_dir() and not (SYS_MODULE/'amdgpu').is_dir()
+    base=Path(os.environ.get('XDG_CONFIG_HOME',settings.home()/'.config'))
+    sources=[base/'uwsm'/'env']+(sorted((base/'hypr').rglob('*.lua')) if (base/'hypr').is_dir() else [])
+    home=str(settings.home())
+    mine=next((('~'+str(path)[len(home):] if str(path).startswith(home+'/') else str(path)) for path in sources
+               if any('GBM_BACKEND' in line.split('#',1)[0].split('--',1)[0] for line in _text(path).splitlines())),'')
+    hyprland=[]
+    for comm in Path('/proc').glob('[0-9]*/comm'):
+        if _text(comm).strip() == 'Hyprland': hyprland.append(comm.parent.name)
+    live=''
+    if hyprland:
+        try:
+            raw=Path(f'/proc/{hyprland[0]}/environ').read_bytes().decode(errors='replace')
+            live=dict(item.split('=',1) for item in raw.split('\0') if '=' in item).get('GBM_BACKEND','')
+        except OSError:
+            pass
+    return {'only_nvidia':only,'mine':mine,'hyprland':bool(hyprland),'live':live,'package':'GBM_BACKEND' in _text(PROFILE_D)}
+
+
+def nvidia_verdict(only_nvidia,mine,hyprland,live,package):
+    """(status, nome, detalhe) da linha NVIDIA session environment; a ordem dos testes é a da gravidade."""
+    name='NVIDIA session environment'
+    missing='o Hyprland não tem GBM_BACKEND; ' if hyprland and not live else ''
+    if mine and hyprland and not live:
+        return 'FAIL',name,f'GBM_BACKEND em {mine}, mas o Hyprland rodando não tem (entre de novo na sessão) · entre de novo na sessão'
+    if package and not mine:
+        return 'WARN',name,missing+'ainda vem do cachyos-hypr-noctalia · python3 scripts/install.py --apply e entre de novo na sessão'
+    if mine:
+        return 'OK',name,f'GBM_BACKEND vem de {mine}'
+    if not only_nvidia:
+        return 'OK',name,'não é só NVIDIA: não precisa'
+    return 'FAIL',name,missing+'nem o cachyos-hypr-noctalia · python3 scripts/install.py --apply e entre de novo na sessão'
+
+
+def nvidia_line():
+    return nvidia_verdict(**nvidia_facts())
+
+
 def installed(names):
     """Quais destes pacotes estão instalados (pacman -Qq, só consulta). Sem pacman, nenhum."""
     if not names:
@@ -205,10 +258,7 @@ def inspect(report=None):
     command('UWSM graphical session',['systemctl','--user','is-active','graphical-session.target'])
     try:
         # GBM_BACKEND/EGL_PLATFORM: do ~/.config/uwsm/env, não do pacote cachyos-hypr-noctalia (docs/historico/sem-noctalia.md, S2).
-        import menus
-        nvidia=menus.nvidia_row()
-        add({'ativo':'OK','desligado':'OK','noctalia':'WARN'}.get(nvidia['estado'],'FAIL'),'NVIDIA session environment',
-            nvidia['detalhe']+(' · '+nvidia['passo'] if nvidia['passo'] else ''))
+        add(*nvidia_line())
     except Exception as exc:
         add('WARN','NVIDIA session environment',exc)
     command('Native screen locker',['noctalia','msg','config-get','lockscreen'])

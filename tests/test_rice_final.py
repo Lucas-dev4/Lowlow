@@ -115,23 +115,24 @@ polkit_agent = true
             self.assertNotIn(forbidden,joined)
 
     def test_doctor_says_where_the_nvidia_variables_come_from(self):
-        import menus
         def run(args,**kwargs):
             return type('P',(),{'returncode':0,'stdout':'','stderr':''})()
+        base={'only_nvidia':True,'mine':'','hyprland':True,'live':'','package':False}
         lines={}
-        for estado,detalhe,passo in (('ativo','GBM_BACKEND vem de ~/.config/uwsm/env',''),
-                                     ('noctalia','ainda vem do cachyos-hypr-noctalia','python3 scripts/install.py --apply e entre de novo na sessão'),
-                                     ('erro','GBM_BACKEND em ~/.config/uwsm/env, mas o Hyprland rodando não tem (entre de novo na sessão)','entre de novo na sessão'),
-                                     ('desligado','não é só NVIDIA: não precisa','')):
-            fake={'estado':estado,'detalhe':detalhe,'passo':passo}
+        for estado,facts in (('ativo',{'mine':'~/.config/uwsm/env','live':'nvidia-drm'}),
+                             ('noctalia',{'package':True,'live':'nvidia-drm'}),
+                             ('erro',{'mine':'~/.config/uwsm/env'}),
+                             ('desligado',{'only_nvidia':False}),
+                             ('faltando',{})):
             with patch.object(doctor.subprocess,'run',side_effect=run),patch.object(lockscreen,'validate',return_value='candidate valid'),\
-                 patch.object(menus,'nvidia_row',return_value=fake):
+                 patch.object(doctor,'nvidia_facts',return_value={**base,**facts}):
                 found=[r for r in doctor.inspect() if r['name'] == 'NVIDIA session environment']
             lines[estado]=(found[0]['status'],found[0]['detail'])
         self.assertEqual(lines['ativo'],('OK','GBM_BACKEND vem de ~/.config/uwsm/env'))
         self.assertEqual(lines['noctalia'],('WARN','ainda vem do cachyos-hypr-noctalia · python3 scripts/install.py --apply e entre de novo na sessão'))
         self.assertEqual(lines['erro'][0],'FAIL')
-        self.assertEqual(lines['desligado'][0],'OK')
+        self.assertEqual(lines['desligado'],('OK','não é só NVIDIA: não precisa'))
+        self.assertEqual(lines['faltando'][0],'FAIL')
 
     def test_doctor_stream_reports_every_result_in_order(self):
         def run(args,**kwargs):
