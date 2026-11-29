@@ -143,6 +143,42 @@ class Install(unittest.TestCase):
         config.write_text(config.read_text().replace('swww img $wallpaper', f'/usr/bin/python3 {ROOT}/extras/theme/theme.py wallpaper'))
         self.assertIsNone(install.waypaper(config))
 
+    def test_a_new_waypaper_gets_the_wallpapers_folder_of_the_user_dirs(self):
+        with patch.dict(os.environ, {'HOME': str(self.home), 'XDG_CONFIG_HOME': str(self.home/'.config')}):
+            (self.home/'.config').mkdir()
+            (self.home/'.config/user-dirs.dirs').write_text('XDG_PICTURES_DIR="$HOME/Fotos"\n')
+            result = configparser.ConfigParser(interpolation=None)
+            result.read_string(install.waypaper(self.home/'.config/waypaper/config.ini'))
+            self.assertEqual(result['Settings']['folder'], f'{self.home}/Fotos/Wallpapers')
+            self.assertEqual(result['Settings']['wallpaper'], f'{self.home}/Fotos/Wallpapers/default-wallpaper.png')
+            # A config do LW manda mais que o user-dirs.
+            (self.home/'.config/lw').mkdir()
+            (self.home/'.config/lw/config.toml').write_text('[system]\nwallpapers = "~/W"\n')
+            result.read_string(install.waypaper(self.home/'.config/waypaper/config.ini'))
+            self.assertEqual(result['Settings']['folder'], f'{self.home}/W')
+
+    def test_the_waybar_comes_back_in_this_session(self):
+        calls = []
+        run = lambda argv, **_: calls.append(argv) or type('R', (), {'returncode': 0})()
+        spawn = lambda argv, **kw: calls.append(('spawn', argv, kw['start_new_session']))
+        with patch.dict(os.environ, {'HYPRLAND_INSTANCE_SIGNATURE': 'x'}), patch.object(install.shutil, 'which', lambda _: '/usr/bin/waybar'):
+            self.assertIn('OK', install.start_waybar(run, spawn))
+            self.assertEqual(calls, [['systemctl', '--user', 'start', 'app-rice\\x2dminimal@autostart.service']])
+            # Sem a unidade (systemd sem o gerador do autostart), o supervisor sobe à parte.
+            calls.clear()
+            install.start_waybar(lambda argv, **_: type('R', (), {'returncode': 5})(), spawn)
+            self.assertEqual(calls, [('spawn', [sys.executable, str(ROOT/'scripts/session.py')], True)])
+        with patch.dict(os.environ, {'HYPRLAND_INSTANCE_SIGNATURE': 'x'}), patch.object(install.shutil, 'which', lambda _: None):
+            self.assertIn('pacman -S --needed waybar', install.start_waybar(run, spawn))
+        with patch.dict(os.environ, {}, clear=True):
+            calls.clear()
+            self.assertIn('próximo login', install.start_waybar(run, spawn))
+            self.assertEqual(calls, [])
+        # E é o último passo do post_install, depois do sync que mexe nas cores.
+        source = Path(install.__file__).read_text()
+        body = source[source.index('def post_install'):source.index('class Ajuda')]
+        self.assertTrue(body.rstrip().endswith('steps.append(start_waybar())\n    return steps'))
+
     def test_invalid_file_stops_everything_before_any_write(self):
         broken = {self.home/'.config/nvim/init.lua': ('if then end end', 0o644),
                   self.home/'.config/yazi/yazi.toml': ('[ok]\n', 0o644)}

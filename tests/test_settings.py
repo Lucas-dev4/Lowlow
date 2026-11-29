@@ -28,6 +28,10 @@ class Config(unittest.TestCase):
                                       'XDG_DATA_HOME': str(self.home/'data'), 'XDG_STATE_HOME': str(self.home/'.local/state'), 'XDG_CACHE_HOME': str(self.home/'cache')})
         env.start()
         self.addCleanup(env.stop)
+        # Uma instalação em português: o xdg-user-dirs-update gravou Músicas e Imagens.
+        dirs = self.home/'.config/user-dirs.dirs'
+        dirs.parent.mkdir(parents=True)
+        dirs.write_text('XDG_MUSIC_DIR="$HOME/Músicas"\nXDG_PICTURES_DIR="$HOME/Imagens"\n')
 
     def config(self, text):
         path = self.home/'.config/lw/config.toml'
@@ -204,3 +208,37 @@ class Config(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class UserDirs(unittest.TestCase):
+    """xdg:NOME nos padrões dos manifestos: a pasta do user-dirs.dirs, como o xdg-user-dir."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.home = Path(self.tmp.name)
+        env = patch.dict(os.environ, {'HOME': str(self.home), 'XDG_CONFIG_HOME': str(self.home/'.config')})
+        env.start()
+        self.addCleanup(env.stop)
+        (self.home/'.config').mkdir()
+
+    def dirs(self, text):
+        (self.home/'.config/user-dirs.dirs').write_text(text)
+
+    def test_music_and_wallpapers_follow_the_user_dirs(self):
+        self.dirs('# comentário\nXDG_MUSIC_DIR="$HOME/Áudio"\nXDG_PICTURES_DIR="/dados/Fotos"\n')
+        self.assertEqual(settings.get('music', 'dir'), str(self.home/'Áudio'))
+        self.assertEqual(settings.get('system', 'wallpapers'), '/dados/Fotos/Wallpapers')
+
+    def test_without_the_file_or_the_line_the_english_name(self):
+        self.assertEqual(settings.get('music', 'dir'), str(self.home/'Music'))
+        self.dirs('XDG_MUSIC_DIR="$HOME/"\n')
+        self.assertEqual(settings.user_dir('MUSIC'), str(self.home/'Music'))
+        self.assertEqual(settings.user_dir('PICTURES'), str(self.home/'Pictures'))
+
+    def test_the_users_config_wins(self):
+        self.dirs('XDG_MUSIC_DIR="$HOME/Músicas"\n')
+        (self.home/'.config/lw').mkdir()
+        (self.home/'.config/lw/config.toml').write_text('[music]\ndir = "~/Som"\n[system]\nwallpapers = "/w"\n')
+        self.assertEqual(settings.get('music', 'dir'), str(self.home/'Som'))
+        self.assertEqual(settings.get('system', 'wallpapers'), '/w')
+        self.assertEqual(settings.problems(), [])

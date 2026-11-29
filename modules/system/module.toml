@@ -101,11 +101,11 @@ font = "JetBrainsMono Nerd Font Mono"
 package = "ttf-jetbrains-mono-nerd"
 why = "é a fonte da janela"
 
+# O LW desliga a barra do Noctalia (config/noctalia/rice-bar.toml): sem a Waybar não sobra barra.
 [[dependency]]
 command = "waybar"
 package = "waybar"
-optional = true
-why = "a barra com as cores do tema"
+why = "é a barra da sessão (a do Noctalia fica desligada)"
 
 [[dependency]]
 command = "wpctl"
@@ -122,6 +122,10 @@ why = "copiar cor em PALETTE e comando em BACKUPS"
 [config.editor]
 default = "neovim"
 description = "Editor do lw setup: neovim ou vscode; decide quais dependências contam"
+
+[config.wallpapers]
+default = "xdg:PICTURES/Wallpapers"
+description = "Pasta dos wallpapers que o install.py dá ao Waypaper quando ele ainda não tem uma (criada se faltar)"
 
 [config.fullscreen]
 default = true

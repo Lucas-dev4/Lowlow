@@ -22,7 +22,7 @@ Singleton {
             { "name": "LOCK", "file": "LockScreen.qml" },
             { "name": "GREETER", "file": "GreeterScreen.qml" }
         ],
-        "config": { "editor": "neovim", "fullscreen": true }
+        "config": { "editor": "neovim", "wallpapers": "xdg:PICTURES/Wallpapers", "fullscreen": true }
     })
     readonly property var given: parse(Quickshell.env("LW_MODULES"))
     // Cada um: id, name, folder, hook, screens e config (o `data` de `lw modules list`, só os ligados). Nunca vazia.

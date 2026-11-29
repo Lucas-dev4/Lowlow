@@ -237,7 +237,7 @@ A config do Neovim está em [config/nvim/README.md](../../config/nvim/README.md)
 Obrigatórias (valem também para o núcleo do LW):
 
 ```sh
-sudo pacman -S --needed quickshell hyprland noctalia matugen waypaper kitty fish lua python-pillow ttf-jetbrains-mono-nerd
+sudo pacman -S --needed quickshell hyprland noctalia matugen waypaper kitty fish lua python-pillow ttf-jetbrains-mono-nerd waybar
 ```
 
 E as do editor escolhido no `lw setup` (tecla `e`). Com Neovim, o padrão (o `git` baixa os plugins):
@@ -252,15 +252,17 @@ Com VSCode (o `code` do extra; o `visual-studio-code-bin` do AUR também serve):
 sudo pacman -S --needed code
 ```
 
-O `waypaper` está no repositório do CachyOS; no Arch puro ele vem do AUR.
+O `waypaper` está no repositório do CachyOS; no Arch puro ele vem do AUR. O `lw setup` e o `instalar.sh` mandam para o `paru`/`yay` o que não estiver nos repositórios.
+
+A `waybar` é obrigatória: o LW desliga a barra do Noctalia (`rice-bar.toml`), então sem ela a sessão fica sem barra.
 
 Opcionais:
 
 ```sh
-sudo pacman -S --needed waybar wireplumber wl-clipboard
+sudo pacman -S --needed wireplumber wl-clipboard
 ```
 
-`waybar` (a barra), `wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETTE e BACKUPS). O `lw bt` é do módulo [DISPOSITIVOS](../devices/README.md).
+`wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETTE e BACKUPS). O `lw bt` é do módulo [DISPOSITIVOS](../devices/README.md).
 
 Para ver o que falta, com o comando pronto:
 
@@ -302,7 +304,7 @@ python3 scripts/install.py --apply
 
 A linha passa a `[ OK ]` ("GBM_BACKEND vem de ~/.config/uwsm/env"). Se você já tem um `GBM_BACKEND` seu no arquivo, o instalador não mexe nele.
 
-**A barra do Noctalia apareceu (ou a Waybar sumiu).** A barra do Noctalia fica desligada de vez pelo `~/.config/noctalia/rice-bar.toml` (`[bar.default] enabled = false`), que o instalador grava depois de validar a config inteira do Noctalia e guardar backup em `backups/install-*`. Não há barra de reserva: se a Waybar cair, o `scripts/session.py` a sobe de novo (espera 1 s, dobrando até 30 s se ela cair seguido). Ele sobe no login pelo autostart (`~/.config/autostart/rice-minimal.desktop`, que o systemd vira na unidade `app-rice\x2dminimal@autostart.service`); se ele mesmo cair, o drop-in `lw-restart.conf` o sobe de novo em 2 s. Com uma Waybar aberta na mão, ele espera ela sair e assume. Se a Waybar sumiu e não voltou, suba o supervisor:
+**A barra do Noctalia apareceu (ou a Waybar sumiu).** A barra do Noctalia fica desligada de vez pelo `~/.config/noctalia/rice-bar.toml` (`[bar.default] enabled = false`), que o instalador grava depois de validar a config inteira do Noctalia e guardar backup em `backups/install-*`. Não há barra de reserva: se a Waybar cair, o `scripts/session.py` a sobe de novo (espera 1 s, dobrando até 30 s se ela cair seguido). Ele sobe no login pelo autostart (`~/.config/autostart/rice-minimal.desktop`, que o systemd vira na unidade `app-rice\x2dminimal@autostart.service`); se ele mesmo cair, o drop-in `lw-restart.conf` o sobe de novo em 2 s. Com uma Waybar aberta na mão, ele espera ela sair e assume. Na instalação, o `install.py --apply` (e o `instalar.sh` no fim, de novo) já sobe o supervisor na sessão aberta, sem esperar o próximo login: `python3 scripts/install.py --waybar` faz só esse passo. Se a Waybar sumiu e não voltou, suba o supervisor:
 
 ```sh
 systemctl --user restart 'app-rice\x2dminimal@autostart.service'
@@ -338,7 +340,10 @@ python3 scripts/install.py
 [system]
 fullscreen = true     # o padrão; false abre a janela flutuante
 editor = "neovim"     # o padrão; "vscode" troca as dependências do editor (lw editor set)
+wallpapers = "xdg:PICTURES/Wallpapers"  # o padrão: Wallpapers dentro da pasta de imagens (xdg-user-dir PICTURES)
 ```
+
+O `wallpapers` só vale quando o Waypaper ainda não tem pasta (`~/.config/waypaper/config.ini` sem `folder`): o `install.py` grava essa pasta nele e a cria se faltar. Depois, quem manda é o Waypaper.
 
 - Estado: `~/.local/state/rice-minimal/theme/` (paletas, `actions.jsonl` do LOG, esquema escolhido) e `~/.local/state/rice-minimal/gui/` (favoritos e descrições de atalhos)
 - Miniaturas: `~/.cache/rice-minimal/thumbs` (pode apagar à vontade)

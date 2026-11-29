@@ -61,7 +61,7 @@ optional = true
 why = "busca e download do YouTube na tela ONLINE"
 
 [config.dir]
-default = "~/Músicas"
+default = "xdg:MUSIC"
 description = "Pasta das músicas; o initial_directory do cliamp é escrito a partir dela"
 
 [[shortcut]]
@@ -119,7 +119,7 @@ games = false          # ausente = o `default` do manifesto
 dir = "~/Áudio"
 ```
 
-- O padrão existe só no manifesto. Arquivo ou chave ausente = padrão. O tipo é o do padrão (lista e tabela são de textos; texto vazio não vale), e `~/` no começo vira a pasta pessoal (também em listas).
+- O padrão existe só no manifesto. Arquivo ou chave ausente = padrão. O tipo é o do padrão (lista e tabela são de textos; texto vazio não vale), e `~/` no começo vira a pasta pessoal (também em listas). `xdg:NOME` no começo vira a pasta XDG do usuário, a mesma do `xdg-user-dir NOME` (lida de `~/.config/user-dirs.dirs`; sem a linha, o nome em inglês: `~/Music`), e o resto do caminho vem depois: `xdg:MUSIC`, `xdg:PICTURES/Wallpapers`. É o jeito de um padrão apontar para uma pasta do sistema sem fixar o idioma.
 - `settings.get('music', 'dir')` no Python; `Modules.config("music", "dir")` no QML.
 - Arquivo quebrado ou tipo errado: vale o padrão e o `lw doctor` mostra FAIL. O LW sempre abre.
 - `lw modules enable|disable NOME` aceita o id ou o nome da seção sem acento (`music`, `musica`, `MÚSICA`) e muda só a linha do módulo em `[modules]`: backup em `~/.local/state/rice-minimal/lw/backups`, temp + rename, e antes de substituir o `tomllib` confere que nada mais mudou (senão recusa, e o arquivo fica como estava). Módulo obrigatório não desliga; `system = false` à mão é ignorado e o doctor mostra FAIL, como um id desconhecido.
@@ -226,9 +226,9 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - **Telas** (`gui/screens`): WALLPAPERS, SHORTCUTS, PROFILES, PALETTE, DOCTOR, BACKUPS, LOCK, GREETER.
 - **Comandos** (`cmd_system`): `status`, `wallpaper`, `palette`, `profile`, `greeter`, `sync`, `shortcuts`, `backups`, `lock`, `editor get|set` (o editor do `lw setup`).
 - **Gancho**: `sidebar` (CURRENT), `footerLeft` (SYNC ALL), `context` (LOG), `idleText`.
-- **Obrigatórias**: `qs` quickshell (conflita com `noctalia-qs`) · `hyprctl` hyprland · `noctalia` (o do extra, shell próprio sem Quickshell; não junto com `noctalia-shell`) · `matugen` · `waypaper` · `kitty` · `fish` · `luac` lua · `PIL` python-pillow · fonte ttf-jetbrains-mono-nerd. Do editor (`when`): com `editor=neovim`, `nvim` neovim e `git`; com `editor=vscode`, `code`.
-- **Opcionais**: `waybar` · `wpctl` wireplumber · `wl-copy` wl-clipboard.
-- **Config**: `fullscreen` (abre em tela cheia; `false`: janela flutuante) e `editor` (`neovim`, o padrão, ou `vscode`; o `lw setup` troca com `e`, e o `lw editor set` grava só essa linha, com backup).
+- **Obrigatórias**: `qs` quickshell (conflita com `noctalia-qs`) · `hyprctl` hyprland · `noctalia` (o do extra, shell próprio sem Quickshell; não junto com `noctalia-shell`) · `matugen` · `waypaper` · `kitty` · `fish` · `luac` lua · `PIL` python-pillow · fonte ttf-jetbrains-mono-nerd · `waybar` (a barra do Noctalia fica desligada). Do editor (`when`): com `editor=neovim`, `nvim` neovim e `git`; com `editor=vscode`, `code`.
+- **Opcionais**: `wpctl` wireplumber · `wl-copy` wl-clipboard.
+- **Config**: `fullscreen` (abre em tela cheia; `false`: janela flutuante), `wallpapers` (`xdg:PICTURES/Wallpapers`: a pasta que o `install.py` dá ao Waypaper quando ele ainda não tem uma) e `editor` (`neovim`, o padrão, ou `vscode`; o `lw setup` troca com `e`, e o `lw editor set` grava só essa linha, com backup).
 - **Atalhos**: `SUPER + BackSpace` (`lw gui`).
 
 ### MÚSICA: `modules/music/`

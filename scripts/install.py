@@ -116,9 +116,20 @@ def hook_installed(command):
     return 'extras/theme/theme.py' in command and command.rstrip().endswith(' wallpaper')
 
 
+def wallpaper_folder():
+    """A pasta dos wallpapers do LW: system.wallpapers da config (padrão xdg:PICTURES/Wallpapers)."""
+    sys.path.insert(0, str(ROOT/'extras'))
+    import settings
+    return Path(settings.get('system', 'wallpapers'))
+
+
 def waypaper(target):
     """Only the hook belongs to the rice; every other Waypaper value is the user's."""
+    folder = wallpaper_folder()
     source = render((ROOT/'config/waypaper/config.ini').read_text())
+    # A pasta (e a imagem nela) vêm da config do LW, não do ~/Imagens do autor.
+    source = re.sub(r'^folder = .*$', lambda _: f'folder = {folder}', source, count=1, flags=re.M)
+    source = re.sub(r'^wallpaper = .*/', lambda _: f'wallpaper = {folder}/', source, count=1, flags=re.M)
     if not target.exists():
         return source
     expected, current = (configparser.ConfigParser(interpolation=None) for _ in range(2))
@@ -267,6 +278,27 @@ def apply(changes, backups=ROOT/'backups'):
     return backup
 
 
+WAYBAR_UNIT = 'app-rice\\x2dminimal@autostart.service'
+
+
+def start_waybar(run=subprocess.run, spawn=subprocess.Popen):
+    """Sobe o supervisor da Waybar (scripts/session.py) já nesta sessão, sem esperar o próximo login.
+    O install desliga a barra do Noctalia (rice-bar.toml), e o autostart XDG só sobe o supervisor no login.
+    Fora do Hyprland ou sem a waybar, não faz nada. A trava do session.py impede dois supervisores."""
+    if not os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+        return 'AVISO  Waybar: fora de uma sessão do Hyprland; ela sobe no próximo login'
+    if not shutil.which('waybar'):
+        return 'AVISO  Waybar não instalada: sem ela a sessão fica sem barra (sudo pacman -S --needed waybar)'
+    try:
+        if run(['systemctl', '--user', 'start', WAYBAR_UNIT], capture_output=True, text=True).returncode == 0:
+            return 'OK  Waybar (supervisor no systemd)'
+    except OSError:
+        pass
+    spawn([sys.executable, str(ROOT/'scripts/session.py')], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+          stderr=subprocess.DEVNULL, start_new_session=True, cwd=ROOT)
+    return 'OK  Waybar (supervisor aberto à parte)'
+
+
 def post_install():
     """Publish the palette and bring the running session up to date (best effort)."""
     steps = []
@@ -283,6 +315,10 @@ def post_install():
         palette.parent.mkdir(parents=True, exist_ok=True)
         palette.write_text((STATE/'current/noctalia.json').read_text())
         steps.append('OK  paleta RiceMinimal do Noctalia')
+    folder = wallpaper_folder()
+    if not folder.exists() and str(folder) in (read(HOME/'.config/waypaper/config.ini') or ''):
+        folder.mkdir(parents=True)
+        steps.append('OK  pasta dos wallpapers criada: '+str(folder).replace(str(HOME), '~'))
     run('tema de ícones (GNOME/GTK4)', ['gsettings', 'set', 'org.gnome.desktop.interface', 'icon-theme', ICON_THEME])
     run('tema do cursor (GNOME/GTK4)', ['gsettings', 'set', 'org.gnome.desktop.interface', 'cursor-theme', CURSOR_THEME])
     if shutil.which('nemo'):
@@ -295,6 +331,8 @@ def post_install():
     if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
         run('cursor nesta sessão', ['hyprctl', 'setcursor', CURSOR_THEME, os.environ.get('XCURSOR_SIZE', '24')])
         run('sessão atual sincronizada', [sys.executable, str(ROOT/'extras/rice.py'), 'sync', '--json'])
+    # Por último: o sync acima não pode encontrar a barra no meio da subida.
+    steps.append(start_waybar())
     return steps
 
 
@@ -312,9 +350,13 @@ def main():
     parser.add_argument('--apply', action='store_true', help='grava as mudanças (sem ele, só lista)')
     parser.add_argument('--check', action='store_true', help='sai com 1 se faltar instalar algo')
     parser.add_argument('--greeter', action='store_true', help='mostra o greeter.toml do usuário atual e sai')
+    parser.add_argument('--waybar', action='store_true', help='só sobe a Waybar nesta sessão, se ela não estiver no ar')
     args = parser.parse_args()
     if args.greeter:
         sys.stdout.write(greeter())
+        return 0
+    if args.waybar:
+        print(start_waybar())
         return 0
     changes = plan()
     for path in changes:

@@ -37,12 +37,39 @@ def read():
         return {}, str(exc)
 
 
+# A pasta de cada nome quando ~/.config/user-dirs.dirs não diz (o xdg-user-dirs-update o cria no login).
+USER_DIRS = {'DESKTOP': 'Desktop', 'DOCUMENTS': 'Documents', 'DOWNLOAD': 'Downloads', 'MUSIC': 'Music',
+             'PICTURES': 'Pictures', 'VIDEOS': 'Videos', 'TEMPLATES': 'Templates', 'PUBLICSHARE': 'Public'}
+
+
+def user_dir(name):
+    """A pasta XDG do usuário (o mesmo que "xdg-user-dir MUSIC"), lida do user-dirs.dirs, sem rodar nada.
+    Sem a linha, ~/Music, ~/Pictures… (o nome em inglês, como o xdg-user-dirs faz sem tradução)."""
+    base = Path(os.environ.get('XDG_CONFIG_HOME', home()/'.config'))/'user-dirs.dirs'
+    try:
+        text = base.read_text()
+    except OSError:
+        text = ''
+    match = re.search(rf'^\s*XDG_{re.escape(name)}_DIR\s*=\s*"([^"]*)"', text, re.M)
+    value = match.group(1).replace('\\', '') if match else ''
+    if value.startswith('$HOME'):
+        value = str(home()) + value[5:]
+    # O xdg-user-dir responde $HOME quando a pasta não está definida; aqui isso não serve.
+    if not value.startswith('/') or Path(value) == home():
+        value = str(home()/USER_DIRS.get(name, name.title()))
+    return value.rstrip('/') or '/'
+
+
 def expand(value):
-    """"~/" no começo vira a pasta pessoal (também em listas)."""
+    """"~/" no começo vira a pasta pessoal; "xdg:MUSIC" ou "xdg:PICTURES/Wallpapers", a pasta XDG
+    (também em listas)."""
     if isinstance(value, list):
         return [expand(item) for item in value]
     if isinstance(value, str) and (value == '~' or value.startswith('~/')):
         return str(home()) + value[1:]
+    if isinstance(value, str) and re.match(r'xdg:[A-Z]+(/|$)', value):
+        name, _, rest = value[4:].partition('/')
+        return user_dir(name) + ('/' + rest if rest else '')
     return value
 
 

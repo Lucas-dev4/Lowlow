@@ -268,7 +268,7 @@ lw cliamp sync
 
 ```toml
 [music]
-dir = "~/Músicas"     # o padrão; é a única fonte da pasta das músicas
+dir = "xdg:MUSIC"    # o padrão: a pasta de músicas do sistema (xdg-user-dir MUSIC, ~/Músicas em português)
 ```
 
 - Estado: `~/.local/state/rice-minimal/gui/music-session.json` (sessão), `~/.cache/rice-minimal/music-library.json` (cache das tags), `~/.local/share/lw/yt-dlp-archive.txt` (já baixados)

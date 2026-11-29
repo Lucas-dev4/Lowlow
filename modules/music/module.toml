@@ -81,7 +81,7 @@ optional = true
 why = "manda para a lixeira o arquivo antigo quando se gravam tags"
 
 [config.dir]
-default = "~/Músicas"
+default = "xdg:MUSIC"
 description = "Pasta das músicas; o initial_directory do cliamp é escrito a partir dela"
 
 [[shortcut]]
