@@ -1,3 +1,7 @@
+> **Migração cancelada em 2026-11-28; só a S2 (variáveis NVIDIA no ~/.config/uwsm/env) ficou.**
+> S3 aplicada e desfeita; só a S2 ficou. O Noctalia continua sendo o shell (e o único agente de polkit);
+> o módulo MENUS foi removido e a barra do Noctalia fica desligada (`bar.default.enabled = false`).
+
 # LW sem Noctalia — inventário e plano de troca
 
 Levantado em 2026-11-28, só com leitura (branch `noite`, base `2f8e189`). Nenhum código foi alterado.

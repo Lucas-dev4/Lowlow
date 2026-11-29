@@ -71,7 +71,7 @@ THEME_KEYS = [
     ('.config/qt6ct/qt6ct.conf', [(r'^icon_theme=.*$', f'icon_theme={ICON_THEME}')]),
 ]
 # As variáveis da NVIDIA do /etc/profile.d/Hyprland.sh (pacote cachyos-hypr-noctalia), com o mesmo teste,
-# para a sessão não depender do pacote (docs/sem-noctalia.md, S2). O uwsm lê este arquivo com sh.
+# para a sessão não depender do pacote (docs/historico/sem-noctalia.md, S2). O uwsm lê este arquivo com sh.
 UWSM_ENV = '.config/uwsm/env'
 NVIDIA_ENV = ('# lw: variáveis da NVIDIA, as mesmas do /etc/profile.d/Hyprland.sh (cachyos-hypr-noctalia).\n'
               'if [ -d /sys/module/nvidia ] && [ ! -d /sys/module/i915 ] && [ ! -d /sys/module/amdgpu ]; then\n'

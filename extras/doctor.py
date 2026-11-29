@@ -204,7 +204,7 @@ def inspect(report=None):
     command('Wayland portals',['systemctl','--user','is-active','xdg-desktop-portal.service','xdg-desktop-portal-hyprland.service'])
     command('UWSM graphical session',['systemctl','--user','is-active','graphical-session.target'])
     try:
-        # GBM_BACKEND/EGL_PLATFORM: do ~/.config/uwsm/env, não do pacote cachyos-hypr-noctalia (docs/sem-noctalia.md, S2).
+        # GBM_BACKEND/EGL_PLATFORM: do ~/.config/uwsm/env, não do pacote cachyos-hypr-noctalia (docs/historico/sem-noctalia.md, S2).
         import menus
         nvidia=menus.nvidia_row()
         add({'ativo':'OK','desligado':'OK','noctalia':'WARN'}.get(nvidia['estado'],'FAIL'),'NVIDIA session environment',
