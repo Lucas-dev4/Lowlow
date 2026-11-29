@@ -32,7 +32,7 @@
   "extras/cmd_system.py": "166849113aecaeb17b41dffd7936a491dad152119d114b61f43b1c2184f0fdc0",
   "extras/compat-data.json": "eddb2339a986156c1835c39c641a9957f39078a908b211a63ed6dfe555048dfe",
   "extras/compat.py": "e2e2d6e58deb89171d27f2335ab77c933c3f1924f474b86fd63be69a23f7743d",
-  "extras/doctor.py": "9d5637181b86099d8e88b0fb9c75d1e20c9f1994aca2fd29e6f07cde1dfd133a",
+  "extras/doctor.py": "17f8a0477d6cd9b7363708b4bdf04df38909d26732a3029378deb350e51e14fc",
   "extras/emulators.py": "853117bc03a28f69a8dc4a016301400cff34a25b44f67dfc66fa9e2db13c1a96",
   "extras/games-list.json": "a4d839a0d234f08e810dddb107592d19aceb82298de6a09816f8219465b8757c",
   "extras/games.py": "da8b2448d505d4e014a25f7aedbc47edddb76feda15a26ff8266cde0d5209a3f",

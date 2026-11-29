@@ -67,14 +67,15 @@ def nvidia_verdict(only_nvidia,mine,hyprland,live,package):
     """(status, nome, detalhe) da linha NVIDIA session environment; a ordem dos testes é a da gravidade."""
     name='NVIDIA session environment'
     missing='o Hyprland não tem GBM_BACKEND; ' if hyprland and not live else ''
+    # O bloco do uwsm/env (install.py) só exporta com placa só NVIDIA: fora disso, não ter a variável é o certo.
+    if not only_nvidia:
+        return 'OK',name,'não é só NVIDIA: não precisa'
     if mine and hyprland and not live:
         return 'FAIL',name,f'GBM_BACKEND em {mine}, mas o Hyprland rodando não tem (entre de novo na sessão) · entre de novo na sessão'
     if package and not mine:
         return 'WARN',name,missing+'ainda vem do cachyos-hypr-noctalia · python3 scripts/install.py --apply e entre de novo na sessão'
     if mine:
         return 'OK',name,f'GBM_BACKEND vem de {mine}'
-    if not only_nvidia:
-        return 'OK',name,'não é só NVIDIA: não precisa'
     return 'FAIL',name,missing+'nem o cachyos-hypr-noctalia · python3 scripts/install.py --apply e entre de novo na sessão'
 
 
@@ -266,7 +267,7 @@ def inspect(report=None):
     command('Fish syntax',['fish','-n',Path.home()/'.config/fish/config.fish'])
     command('Neovim Lua syntax',['luac','-p',Path.home()/'.config/nvim/init.lua'])
     wal=Path.home()/'.cache/wal/colors-wal.vim'
-    add('OK' if wal.is_file() else 'WARN','Neovim colors (pywal.nvim)',wal if wal.is_file() else 'missing; run rice sync')
+    add('OK' if wal.is_file() else 'WARN','Neovim colors (pywal.nvim)',wal if wal.is_file() else 'missing; run lw sync')
     command('Super validation',['python3',theme.ROOT/'extras/supers/Supers','--check'])
     palette=theme.read_palette()
     path=Path(palette.get('wallpaper','/missing'))
