@@ -1,6 +1,31 @@
-# Pendências
+# Próximas
 
-Decisões tomadas sem confirmar, sempre pela opção mais conservadora (manter o comportamento de antes), e coisas achadas no caminho que ficaram como estavam. Apague o item quando resolver.
+O que fica para depois do lançamento. Em cima, o plano da 1.1; embaixo, as decisões tomadas sem confirmar (sempre pela opção mais conservadora) e as coisas achadas no caminho em cada sessão. Apague o item quando resolver.
+
+## 1.1
+
+- **SERVIDOR no lugar do ENVIAR.** O ENVIAR (`modules/send/`) está marcado experimental. Na 1.1 vira SERVIDOR: visão geral, quem está conectado, serviços e logs (o resto da tela de servidor do protótipo), mais o "link pra baixar", que precisa de um servidor web. Mandar direto para `smb://` (com senha) também entra aqui.
+- **Progresso dos agentes da IA.** Hoje PROCESSOS só sabe se um agente (Claude Code, Codex, Gemini…) está "ocupado" ou "parado" pela CPU. Mostrar em que passo ele está, quanto falta e quanto gastou pede ler o que cada agente expõe (logs, sessão, API), um por um. Também: mostrar os agentes mesmo sem o ollama (hoje o portão do módulo esconde a tela).
+- **O nome LowLow nas pastas de estado.** Ficaram com o nome antigo, de propósito, para não perder nada do que já está gravado: `~/.local/state/rice-minimal/`, `~/.cache/rice-minimal/`, `~/.config/hypr/config/rice-minimal.lua`, `~/.config/autostart/rice-minimal.desktop` (vira a unidade `app-rice\x2dminimal@autostart`, de que o drop-in `lw-restart.conf` depende) e o lock `rice-minimal.lock`. Trocar pede uma migração no `install.py` (mover com backup, deixar um link do nome velho, tirar o `require` antigo do `hyprland.lua`) e testes dela.
+- **Licença.** Não existe `LICENSE`; o README diz "ainda não definida". Escolher (MIT, GPL…) e criar o arquivo.
+- **`scripts/restore.py` em pt-BR.** Só o `install.py` e o `instalar.sh` foram traduzidos na sessão 12; o `restore.py` ainda fala inglês ("Run again with --apply to restore…").
+- **Branch padrão no GitHub.** O `git clone` do README pega a branch padrão: ela precisa ter o `instalar.sh` (hoje o trabalho está em `noite`/`modulos`).
+
+## Noite de 2026-11-28 (sessão 12, lançamento)
+
+### Decidido sem confirmar
+
+- **Pastas de estado e arquivos instalados ficaram com `rice-minimal`** (ver 1.1). O nome sai de README, docs, mensagens, User-Agent (`lowlow-lw-music/1.0`) e dos caminhos do autor nas configs (`/home/lucas/lowlow`); o `install.py` reescreve o nome novo e o antigo para a pasta do clone, qualquer que seja.
+- **O "mínimo" do `instalar.sh` é git, python, lua (o `luac` confere as configs do Hyprland) e fish** (o `install.py` confere os `.fish` com ele). O resto é por módulo, no `lw setup`. O Hyprland não é instalado pelo `instalar.sh`: sem ele, para com o comando.
+- **PATH**: o fish já põe `~/.local/bin`; para bash/zsh o `instalar.sh` acrescenta uma linha marcada ao `~/.profile` (uma vez só, backup em `backups/instalar-*`). Não mexo em `.bashrc`/`.zshrc`.
+- **O `lw setup` só abre com terminal** (entrada e saída num tty); sem, o `instalar.sh` só diz para rodar. `--sem-setup` pula; `-s`/`--sim` responde sim.
+- **Nomes internos que continuam**: `rice.py`, o apelido `rice`, `rice-integration.lua`, a paleta `RiceMinimal` do Noctalia, as abas do app escritas "LW".
+- **As anotações desta noite foram aqui** e não em `docs/pendencias.md`, porque o arquivo virou este.
+
+### Achado e não mexido
+
+- O `install.py --apply` repete no fim a dica do greeter que o `instalar.sh` também mostra.
+- O `kitty.conf` instalado na sua máquina difere do repositório só no comentário da linha 3 até o próximo `install.py --apply` (o `lw doctor` pode avisar).
 
 ## Sessão 4 (MÚSICA), 2026-11-24
 

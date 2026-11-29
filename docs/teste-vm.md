@@ -138,4 +138,4 @@ Conferido com `pacman -Si` (só consulta). Se um nome faltar no repositório da 
 
 - `noctalia` e `quickshell`: conferidos no pacman (2026-11-26), os dois estão no `extra` e no `cachyos-extra-v3`, e são o que a minha máquina usa. O `noctalia` do extra é um shell próprio, sem Quickshell. **Se a VM vier com o `noctalia-shell`** (repositório cachyos), ele traz o `noctalia-qs`, que conflita com o `quickshell`. O `lw setup` mostra `conflito` em `qs` e `noctalia` e não pede nenhum dos dois. Anote se for o caso: decidir a troca é à mão.
 - `matugen`: está no `extra` (conferido). `waypaper`: só no repositório `cachyos`, então no CachyOS funciona.
-- `waypaper` e `ryujinx` estão no CachyOS mas não no Arch (`docs/pendencias.md`, sessão 6).
+- `waypaper` e `ryujinx` estão no CachyOS mas não no Arch (`docs/proximas.md`, sessão 6).

@@ -152,7 +152,7 @@ class Window(unittest.TestCase):
                               capture_output=True, text=True).stdout
 
     def warnings(self):
-        """Os avisos do shell e de JOGOS no log (o de MÚSICA está em docs/pendencias.md)."""
+        """Os avisos do shell e de JOGOS no log (o de MÚSICA está em docs/proximas.md)."""
         return [l for l in (self.home/'log').read_text().splitlines() if re.search(r'@(shell|Games|arcade/\w+)\.qml\[', l)]
 
     def stop_daemon(self):

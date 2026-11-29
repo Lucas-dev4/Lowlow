@@ -333,6 +333,6 @@ O código de hoje não cumpre a regra ao pé da letra. O contrato aceita só est
 - **Gravar atalho**: o submapa do `hyprctl` em SHORTCUTS.
 - **Preferências só visuais** em `~/.local/state/rice-minimal/gui/`.
 - **Ler ao vivo** o `~/.local/share/lw/games.json` (`FileView` em `Games.qml`): o vigia da sessão grava nele com o LW fechado ou aberto, e a tela acompanha. Só leitura; toda mudança é `lw game`.
-- **Provisória: contas sobre esse `games.json`**, em `Games.qml` (totais, ritmo, aviso de desempenho), `StatsView.qml` (semanas e recomendações, com os pesos) e `InstallSheet.qml` (nome e pasta de um instalador escolhido à mão). Devem ir para o Python (`docs/pendencias.md`); até lá, nenhuma conta nova no QML.
+- **Provisória: contas sobre esse `games.json`**, em `Games.qml` (totais, ritmo, aviso de desempenho), `StatsView.qml` (semanas e recomendações, com os pesos) e `InstallSheet.qml` (nome e pasta de um instalador escolhido à mão). Devem ir para o Python (`docs/proximas.md`); até lá, nenhuma conta nova no QML.
 
 Módulo novo não acrescenta exceção sem antes mudar esta lista.
