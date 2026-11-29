@@ -48,6 +48,8 @@ FILES = [
     ('config/nemo/actions/rice-neovim.nemo_action', '.local/share/nemo/actions/rice-neovim.nemo_action'),
     ('config/autostart/rice-minimal.desktop', '.config/autostart/rice-minimal.desktop'),
     ('config/noctalia/rice-bar.toml', '.config/noctalia/rice-bar.toml'),
+    # O autostart XDG vira a unidade app-rice\x2dminimal@autostart.service; o drop-in a reinicia se cair.
+    ('config/systemd/lw-restart.conf', '.config/systemd/user/app-rice\\x2dminimal@autostart.service.d/lw-restart.conf'),
 ]
 # Written once; the program rewrites them with the user's own preferences.
 SEEDS = [('config/cliamp/config.toml', '.config/cliamp/config.toml')]
@@ -275,6 +277,7 @@ def post_install():
     run('theme files', [sys.executable, str(ROOT/'extras/theme/theme.py'), 'cached'])
     # O rice-bar.toml (barra do Noctalia desligada) vale no Noctalia que já está rodando.
     run('Noctalia config reload', ['noctalia', 'msg', 'config-reload'])
+    run('systemd user units', ['systemctl', '--user', 'daemon-reload'])
     palette = HOME/'.config/noctalia/palettes/RiceMinimal.json'
     if not palette.exists() and (STATE/'current/noctalia.json').exists():
         palette.parent.mkdir(parents=True, exist_ok=True)

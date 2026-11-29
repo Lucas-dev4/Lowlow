@@ -2,6 +2,8 @@
 """Supervise Waybar: start it once per session and restart it whenever it exits."""
 # session.py — a Waybar do LW. A barra do Noctalia fica desligada de vez (config/noctalia/rice-bar.toml),
 # então não há barra de reserva: se a Waybar cair, este supervisor só a sobe de novo.
+# Quem o sobe é o autostart XDG (config/autostart/rice-minimal.desktop, unidade app-rice\x2dminimal@autostart
+# do systemd); o drop-in config/systemd/lw-restart.conf o sobe de novo se ele mesmo cair.
 import fcntl
 import os
 from pathlib import Path
@@ -29,10 +31,16 @@ def waybar_files(directory):
         paths.append(target)
     return paths
 
-def supervise(start, stopping, pause=time.sleep, clock=time.monotonic):
-    """Roda start() (um Popen) e, quando ele sai sem stopping(), espera e roda de novo."""
+def supervise(start, stopping, pause=time.sleep, clock=time.monotonic, busy=lambda: False):
+    """Roda start() (um Popen) e, quando ele sai sem stopping(), espera e roda de novo.
+    Com outra Waybar no ar (busy(), ex.: uma aberta na mão), espera ela sair e assume."""
     delay = RESTART_FIRST
     while not stopping():
+        if busy():
+            print('lw: já há uma Waybar rodando; esta sobe quando ela sair', file=sys.stderr, flush=True)
+            while busy() and not stopping():
+                pause(1)
+            continue
         began = clock()
         code = start().wait()
         if stopping():
@@ -60,8 +68,6 @@ def main():
             print('lw: o Noctalia não respondeu; a Waybar sobe mesmo assim', file=sys.stderr, flush=True)
         subprocess.run(['python3', str(ROOT/'extras/theme/theme.py'),
                         'cached', '--restore-wallpaper'], check=False)
-        if subprocess.run(['pgrep', '-x', 'waybar'], capture_output=True).returncode == 0:
-            raise RuntimeError('Another Waybar is already running')
         # O repositório guarda os caminhos do autor (/home/lucas); a Waybar recebe os deste HOME.
         config, style = waybar_files(runtime/'lw-waybar')
         with compatible_environment() as waybar_environment:
@@ -82,7 +88,9 @@ def main():
                     end = time.monotonic() + seconds
                     while not stopped and time.monotonic() < end:
                         time.sleep(0.5)
-                supervise(start, lambda: bool(stopped), pause)
+                def busy():
+                    return subprocess.run(['pgrep', '-u', str(os.getuid()), '-x', 'waybar'], capture_output=True).returncode == 0
+                supervise(start, lambda: bool(stopped), pause, busy=busy)
             finally:
                 child = current[0] if current else None
                 if child and child.poll() is None:

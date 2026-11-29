@@ -215,6 +215,25 @@ class Install(unittest.TestCase):
             session.supervise(lambda: count.append(1) or Quick(), lambda: len(count) > 7, pause=pauses.append, clock=lambda: 0)
         self.assertEqual(pauses, [1, 2, 4, 8, 16, 30, 30])
 
+    def test_session_waits_for_a_waybar_opened_by_hand_and_takes_over(self):
+        others = [True, True, False]  # uma Waybar de fora no ar por duas olhadas
+        starts, pauses = [], []
+        class Child:
+            def wait(self):
+                return 0
+        with patch('sys.stderr'):
+            session.supervise(lambda: starts.append(1) or Child(), lambda: len(starts) >= 1, pause=pauses.append,
+                              clock=lambda: 0, busy=lambda: others.pop(0) if others else False)
+        self.assertEqual((len(starts), pauses), (1, [1]))  # viu duas vezes, esperou uma, subiu a sua
+
+    def test_the_supervisor_unit_restarts_when_it_fails(self):
+        target = dict(install.FILES)['config/systemd/lw-restart.conf']
+        self.assertEqual(target, '.config/systemd/user/app-rice\\x2dminimal@autostart.service.d/lw-restart.conf')
+        text = (ROOT/'config/systemd/lw-restart.conf').read_text()
+        self.assertIn('[Service]\nRestart=on-failure\n', text)
+        self.assertIn('Exec=/usr/bin/python3 /home/lucas/Projetos/rice-minimal/scripts/session.py',
+                      (ROOT/'config/autostart/rice-minimal.desktop').read_text())
+
     def test_the_noctalia_bar_is_never_a_fallback(self):
         for path in ('scripts/session.py', 'extras/theme/theme.py'):
             text = (ROOT/path).read_text()

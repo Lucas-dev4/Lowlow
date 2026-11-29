@@ -302,7 +302,13 @@ python3 scripts/install.py --apply
 
 A linha passa a `[ OK ]` ("GBM_BACKEND vem de ~/.config/uwsm/env"). Se você já tem um `GBM_BACKEND` seu no arquivo, o instalador não mexe nele.
 
-**A barra do Noctalia apareceu (ou a Waybar sumiu).** A barra do Noctalia fica desligada de vez pelo `~/.config/noctalia/rice-bar.toml` (`[bar.default] enabled = false`), que o instalador grava depois de validar a config inteira do Noctalia e guardar backup em `backups/install-*`. Não há barra de reserva: se a Waybar cair, o `scripts/session.py` a sobe de novo (espera 1 s, dobrando até 30 s se ela cair seguido). Para conferir:
+**A barra do Noctalia apareceu (ou a Waybar sumiu).** A barra do Noctalia fica desligada de vez pelo `~/.config/noctalia/rice-bar.toml` (`[bar.default] enabled = false`), que o instalador grava depois de validar a config inteira do Noctalia e guardar backup em `backups/install-*`. Não há barra de reserva: se a Waybar cair, o `scripts/session.py` a sobe de novo (espera 1 s, dobrando até 30 s se ela cair seguido). Ele sobe no login pelo autostart (`~/.config/autostart/rice-minimal.desktop`, que o systemd vira na unidade `app-rice\x2dminimal@autostart.service`); se ele mesmo cair, o drop-in `lw-restart.conf` o sobe de novo em 2 s. Com uma Waybar aberta na mão, ele espera ela sair e assume. Se a Waybar sumiu e não voltou, suba o supervisor:
+
+```sh
+systemctl --user restart 'app-rice\x2dminimal@autostart.service'
+```
+
+Para conferir a barra do Noctalia:
 
 ```sh
 noctalia msg config-get bar.default.enabled
