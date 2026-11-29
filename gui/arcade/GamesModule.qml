@@ -15,8 +15,8 @@ LwModule {
     property bool scanned: false
 
     summary: Games.session ? "<font color='" + Theme.ok + "'>● " + elapsed(Games.sessionSeconds) + "</font> " + (Games.sessionGame ? Games.sessionGame.title : "") : ""
-    context: Games.scanning ? "scan…" : Games.lastScan ? "scan: " + Games.lastScan.total + " · " + Games.lastScan.new + " novos" : "—"
-    bootStep: ({ label: "reading games.json: " + Games.games.length + " games", done: Games.loaded })
+    context: Games.scanning ? "procurando…" : Games.lastScan ? "procura: " + Games.lastScan.total + " · " + Games.lastScan.new + " novos" : "—"
+    bootStep: ({ label: "lendo o games.json: " + Games.games.length + " jogos", done: Games.loaded })
 
     // Uma sessão que ficou aberta volta ao abrir a janela, em qualquer seção.
     function started() { Games.recover(); }
@@ -78,7 +78,7 @@ LwModule {
     sidebar: Component {
         Column {
             spacing: 2
-            RiceText { text: "SOURCES"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 4 }
+            RiceText { text: "FONTES"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 4 }
             Repeater {
                 model: [["steam", "steam"], ["wine / .exe", "wine"], ["hydra", "hydra"], ["roms", "rom"]]
                 Item {

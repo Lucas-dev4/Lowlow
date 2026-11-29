@@ -65,7 +65,7 @@ def same(printed, value):
 def switch(profile):
     """Troca o perfil: lê os valores atuais, aplica só o que muda e, em caso de erro, desfaz tudo."""
     if profile not in ('minimal','refined'):
-        raise ValueError('Unknown profile: '+profile)
+        raise ValueError('Perfil desconhecido: '+profile)
     with theme.locked():
         before = theme.current_profile()
         previous_generation = (theme.STATE/'current').resolve()

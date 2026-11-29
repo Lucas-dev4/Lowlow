@@ -15,9 +15,9 @@ Item {
     readonly property var names: ["minimal", "refined"]
     readonly property var rows: (info.differences || []).concat([
         // This window follows the profile too (Theme.motion).
-        { setting: "LW control animations", minimal: "off", refined: "on" }
+        { setting: "animações da janela do LW", minimal: "não", refined: "sim" }
     ])
-    readonly property var hints: [["←→", "escolher"], ["⏎", "apply"], ["r", "restore"]]
+    readonly property var hints: [["←→", "escolher"], ["⏎", "aplicar"], ["r", "restaurar"]]
     readonly property bool busy: changer.running
     // Largura de cada card; a tabela abaixo divide as colunas nas mesmas bordas.
     readonly property real cardWidth: (width - Theme.pad) / 2
@@ -26,16 +26,16 @@ Item {
     function row(name) { return rows.find(r => r.setting === name) || null; }
     // Workspace slide duration in ms, from the real table ("slide 160 ms" -> 160).
     function slideMs(profile) {
-        const r = row("workspace switch");
+        const r = row("troca de workspace");
         const m = r ? /(\d+)\s*ms/.exec(r[profile]) : null;
         return m ? parseInt(m[1]) : 0;
     }
     // Resumo em texto do perfil.
     function describe(profile) {
-        const ws = row("workspace switch");
-        const anim = profile === "minimal" ? "Shell animations off." : "Shell animations on.";
+        const ws = row("troca de workspace");
+        const anim = profile === "minimal" ? "Animações do shell desligadas." : "Animações do shell ligadas.";
         if (!ws) return anim;
-        return anim + "\n" + (ws[profile] === "instant" ? "Instant workspace changes." : ws[profile].replace(/^\w/, c => c.toUpperCase()) + " workspace transition.");
+        return anim + "\n" + (ws[profile] === "instantâneo" ? "Troca de workspace instantânea." : "Troca de workspace em " + ws[profile] + ".");
     }
 
     // Aplica o perfil escolhido.
@@ -43,14 +43,14 @@ Item {
         const name = names[selected];
         if (busy || name === info.profile)
             return;
-        Status.start("switching to " + name);
+        Status.start("trocando para " + name);
         changer.call(["profile", "set", name, "--json"]);
     }
     // Volta ao perfil anterior.
     function restore() {
         if (busy || !info.previous || info.previous === info.profile)
             return;
-        Status.start("restoring " + info.previous);
+        Status.start("voltando para " + info.previous);
         changer.call(["profile", "restore", "--json"]);
     }
 
@@ -84,7 +84,7 @@ Item {
         onSucceeded: data => {
             Status.stop();
             root.info = data;
-            Status.say("[ OK ] profile " + data.profile + " applied");
+            Status.say("[ OK ] perfil " + data.profile + " aplicado");
         }
         onFailed: message => { Status.stop(); Status.say("[ FAIL ] " + message, Theme.red); }
     }
@@ -96,7 +96,7 @@ Item {
 
     RiceHeader {
         id: title
-        title: "PROFILES"
+        title: "PERFIS"
     }
 
     Row {
@@ -147,7 +147,7 @@ Item {
                             anchors.right: parent.right
                             anchors.verticalCenter: nameText.verticalCenter
                             visible: card.active
-                            label: "● ACTIVE"
+                            label: "● ATIVO"
                             tint: Theme.ok
                         }
                     }
@@ -263,7 +263,7 @@ Item {
             id: tableColumn
             width: parent.width
             Repeater {
-                model: [{ setting: "SETTING", minimal: "MINIMAL", refined: "REFINED", head: true }].concat(root.rows)
+                model: [{ setting: "AJUSTE", minimal: "MINIMAL", refined: "REFINED", head: true }].concat(root.rows)
                 Item {
                     id: tr
                     required property var modelData
@@ -331,7 +331,7 @@ Item {
             spacing: Theme.gap
             AccentButton {
                 ghost: true
-                label: root.armedRestore ? "CONFIRM?" : "RESTORE PREVIOUS" + (root.info.previous ? ": " + root.info.previous.toUpperCase() : "")
+                label: root.armedRestore ? "CONFIRMA?" : "VOLTAR AO ANTERIOR" + (root.info.previous ? ": " + root.info.previous.toUpperCase() : "")
                 enabledState: !root.busy && !!root.info.previous && root.info.previous !== root.info.profile
                 onClicked: {
                     if (root.armedRestore) { root.armedRestore = false; root.restore(); }
@@ -340,7 +340,7 @@ Item {
             }
             AccentButton {
                 id: applyButton
-                label: root.busy ? "APPLYING" : "APPLY ⏎"
+                label: root.busy ? "APLICANDO" : "APLICAR ⏎"
                 enabledState: !root.busy && root.names[root.selected] !== root.info.profile
                 onClicked: root.apply()
             }

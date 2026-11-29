@@ -12,7 +12,7 @@ Item {
 
     property Item keyTarget: null
     property string title: ""
-    readonly property var hints: [["/", "buscar"], ["↑↓", "move"], ["⏎", "tocar"], ["a", "salvar"]]
+    readonly property var hints: [["/", "buscar"], ["↑↓", "mover"], ["⏎", "tocar"], ["a", "salvar"]]
     readonly property var tags: ["lofi", "jazz", "ambient", "synthwave", "chillout", "rock", "classical", "news"]
 
     property var results: []
@@ -107,7 +107,7 @@ Item {
             keyTarget: root.keyTarget
             onAccepted: root.search()
         }
-        AccentButton { id: goButton; label: root.searching ? "BUSCANDO…" : "SEARCH ⏎"; onClicked: root.search() }
+        AccentButton { id: goButton; label: root.searching ? "BUSCANDO…" : "BUSCAR ⏎"; onClicked: root.search() }
     }
     Flow {
         id: tagRow

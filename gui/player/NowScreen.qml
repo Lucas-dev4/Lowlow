@@ -13,11 +13,13 @@ Item {
     property Item keyTarget: null
     property string title: ""
     readonly property var modes: ["bars", "ascii", "mirror", "wave"]
+    // O nome que aparece de cada modo (o id fica em inglês no config.json do cliamp e no Visualizer).
+    readonly property var modeNames: ({ bars: "barras", ascii: "ascii", mirror: "espelho", wave: "onda" })
     property string mode: "bars"
     // Filled in phase 4 (cava); empty means the idle motion.
     property var levels: []
     property string levelSource: "idle"
-    readonly property var hints: [["v", "visual"], ["m", "mute"], ["s", "shuf"], ["r", "rep"]]
+    readonly property var hints: [["v", "visual"], ["m", "mudo"], ["s", "aleatório"], ["r", "repetir"]]
 
     // Troca o estilo do visualizador.
     function setMode(next) {
@@ -70,7 +72,7 @@ Item {
     }
     // Segundos → "m:ss".
     function clock(seconds) {
-        if (!isFinite(seconds) || seconds < 0) return "LIVE";
+        if (!isFinite(seconds) || seconds < 0) return "AO VIVO";
         const s = Math.floor(seconds);
         return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
     }
@@ -105,7 +107,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: 10
             y: 7
-            text: root.mode + " · " + (Music.playing ? root.levelSource : "paused")
+            text: root.modeNames[root.mode] + " · " + (Music.playing ? (root.levelSource === "idle" ? "parado" : root.levelSource) : "pausado")
             color: Theme.faint
             font.pixelSize: 10
         }
@@ -188,7 +190,7 @@ Item {
 
         TextMetrics { id: cell; font.family: Theme.font; font.pixelSize: Theme.fontSize; text: "━" }
         RiceText { id: cur; text: root.clock(Music.position); color: Theme.dim; width: 52 }
-        RiceText { id: dur; anchors.right: parent.right; text: Music.live ? "LIVE" : root.clock(Music.duration); color: Theme.dim; horizontalAlignment: Text.AlignRight; width: 52 }
+        RiceText { id: dur; anchors.right: parent.right; text: Music.live ? "AO VIVO" : root.clock(Music.duration); color: Theme.dim; horizontalAlignment: Text.AlignRight; width: 52 }
         Item {
             id: bar
             anchors.left: cur.right
@@ -276,15 +278,15 @@ Item {
         height: playButton.height
         Row {
             spacing: 10
-            Ctrl { label: "⇄ SHUF"; on: Music.shuffle; onClicked: Music.setShuffle(!Music.shuffle) }
+            Ctrl { label: "⇄ ALEATÓRIO"; on: Music.shuffle; onClicked: Music.setShuffle(!Music.shuffle) }
             Ctrl { label: "|◀"; onClicked: Music.previous() }
-            Ctrl { id: playButton; big: true; label: Music.playing ? "❚❚ PAUSE" : "▶ PLAY"; onClicked: Music.toggle() }
+            Ctrl { id: playButton; big: true; label: Music.playing ? "❚❚ PAUSAR" : "▶ TOCAR"; onClicked: Music.toggle() }
             Ctrl { label: "▶|"; onClicked: Music.next() }
-            Ctrl { label: "↻ " + Music.repeat.toUpperCase(); on: Music.repeat !== "off"; onClicked: Music.cycleRepeat() }
+            Ctrl { label: "↻ " + ({ off: "NÃO REPETE", all: "REPETE TUDO", one: "REPETE UMA" }[Music.repeat] || Music.repeat.toUpperCase()); on: Music.repeat !== "off"; onClicked: Music.cycleRepeat() }
         }
         Ctrl {
             anchors.right: parent.right
-            label: Music.muted ? "♪ MUTE" : "♪ " + Music.volumePercent + "%"
+            label: Music.muted ? "♪ MUDO" : "♪ " + Music.volumePercent + "%"
             on: Music.muted
             onClicked: Music.toggleMute()
             onWheel: delta => Music.volumeStep(delta > 0 ? 5 : -5)
@@ -297,10 +299,10 @@ Item {
         anchors.topMargin: 18
         width: parent.width
         spacing: 2
-        RiceText { text: "UP NEXT"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 5 }
+        RiceText { text: "A SEGUIR"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 5 }
         RiceText {
             visible: Music.shuffle || Music.repeat === "one" || root.upNext.length === 0
-            text: Music.shuffle ? "⇄ shuffle: a próxima é sorteada pelo cliamp"
+            text: Music.shuffle ? "⇄ aleatório: a próxima é sorteada pelo cliamp"
                 : Music.repeat === "one" ? "↻ repete esta faixa"
                 : "fim da fila"
             color: Theme.dim
@@ -326,7 +328,7 @@ Item {
                 RiceText {
                     anchors.right: parent.right
                     y: 2
-                    text: Music.sourceOf(modelData.path) !== "local" ? "LIVE" : row.meta ? root.clock(row.meta.duration) : ""
+                    text: Music.sourceOf(modelData.path) !== "local" ? "AO VIVO" : row.meta ? root.clock(row.meta.duration) : ""
                     color: Theme.faint
                 }
                 MouseArea {

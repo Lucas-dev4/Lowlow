@@ -238,11 +238,11 @@ class Profile(Envelope):
 
     def test_differences_come_from_the_files_that_apply_the_profiles(self):
         rows = {r['setting']:r for r in cmd_system.profile_differences()}
-        self.assertEqual(rows['hyprland animations']['refined'],'on')
-        self.assertEqual(rows['workspace switch']['minimal'],'instant')
-        self.assertRegex(rows['workspace switch']['refined'],r'^slide \d+ ms$')
-        self.assertEqual(rows['noctalia shell.animation.enabled']['minimal'],'off')
-        self.assertEqual(rows['greeter waits for colors']['refined'],f'{theme.GREETER_SETTLE} s')
+        self.assertEqual(rows['animações do hyprland']['refined'],'sim')
+        self.assertEqual(rows['troca de workspace']['minimal'],'instantâneo')
+        self.assertRegex(rows['troca de workspace']['refined'],r'^slide \d+ ms$')
+        self.assertEqual(rows['noctalia shell.animation.enabled']['minimal'],'não')
+        self.assertEqual(rows['login espera as cores']['refined'],f'{theme.GREETER_SETTLE} s')
         # Settings equal in both profiles never appear.
         self.assertFalse(any('rounding' in name or 'font' in name for name in rows))
 

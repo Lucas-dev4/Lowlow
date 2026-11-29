@@ -100,7 +100,7 @@ Singleton {
             root.folders = r.folders;
             const parts = [];
             if (r.moved.length) parts.push(root.byFolder(r.moved));
-            if (r.skipped.length) parts.push(r.skipped.length + " repetida(s) ficaram em Downloads");
+            if (r.skipped.length) parts.push(r.skipped.length + (r.skipped.length === 1 ? " repetida ficou em Downloads" : " repetidas ficaram em Downloads"));
             if (r.unknown.length) parts.push(r.unknown.length + " de artista novo: g escolhe a pasta");
             if (root.summary || r.moved.length)
                 Status.say("[ ↓ ] " + [root.summary].concat(parts).filter(x => x).join(" · "), r.unknown.length ? Theme.accent : Theme.ok);

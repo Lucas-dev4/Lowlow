@@ -10,11 +10,11 @@ default = true
 folder = "player"
 hook = "MusicModule.qml"
 screens = [
-    { name = "NOW PLAYING", file = "NowScreen.qml" },
-    { name = "PLAYLIST",    file = "PlaylistScreen.qml" },
-    { name = "EQUALIZER",   file = "EqScreen.qml" },
-    { name = "RADIO",       file = "RadioScreen.qml" },
-    { name = "LIBRARY",     file = "LibraryScreen.qml" },
+    { name = "TOCANDO",     file = "NowScreen.qml" },
+    { name = "FILA",        file = "PlaylistScreen.qml" },
+    { name = "EQUALIZADOR", file = "EqScreen.qml" },
+    { name = "RÁDIO",       file = "RadioScreen.qml" },
+    { name = "BIBLIOTECA",  file = "LibraryScreen.qml" },
     { name = "ONLINE",      file = "OnlineScreen.qml" },
 ]
 

@@ -20,7 +20,7 @@ LwModule {
 
     footerLeft: Component {
         StatusBlock {
-            label: syncCommand.running ? "SYNCING" : "SYNC ALL"
+            label: syncCommand.running ? "SINCRONIZANDO" : "SINCRONIZAR"
             clickable: !syncCommand.running
             onClicked: {
                 Status.error = "";
@@ -33,7 +33,7 @@ LwModule {
     sidebar: Component {
         Column {
             spacing: 6
-            RiceText { text: "CURRENT"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 2 }
+            RiceText { text: "ATUAL"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 2 }
             Rectangle {
                 width: parent.width
                 height: Math.round(width * 10 / 16)
@@ -84,7 +84,7 @@ LwModule {
             Item {
                 width: parent.width
                 height: profileLabel.implicitHeight + 4
-                RiceText { id: profileLabel; y: 4; text: "profile"; color: Theme.dim }
+                RiceText { id: profileLabel; y: 4; text: "perfil"; color: Theme.dim }
                 RiceText { y: 4; anchors.right: parent.right; text: Theme.profile || Status.profile || "--" }
             }
         }

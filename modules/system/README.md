@@ -10,7 +10,7 @@ Abre com `Super+BackSpace` ou `lw gui`.
 
 Junta num lugar só tudo que muda a cara do sistema. Trocar o wallpaper gera uma paleta nova (Matugen) e espalha as cores para o LW, Kitty, Fish, Neovim, Waybar, Yazi, cliamp, tela de bloqueio e tela de login, tudo de uma vez e com trava. A paleta anterior fica guardada e volta com um clique. Os atalhos do Hyprland são editados com checagem de conflito e backup. Nada aqui mexe em senha, PAM ou boot.
 
-Na barra lateral fica o CURRENT (wallpaper, cores e perfil de agora), que some quando a janela é baixa demais para ele caber abaixo da lista de seções; no rodapé, `SYNC ALL` (reaplica tudo em ordem) e `LOG` (o que cada troca fez, ao vivo).
+Na barra lateral fica o ATUAL (wallpaper, cores e perfil de agora), que some quando a janela é baixa demais para ele caber abaixo da lista de seções; no rodapé, `SINCRONIZAR` (reaplica tudo em ordem) e `LOG` (o que cada troca fez, ao vivo).
 
 ## Telas
 
@@ -20,29 +20,29 @@ A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato
 
 **Exemplo:** quero um wallpaper escuro e só os meus favoritos. Aperto `F` para filtrar os favoritos, ando com as setas, `Enter` aplica. Achei um bom fora dos favoritos? `f` marca.
 
-### SHORTCUTS
+### ATALHOS
 
-Todos os atalhos do Hyprland (os do sistema e os do projeto), agrupados, com uma descrição legível de cada um. Dá para gravar uma combinação nova, mudar o comando (quando é texto) e apagar. CHECK, RESTORE, DELETE e SAVE ficam no rodapé, como os botões das outras telas.
+Todos os atalhos do Hyprland (os do sistema e os do projeto), agrupados, com uma descrição legível de cada um. Dá para gravar uma combinação nova, mudar o comando (quando é texto) e apagar. CONFERIR, RESTAURAR, APAGAR e SALVAR ficam no rodapé, como os botões das outras telas.
 
 **Exemplo:** quero o Kitty em `Super+T`. Acho o atalho do Kitty com `/kitty`, aperto `r` e depois `Super+T`. Se a combinação já existir, ele avisa o conflito antes de gravar; se gravar, guarda um backup.
 
-### PROFILES
+### PERFIS
 
 Os dois perfis de aparência, mostrando só o que muda entre eles: **Minimal** (sem animações) e **Refined** (animações do Hyprland e do Noctalia).
 
 **Exemplo:** quero as animações de volta. `←`/`→` até Refined, `Enter`. Não gostei? `r` volta ao anterior.
 
-### PALETTE
+### PALETA
 
 As cores de agora (base, ANSI do terminal e as da Waybar), uma prévia da Waybar e do Kitty, e a paleta anterior. Os botões de SCHEME geram as cores de novo com outro estilo do Matugen (neutral, tonal-spot, vibrant, expressive).
 
-**Exemplo:** as cores ficaram apagadas demais. Clico em `vibrant`. Piorou? `r` (RESTORE PREVIOUS, pede um segundo clique) volta. Clicar numa cor copia o hex.
+**Exemplo:** as cores ficaram apagadas demais. Clico em `vibrant`. Piorou? `r` (VOLTAR À ANTERIOR, pede um segundo clique) volta. Clicar numa cor copia o hex.
 
-### DOCTOR
+### DIAGNÓSTICO
 
 O `lw doctor` com o progresso de verdade: uma linha por checagem, agrupadas, com `[ OK ]`, `[ WARN ]` ou `[ FAIL ]` e o motivo.
 
-**Exemplo:** a barra sumiu. Abro DOCTOR, `r` roda de novo, e vejo `[ FAIL ] Waybar active`. Aí é `Super+Ctrl+Alt+B` para reiniciar a Waybar.
+**Exemplo:** a barra sumiu. Abro DIAGNÓSTICO, `r` roda de novo, e vejo `[ FAIL ] Waybar rodando`. Aí é `Super+Ctrl+Alt+B` para reiniciar a Waybar.
 
 ### BACKUPS
 
@@ -50,13 +50,13 @@ Cada backup que existe, com o tipo e o comando certo para restaurar. Perfil e pa
 
 **Exemplo:** uma instalação deixou algo estranho. Acho o `install-…` mais recente, `y` copia o comando, colo no terminal e rodo primeiro sem `--apply` para ver o que voltaria.
 
-### LOCK
+### BLOQUEIO
 
 A prévia da tela de bloqueio com as cores atuais, o escurecimento do fundo (55 a 85%) e o teste real. Senha e PAM nunca mudam.
 
-**Exemplo:** o bloqueio ficou claro demais. `←`/`→` sobem o escurecimento; `t` faz um teste de verdade (a tela trava, a senha é a de sempre). Só depois de um teste no layout atual de monitores o `ACTIVATE` libera.
+**Exemplo:** o bloqueio ficou claro demais. `←`/`→` sobem o escurecimento; `t` faz um teste de verdade (a tela trava, a senha é a de sempre). Só depois de um teste no layout atual de monitores o `ATIVAR` libera.
 
-### GREETER
+### LOGIN
 
 Compara o tema que está na tela de login com o tema atual, envia na hora e liga ou desliga o envio automático a cada troca de wallpaper.
 
@@ -73,13 +73,13 @@ Compara o tema que está na tela de login com o tema atual, envia na hora e liga
 | `q` / `Esc` | no LW | fecha |
 | setas, `Enter` | WALLPAPERS | anda, aplica |
 | `f` / `F` / `/` | WALLPAPERS | favorita, filtra favoritos, busca |
-| `r` / `Enter` / `Del` / `/` | SHORTCUTS | grava combinação, edita, apaga, busca |
-| `←`/`→`, `Enter`, `r` | PROFILES | escolhe, aplica, volta o anterior |
-| `c` / `g` / `r` | PALETTE | compara, gera de novo, volta a anterior |
-| `r`, `←`/`→` | DOCTOR | roda de novo, troca de grupo |
+| `r` / `Enter` / `Del` / `/` | ATALHOS | grava combinação, edita, apaga, busca |
+| `←`/`→`, `Enter`, `r` | PERFIS | escolhe, aplica, volta o anterior |
+| `c` / `g` / `r` | PALETA | compara, gera de novo, volta a anterior |
+| `r`, `←`/`→` | DIAGNÓSTICO | roda de novo, troca de grupo |
 | `y` / `/` | BACKUPS | copia o comando, busca |
-| `←`/`→`, `t` | LOCK | escurecimento, teste real |
-| `s` / `a` | GREETER | envia, liga/desliga o automático |
+| `←`/`→`, `t` | BLOQUEIO | escurecimento, teste real |
+| `s` / `a` | LOGIN | envia, liga/desliga o automático |
 | `Super+Ctrl+Alt+W` | qualquer lugar | Waypaper (outro jeito de trocar o wallpaper) |
 | `Super+Ctrl+Alt+S` | qualquer lugar | `supers`, os atalhos no terminal |
 
@@ -144,7 +144,7 @@ lw profile get --json
 lw profile set refined
 ```
 
-Reaplicar tudo em ordem (o `SYNC ALL`):
+Reaplicar tudo em ordem (o `SINCRONIZAR`):
 
 ```sh
 lw sync
@@ -210,7 +210,7 @@ lw doctor
 ```
 
 ```
-[ OK ] Waybar active — 1297
+[ OK ] Waybar rodando — 1297
 [ OK ] Kitty opacity — 0.85
 [ WARN ] Neovim colors (pywal.nvim) — missing; run lw sync
 ```
@@ -280,7 +280,7 @@ Opcionais:
 sudo pacman -S --needed wireplumber wl-clipboard
 ```
 
-`wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETTE e BACKUPS). O `lw bt` é do módulo [DISPOSITIVOS](../devices/README.md).
+`wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETA e BACKUPS). O `lw bt` é do módulo [DISPOSITIVOS](../devices/README.md).
 
 Para ver o que falta, com o comando pronto:
 
@@ -300,7 +300,7 @@ lw sync
 
 **Fish ou Neovim abertos antes da instalação não mudam de cor.** Abra um novo. No Neovim já aberto, `:source ~/.config/nvim/init.lua` uma vez.
 
-**O `ACTIVATE` do LOCK não libera.** Ele só libera depois de um `TRIAL LOCK` no layout atual de monitores; ligar ou tirar um monitor invalida o teste. Faça o teste de novo.
+**O `ATIVAR` do BLOQUEIO não libera.** Ele só libera depois de um `TESTAR BLOQUEIO` no layout atual de monitores; ligar ou tirar um monitor invalida o teste. Faça o teste de novo.
 
 **A tela de bloqueio deu problema e não consigo entrar.** Vá para um TTY (`Ctrl+Alt+F3`), entre e rode:
 
@@ -308,7 +308,7 @@ lw sync
 lw lock-restore
 ```
 
-**Gravar atalho em SHORTCUTS não pega a combinação com Super.** Enquanto grava, o LW entra num submapa vazio do Hyprland (`lw-record`) para a combinação chegar na janela. Se ele não estiver carregado, recarregue o Hyprland (`hyprctl reload`). Toda combinação precisa de Super. `Esc` cancela, e depois de 10 s ele cancela sozinho.
+**Gravar atalho em ATALHOS não pega a combinação com Super.** Enquanto grava, o LW entra num submapa vazio do Hyprland (`lw-record`) para a combinação chegar na janela. Se ele não estiver carregado, recarregue o Hyprland (`hyprctl reload`). Toda combinação precisa de Super. `Esc` cancela, e depois de 10 s ele cancela sozinho.
 
 **O doctor diz "NVIDIA session environment: ainda vem do cachyos-hypr-noctalia".** Numa máquina só com NVIDIA, o `GBM_BACKEND` e o `EGL_PLATFORM` vêm hoje do `/etc/profile.d/Hyprland.sh`, que é do pacote `cachyos-hypr-noctalia` e não do LW. O instalador põe o mesmo bloco (com o mesmo teste de placa) no fim do `~/.config/uwsm/env` e guarda um backup antes. Para ver o que muda e depois aplicar:
 

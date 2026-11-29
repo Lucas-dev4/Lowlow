@@ -100,7 +100,7 @@ def require_palette():
     # read_palette() silently falls back, which must not be published as a real generation.
     """Exige uma paleta publicada antes de gerar o candidato."""
     if not (theme.STATE/'current/palette.json').is_file():
-        raise RuntimeError('No published palette to build the lock candidate from')
+        raise RuntimeError('Não há paleta publicada para montar o candidato do bloqueio')
 
 
 def update():
@@ -124,7 +124,7 @@ def set_dim(level):
 def activate():
     """Instala o visual de vez — só depois de um teste neste layout de monitores."""
     if not tested():
-        raise RuntimeError('Run a lock trial on this monitor layout first')
+        raise RuntimeError('Faça antes um bloqueio de teste com estes monitores')
     return install()
 
 
@@ -221,14 +221,14 @@ def validate():
     path=theme.STATE/'current/lockscreen.toml'
     data=tomllib.loads(path.read_text())
     if set(data['lockscreen']) != VISUAL_KEYS:
-        raise ValueError('Unexpected lockscreen settings; refusing nonvisual changes')
+        raise ValueError('Ajustes do bloqueio inesperados; mudanças fora do visual recusadas')
     if data['lockscreen']['blur_intensity'] != 0:
-        raise ValueError('Blur must remain disabled')
+        raise ValueError('O blur tem que ficar desligado')
     wallpaper=data['lockscreen']['wallpaper']
     if not wallpaper or not Path(wallpaper).is_file():
-        raise ValueError('Wallpaper unavailable')
+        raise ValueError('Wallpaper indisponível')
     theme.command(['noctalia','config','validate',path])
-    return '[ OK ] Native Noctalia config valid; authentication untouched'
+    return '[ OK ] Config do Noctalia válida; autenticação intocada'
 
 
 def install():
@@ -307,16 +307,16 @@ def _restore(backup=None):
 def trial():
     """Called only after explicit confirmation; always restore visuals after unlock."""
     if json.loads(theme.command(['noctalia','msg','status']))['locked']:
-        raise RuntimeError('Session already locked; refusing to start a trial')
+        raise RuntimeError('A sessão já está bloqueada; o teste não começa')
     backup=install()
     try:
         theme.command(['noctalia','msg','session','lock'])
         deadline=time.monotonic()+15
         while not json.loads(theme.command(['noctalia','msg','status']))['locked']:
-            if time.monotonic()>deadline: raise RuntimeError('Lock was not confirmed')
+            if time.monotonic()>deadline: raise RuntimeError('O bloqueio não foi confirmado')
             time.sleep(.2)
         while json.loads(theme.command(['noctalia','msg','status']))['locked']:
             time.sleep(.5)
-        return '[ OK ] Trial ended; previous lock visuals restored'
+        return '[ OK ] Teste terminado; o visual anterior do bloqueio voltou'
     finally:
         restore(backup)

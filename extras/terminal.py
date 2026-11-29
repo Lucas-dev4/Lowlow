@@ -817,7 +817,7 @@ def preview(values):
         lines[-1].append([text, colors['foreground']])
         body.extend(lines)
     command('ls')
-    body.append([['config/', c[4]], ['  extras/', c[4]], ['  gui/', c[4]], ['  README.md', colors['foreground']], ['  install.sh*', c[2]]])
+    body.append([['config/', c[4]], ['  extras/', c[4]], ['  gui/', c[4]], ['  modules/', c[4]], ['  README.md', colors['foreground']], ['  instalar.sh*', c[2]]])
     command('git log --oneline -2')
     body.append([['a1c9e2f', c[3]], [' lw: módulo TERMINAL', colors['foreground']]])
     body.append([['7f02b1d', c[3]], [' docs: plano da noite', colors['foreground']]])

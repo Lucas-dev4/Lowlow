@@ -18,7 +18,7 @@ Item {
         }
         RiceText {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: "Not in the GUI yet. Use the TUI: rice"
+            text: "Ainda não está na GUI. Use a TUI: lw"
             color: Theme.muted
         }
     }

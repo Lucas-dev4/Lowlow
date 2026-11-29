@@ -19,7 +19,7 @@ Item {
     property bool armedProfile: false
     property bool armedPalette: false
 
-    readonly property var hints: [["↑↓", "move"], ["y", "copy cmd"], ["/", "search"]]
+    readonly property var hints: [["↑↓", "mover"], ["y", "copiar comando"], ["/", "buscar"]]
     readonly property var kindColor: ({ files: Theme.dim, snapshot: Theme.blue, full: Theme.accent, lock: Theme.magenta })
     readonly property var kindText: ({
         files: "arquivos alterados por uma etapa de instalação",
@@ -310,13 +310,13 @@ Item {
             AccentButton {
                 ghost: true
                 width: parent.width
-                label: "COPY COMMAND (y)"
+                label: "COPIAR COMANDO (y)"
                 enabledState: !!root.selected && !!root.selected.command
                 onClicked: root.copy(root.selected.command, "comando")
             }
 
             Item { width: 1; height: 8 }
-            Label { text: "LOGIN SCREEN" }
+            Label { text: "TELA DE LOGIN" }
             Command { text: root.recovery.greeter || "" }
 
             // A full restore can replace newer code.
@@ -355,19 +355,19 @@ Item {
             AccentButton {
                 id: profileButton
                 ghost: true
-                label: root.armedProfile ? "CONFIRM?" : "PREVIOUS PROFILE"
+                label: root.armedProfile ? "CONFIRMA?" : "PERFIL ANTERIOR"
                 enabledState: !restorer.running && !!root.profile.previous && root.profile.previous !== root.profile.profile
                 onClicked: {
-                    if (root.armedProfile) { root.armedProfile = false; Status.start("restoring profile"); restorer.call(["profile", "restore", "--json"]); }
+                    if (root.armedProfile) { root.armedProfile = false; Status.start("restaurando o perfil"); restorer.call(["profile", "restore", "--json"]); }
                     else { root.armedProfile = true; disarm.restart(); }
                 }
             }
             AccentButton {
                 ghost: true
-                label: root.armedPalette ? "CONFIRM?" : "PREVIOUS PALETTE"
+                label: root.armedPalette ? "CONFIRMA?" : "PALETA ANTERIOR"
                 enabledState: !restorer.running && root.palette_.can_restore === true
                 onClicked: {
-                    if (root.armedPalette) { root.armedPalette = false; Status.start("restoring palette"); restorer.call(["palette", "restore", "--json"]); }
+                    if (root.armedPalette) { root.armedPalette = false; Status.start("restaurando a paleta"); restorer.call(["palette", "restore", "--json"]); }
                     else { root.armedPalette = true; disarm.restart(); }
                 }
             }

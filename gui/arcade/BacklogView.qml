@@ -15,7 +15,7 @@ Item {
     property string title: ""
     signal open(string id)
     signal launch(string id)
-    readonly property var hints: [["←↑↓→", "move"], ["⇧←→", "coluna"], ["⇧↑↓", "prioridade"], ["⏎", "abrir"]]
+    readonly property var hints: [["←↑↓→", "mover"], ["⇧←→", "coluna"], ["⇧↑↓", "prioridade"], ["⏎", "abrir"]]
 
     readonly property var columns: [["want", "QUERO JOGAR"], ["playing", "JOGANDO"], ["done", "ZERADO"], ["dropped", "LARGADO"]]
     readonly property var lists: columns.map(c => Games.column(c[0]))

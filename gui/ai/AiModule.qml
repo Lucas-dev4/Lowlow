@@ -73,6 +73,8 @@ LwModule {
     ready: checked && status.running
     context: status.running ? "ollama " + status.url.replace(/^https?:\/\//, "") : "ollama —"
     idleText: status.running ? "roda local, nada sai da máquina" : ""
+    // "1 ocupada", "2 ocupadas": o número com a palavra no singular ou no plural.
+    function count(n, one, many) { return n + " " + (n === 1 ? one : many); }
     hints: [["1-4", "telas"], ["j/k", "escolher"], ["⏎", "ação"], ["r", "relê"]]
 
     function screenLoaded(item) {
@@ -156,8 +158,8 @@ LwModule {
                 model: [["ativo", root.first ? root.first.name : root.status.model ? root.status.model + " (em disco)" : "—"],
                         ["ctx", root.first && root.first.ctx ? Math.round(root.first.ctx / 1024) + "k" : "—"],
                         ["tok/s", root.speed],
-                        ["IAs", root.status.running ? root.status.processes.filter(p => p.state === "ocupada").length + " ocupada · "
-                                + root.status.processes.filter(p => p.state === "ociosa").length + " ociosa" : "—"]]
+                        ["IAs", root.status.running ? root.count(root.status.processes.filter(p => p.state === "ocupada").length, "ocupada", "ocupadas") + " · "
+                                + root.count(root.status.processes.filter(p => p.state === "ociosa").length, "ociosa", "ociosas") : "—"]]
                 Item {
                     required property var modelData
                     width: parent.width

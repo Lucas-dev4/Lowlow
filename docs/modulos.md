@@ -36,11 +36,11 @@ required = false                # true: não pode ser desligado
 folder = "player"               # gui/player
 hook = "MusicModule.qml"        # opcional
 screens = [
-    { name = "NOW PLAYING", file = "NowScreen.qml" },
-    { name = "PLAYLIST",    file = "PlaylistScreen.qml" },
-    { name = "EQUALIZER",   file = "EqScreen.qml" },
-    { name = "RADIO",       file = "RadioScreen.qml" },
-    { name = "LIBRARY",     file = "LibraryScreen.qml" },
+    { name = "TOCANDO", file = "NowScreen.qml" },
+    { name = "FILA",    file = "PlaylistScreen.qml" },
+    { name = "EQUALIZADOR",   file = "EqScreen.qml" },
+    { name = "RÁDIO",       file = "RadioScreen.qml" },
+    { name = "BIBLIOTECA",     file = "LibraryScreen.qml" },
     { name = "ONLINE",      file = "OnlineScreen.qml" },
 ]
 
@@ -128,7 +128,7 @@ dir = "~/Áudio"
 
 ### Atalhos
 
-`[[shortcut]]` documenta o atalho **padrão** do Hyprland. Quem cria o atalho continua sendo `config/hypr/rice-integration.lua`, editável em SHORTCUTS; por isso o doctor não cobra a tecla instalada, e um teste confere só que o atalho declarado existe no `.lua` do repositório. Teclas de dentro da janela não são declaradas: ficam nos `hints` da tela ou do gancho.
+`[[shortcut]]` documenta o atalho **padrão** do Hyprland. Quem cria o atalho continua sendo `config/hypr/rice-integration.lua`, editável em ATALHOS; por isso o doctor não cobra a tecla instalada, e um teste confere só que o atalho declarado existe no `.lua` do repositório. Teclas de dentro da janela não são declaradas: ficam nos `hints` da tela ou do gancho.
 
 ## Como o shell.qml descobre os módulos
 
@@ -190,7 +190,7 @@ Opcionais, com o padrão neutro:
 
 Quem recebe o quê: `overlayKey`, `backgroundKey`, `closing`, `state` e `act` vão a **todos** os ganchos, na ordem da barra lateral (o primeiro que responde `true` encerra). Só `overlayKey` vai na ordem inversa, porque o último da barra é desenhado por cima; `key`, `screenLoaded`, `entered` e `exited`, só ao da seção. O gancho que carrega depois da janela recebe `entered` e `screenLoaded` ao chegar. `exited` não se chama `left` porque esse nome já é uma âncora do `Item` e a chamada falha.
 
-O gancho não enxerga o `shell.qml`. O que os dois precisam ver passa pelo `Status.qml`: `logOpen` (painel LOG aberto) e `logLine` (última linha do log), `wallpaper` e `profile` (do `lw status`, que o shell chama porque o boot e as cores do terminal dependem dele) e `error`, uma falha que fica no rodapé, acima de qualquer mensagem, até a ação rodar de novo (SYNC ALL).
+O gancho não enxerga o `shell.qml`. O que os dois precisam ver passa pelo `Status.qml`: `logOpen` (painel LOG aberto) e `logLine` (última linha do log), `wallpaper` e `profile` (do `lw status`, que o shell chama porque o boot e as cores do terminal dependem dele) e `error`, uma falha que fica no rodapé, acima de qualquer mensagem, até a ação rodar de novo (SINCRONIZAR).
 
 O gancho nasce com a janela e vive até ela fechar; `sidebar` e `footerLeft` também, só alternando `visible`. O `bootStep` neutro é "reading profile".
 
@@ -210,7 +210,7 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 | opcional ausente | `INFO`, com o `why` (não conta como problema) |
 | manifesto inválido | `FAIL`; o módulo não aparece, o resto do LW abre |
 
-- As obrigatórias vêm antes. Cada item mantém `status`, `name`, `detail` e ganha `module` e `optional`; o que identifica a linha é `module` + `name`, porque dois módulos podem pedir o mesmo programa. A tela DOCTOR agrupa por `module` quando ele vier; `INFO` fica apagado e fora de ATTENTION.
+- As obrigatórias vêm antes. Cada item mantém `status`, `name`, `detail` e ganha `module` e `optional`; o que identifica a linha é `module` + `name`, porque dois módulos podem pedir o mesmo programa. A tela DIAGNÓSTICO agrupa por `module` quando ele vier; `INFO` fica apagado e fora de ATTENTION.
 - No fim, até dois itens, com os pacotes de todos os módulos sem repetição, obrigatórios (`WARN`) e opcionais (`INFO`) separados: `sudo pacman -S --needed …`; pacote que está nos dois fica só no primeiro. AUR e manual dizem o caminho no `detail` da própria dependência. O LW só escreve o comando, nunca roda.
 - Formato de saída inalterado: lista JSON pura, `--stream` linha a linha, código 1 se houver FAIL.
 - `lw modules deps NOME` mostra as dependências de um módulo, ligado ou não, e o plano do que falta: `sudo pacman -S --needed …` e, com `paru` ou `yay` (nessa ordem), a linha do AUR; sem eles, o AUR e o manual ficam em `blocked`, sem comando. Sem `--pick`, entram as obrigatórias (`--optional`: também as opcionais); com `--pick PACOTE`, só os escolhidos.
@@ -224,9 +224,9 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 ### SISTEMA: `modules/system/`
 
 - `required = true`, `order = 10`. Wallpaper, paleta, atalhos e doctor são a base do resto.
-- **Telas** (`gui/screens`): WALLPAPERS, SHORTCUTS, PROFILES, PALETTE, DOCTOR, BACKUPS, LOCK, GREETER.
+- **Telas** (`gui/screens`): WALLPAPERS, ATALHOS, PERFIS, PALETA, DIAGNÓSTICO, BACKUPS, BLOQUEIO, LOGIN.
 - **Comandos** (`cmd_system`): `status`, `wallpaper`, `palette`, `profile`, `greeter`, `sync`, `shortcuts`, `backups`, `lock`, `editor get|set|prepare` (o editor do `lw setup`; `prepare` deixa o VSCode pronto para C/C++).
-- **Gancho**: `sidebar` (CURRENT), `footerLeft` (SYNC ALL), `context` (LOG), `idleText`.
+- **Gancho**: `sidebar` (ATUAL), `footerLeft` (SINCRONIZAR), `context` (LOG), `idleText`.
 - **Obrigatórias**: `qs` quickshell (conflita com `noctalia-qs`) · `hyprctl` hyprland · `noctalia` (o do extra, shell próprio sem Quickshell; não junto com `noctalia-shell`) · `matugen` · `waypaper` · `kitty` · `fish` · `luac` lua · `PIL` python-pillow · fonte ttf-jetbrains-mono-nerd · `waybar` (a barra do Noctalia fica desligada). Do editor (`when`): com `editor=neovim`, `nvim` neovim e `git`; com `editor=vscode`, `code`, `clangd` clang e `g++` gcc.
 - **Opcionais**: `wpctl` wireplumber · `wl-copy` wl-clipboard.
 - **Config**: `fullscreen` (abre em tela cheia; `false`: janela flutuante), `wallpapers` (`xdg:PICTURES/Wallpapers`: a pasta que o `install.py` dá ao Waypaper quando ele ainda não tem uma) e `editor` (`neovim`, o padrão, ou `vscode`; o `lw setup` troca com `t`, e o `lw editor set` grava só essa linha, com backup).
@@ -239,7 +239,7 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - **Gancho**: `summary`, `sidebar`, `header`, `ready`/`gate`, `overlay` (soltar arquivos), `context`, `idleText`, `hints`, `bootStep`, `entered`, `closing`, `screenLoaded`, `overlayKey` (START), `key`, `backgroundKey`, `state`, `act`.
 - **Singletons**: `Music`, `Spectrum`, `Downloads` (continuam em `gui/`).
 - **Obrigatórias**: `cliamp` (manual) · `wpctl` wireplumber · `pactl` libpulse.
-- **Opcionais**: `cava` (visualizador) · `ffmpeg`/`ffprobe` ffmpeg (LIBRARY, detalhes, download) · `yt-dlp` (ONLINE) · `playerctl` (capa) · `zenity` (escolher arquivos) · `gio` glib2 (lixeira).
+- **Opcionais**: `cava` (visualizador) · `ffmpeg`/`ffprobe` ffmpeg (BIBLIOTECA, detalhes, download) · `yt-dlp` (ONLINE) · `playerctl` (capa) · `zenity` (escolher arquivos) · `gio` glib2 (lixeira).
 - **Config**: `dir`. É a fonte de verdade: `lw cliamp sync` escreve o `initial_directory` de `~/.config/cliamp/config.toml` a partir dela (com backup), nunca o contrário. O `Music.qml` chama antes de ligar o cliamp.
 
 ### JOGOS: `modules/games/`
@@ -331,7 +331,7 @@ O código de hoje não cumpre a regra ao pé da letra. O contrato aceita só est
 - **Fluxo ao vivo do player e do áudio**: `cliamp`, `cava`, `pactl`, `wpctl`, `noctalia` (volume), `playerctl`, `ffprobe` em `Music.qml`, `Spectrum.qml` e no formato da saída (`MusicModule.qml`). Passar cada evento pelo Python atrasaria a tela.
 - **Ligar e desligar o cliamp** (`sh -c` em `Music.qml`): quais arquivos da sessão ainda existem, e o SIGTERM (pelo PID anotado ao ligar ou, se não foi o LW, pelo `cliamp.sock.pid`), que sai enquanto a janela fecha.
 - **Diálogo e área de transferência**: `zenity`, `wl-copy`.
-- **Gravar atalho**: o submapa do `hyprctl` em SHORTCUTS.
+- **Gravar atalho**: o submapa do `hyprctl` em ATALHOS.
 - **Preferências só visuais** em `~/.local/state/rice-minimal/gui/`.
 - **Ler ao vivo** o `~/.local/share/lw/games.json` (`FileView` em `Games.qml`): o vigia da sessão grava nele com o LW fechado ou aberto, e a tela acompanha. Só leitura; toda mudança é `lw game`.
 - **Provisória: contas sobre esse `games.json`**, em `Games.qml` (totais, ritmo, aviso de desempenho), `StatsView.qml` (semanas e recomendações, com os pesos) e `InstallSheet.qml` (nome e pasta de um instalador escolhido à mão). Devem ir para o Python (`docs/proximas.md`); até lá, nenhuma conta nova no QML.

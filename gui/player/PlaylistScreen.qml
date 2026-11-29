@@ -13,7 +13,7 @@ Item {
     property Item keyTarget: null
     property string title: ""
     property int cursor: 0                 // index into Music.playlist
-    readonly property var hints: [["↑↓", "move"], ["⏎", "play"], ["⇧↑↓", "mover"], ["d", "remover"], ["o", "abrir"], ["/", "filtro"]]
+    readonly property var hints: [["↑↓", "escolher"], ["⏎", "tocar"], ["⇧↑↓", "mover"], ["d", "remover"], ["o", "abrir"], ["/", "filtro"]]
 
     readonly property string needle: search.text.toLowerCase()
     readonly property var rows: needle === "" ? Music.playlist
@@ -32,7 +32,7 @@ Item {
     }
     // Duração de uma faixa (das tags lidas pelo ffprobe).
     function durationOf(t) {
-        if (Music.sourceOf(t.path) !== "local") return "LIVE";
+        if (Music.sourceOf(t.path) !== "local") return "AO VIVO";
         const i = Music.infos[t.path];
         return i ? clock(i.duration) : "";
     }
@@ -97,7 +97,7 @@ Item {
             onStreamFinished: {
                 const files = text.split("\n").filter(f => f.trim() !== "");
                 for (const f of files) Music.addPath(f);
-                if (files.length) Status.say("[ + ] " + files.length + " arquivo(s) na fila", Theme.ok);
+                if (files.length) Status.say("[ + ] " + files.length + (files.length === 1 ? " arquivo na fila" : " arquivos na fila"), Theme.ok);
             }
         }
     }

@@ -39,7 +39,7 @@ LwModule {
             Repeater {
                 model: [["dispositivos", root.screen ? String(root.devs.length) : "—"],
                         ["bluetooth", !root.screen || !root.screen.bt.adapter.found ? "—"
-                                      : root.screen.bt.adapter.powered ? "on · " + root.screen.bt.devices.filter(d => d.connected).length : "off"],
+                                      : root.screen.bt.adapter.powered ? "ligado · " + root.screen.bt.devices.filter(d => d.connected).length : "desligado"],
                         ["cpu", root.screen && root.screen.liveText("cpu") ? root.screen.liveText("cpu") : "—"],
                         ["alertas", root.screen ? (root.screen.alerts.length ? String(root.screen.alerts.length) : "nenhum") : "—"],
                         ["impressora", root.printer ? root.printer.state : "—"],
@@ -56,7 +56,7 @@ LwModule {
                         elide: Text.ElideLeft
                         text: modelData[1]
                         color: modelData[0] === "alertas" && modelData[1] !== "nenhum" && modelData[1] !== "—" ? Theme.red
-                               : modelData[1].indexOf("on") === 0 ? Theme.ok : Theme.fg
+                               : modelData[1].indexOf("ligado") === 0 ? Theme.ok : Theme.fg
                     }
                 }
             }

@@ -119,15 +119,15 @@ def wallpaper_apply(path):
     """Aplica um wallpaper e gera a paleta nova; avisa se a cor falhou ou se outro wallpaper ficou ativo."""
     path=Path(path).expanduser()
     if not path.is_file():
-        raise FileNotFoundError(f'Wallpaper not found: {path}')
+        raise FileNotFoundError(f'Wallpaper não encontrado: {path}')
     uninterruptible()
     result=theme.apply_choice(path)
     effective=theme.current_wallpaper()
     warnings=[]
     if result == 'kept-last-palette':
-        warnings.append('Color generation failed; the last palette was kept')
+        warnings.append('A geração de cores falhou; a última paleta ficou')
     if not effective or effective.resolve() != path.resolve():
-        warnings.append(f'Active wallpaper is {effective}, not the requested image')
+        warnings.append(f'O wallpaper ativo é {effective}, não a imagem pedida')
     return {'requested':str(path),'effective':str(effective) if effective else None,'result':result,
             'generation':(theme.STATE/'current').resolve().name},warnings
 
@@ -195,7 +195,7 @@ def palette_regenerate(scheme=None):
             theme.set_scheme(before)
     if result == 'kept-last-palette':
         theme.log_action('palette','WARN',result)
-        return {'result':result},['Color generation failed; the last palette was kept']
+        return {'result':result},['A geração de cores falhou; a última paleta ficou']
     theme.log_action('palette','OK','regenerated: '+result)
     theme.sync_greeter()
     return {'result':result,'generation':(theme.STATE/'current').resolve().name},[]
@@ -205,7 +205,7 @@ def palette_restore():
     """Volta para a paleta anterior (só se as cores forem diferentes)."""
     shown=palette_show()
     if not shown['can_restore']:
-        raise ValueError('The previous palette has the same colors as the current one')
+        raise ValueError('A paleta anterior tem as mesmas cores da atual')
     uninterruptible()
     generation=theme.restore_previous()
     # Later wallpaper changes keep the scheme of the palette that is now active.
@@ -216,7 +216,7 @@ def palette_restore():
     theme.sync_greeter()
     warnings=[]
     if shown['previous']['wallpaper'] != shown['wallpaper']:
-        warnings.append('This palette was made for another wallpaper; the wallpaper was not changed')
+        warnings.append('Esta paleta foi feita para outro wallpaper; o wallpaper não mudou')
     return {'result':'restored','generation':generation},warnings
 
 
@@ -232,23 +232,23 @@ def profile_differences():
     """Only what really changes between the profiles, read from the files that apply them."""
     import re
     def word(value):
-        """Valor → texto curto para a tabela (on/off para booleanos)."""
-        return ('on' if value else 'off') if isinstance(value,bool) else str(value)
+        """Valor → texto curto para a tabela (sim/não para booleanos)."""
+        return ('sim' if value else 'não') if isinstance(value,bool) else str(value)
     rows=[]
     lua=(theme.ROOT/'config/hypr/rice-appearance.lua').read_text()
     if re.search(r'animations\s*=\s*\{\s*enabled\s*=\s*refined',lua):
-        rows.append({'setting':'hyprland animations','minimal':'off','refined':'on'})
-    for leaf,label in (('workspaces','workspace switch'),('windows','window open')):
+        rows.append({'setting':'animações do hyprland','minimal':'não','refined':'sim'})
+    for leaf,label in (('workspaces','troca de workspace'),('windows','abrir janela')):
         found=re.search(r'leaf\s*=\s*"'+leaf+r'".*?speed\s*=\s*([\d.]+)(?:.*?style\s*=\s*"(\w+))?',lua)
         if found:
             # Hyprland animation speed is in tenths of a second.
             ms=round(float(found.group(1))*100)
-            rows.append({'setting':label,'minimal':'instant','refined':f"{found.group(2)+' ' if found.group(2) else ''}{ms} ms"})
+            rows.append({'setting':label,'minimal':'instantâneo','refined':f"{found.group(2)+' ' if found.group(2) else ''}{ms} ms"})
     minimal,refined=profiles.settings('minimal'),profiles.settings('refined')
     for key in minimal:
         if minimal[key]!=refined[key]:
             rows.append({'setting':'noctalia '+key,'minimal':word(minimal[key]),'refined':word(refined[key])})
-    rows.append({'setting':'greeter waits for colors','minimal':'0 s','refined':f'{theme.GREETER_SETTLE} s'})
+    rows.append({'setting':'login espera as cores','minimal':'0 s','refined':f'{theme.GREETER_SETTLE} s'})
     return rows
 
 
@@ -291,7 +291,7 @@ def profile_restore():
     """Volta para o perfil anterior."""
     name=previous_profile()
     if not name:
-        raise ValueError('There is no previous profile')
+        raise ValueError('Não há perfil anterior')
     return profile_set(name)
 
 
@@ -300,7 +300,7 @@ def greeter_sync():
     uninterruptible()
     result=theme.sync_greeter(force=True)
     if result != 'sent':
-        raise RuntimeError('Noctalia did not accept the sync request')
+        raise RuntimeError('O Noctalia não aceitou o pedido de sincronizar')
     return {'result':result},[]
 
 
@@ -331,7 +331,7 @@ def lock_status():
 def lock_trial(confirm):
     """Teste real de bloqueio (exige --confirm); o visual anterior volta no fim."""
     if not confirm:
-        raise ValueError('Real locking requires --confirm')
+        raise ValueError('Bloquear de verdade pede --confirm')
     # The session stays locked for as long as this waits, and the visuals restore at the end.
     uninterruptible()
     theme.log_action('lock','OK','trial started')
@@ -347,7 +347,7 @@ def lock_trial(confirm):
 def lock_activate(confirm):
     """Ativa o visual de bloqueio testado (exige --confirm)."""
     if not confirm:
-        raise ValueError('Activation requires --confirm')
+        raise ValueError('Ativar pede --confirm')
     uninterruptible()
     backup=lockscreen.activate()
     theme.log_action('lock','OK','LW lock activated')

@@ -102,7 +102,7 @@ Singleton {
         scanning = true;
         run(["game", "scan"], (ok, data, error) => {
             scanning = false;
-            if (!ok) { failed(error || "scan falhou"); return; }
+            if (!ok) { failed(error || "a procura falhou"); return; }
             // Máquina limpa: o games.json nasceu agora, numa pasta que não existia ao abrir; lê e passa a acompanhar.
             if (!fileSeen) file.reload();
             lastScan = data;
@@ -111,7 +111,7 @@ Singleton {
             loadCompat();
             const broken = Object.keys(data.errors || {});
             if (quiet && !data.new && !broken.length) return;
-            changed("scan: " + data.total + " jogos · " + data.new + " novos" + (data.missing ? " · " + data.missing + " sumiram" : "")
+            changed("procura: " + data.total + " jogos · " + data.new + " novos" + (data.missing ? " · " + data.missing + " sumiram" : "")
                     + (broken.length ? " · erro em " + broken.join(", ") : ""));
         }, Theme.lw);
     }
@@ -126,7 +126,7 @@ Singleton {
             if (!ok) { if (!quiet) failed(error || "IGDB falhou"); return; }
             const played = data.played || { matched: 0, missed: [] };
             if (quiet && !data.matched.length && !played.matched) return;
-            changed("IGDB: " + data.matched.length + " jogo(s) com dados" + (data.missed.length ? " · sem par: " + data.missed.join(", ") : "")
+            changed("IGDB: " + data.matched.length + (data.matched.length === 1 ? " jogo com dados" : " jogos com dados") + (data.missed.length ? " · sem par: " + data.missed.join(", ") : "")
                     + (played.matched ? " · " + played.matched + " já jogados" : "") + (played.missed.length ? " · sem par: " + played.missed.join(", ") : ""));
         }, Theme.lw);
     }

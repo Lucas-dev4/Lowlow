@@ -20,7 +20,7 @@ Item {
     // Entrance stagger only for the first fill, not for delegates created while scrolling.
     property bool entering: true
 
-    readonly property var hints: [["←↑↓→", "move"], ["⏎", "apply"], ["f", "fav"], ["F", "filter"], ["/", "search"]]
+    readonly property var hints: [["←↑↓→", "mover"], ["⏎", "aplicar"], ["f", "favoritar"], ["F", "filtrar"], ["/", "buscar"]]
     readonly property int columns: 4
     readonly property int gap: 14
 
@@ -56,7 +56,7 @@ Item {
         if (at >= 0) next.splice(at, 1); else next.push(path);
         favorites = next;
         favFile.setText(JSON.stringify(next, null, 2) + "\n");
-        Status.say(at >= 0 ? "[ - ] " + name + " unfavorited" : "[ ★ ] " + name + " favorited", Theme.accent);
+        Status.say(at >= 0 ? "[ - ] " + name + " saiu dos favoritos" : "[ ★ ] " + name + " nos favoritos", Theme.accent);
     }
 
     // Teclas da tela.
@@ -118,7 +118,7 @@ Item {
             if (warnings.length > 0)
                 Status.say("[ WARN ] " + warnings.join("; "), Theme.yel);
             else
-                Status.say("[ OK ] " + root.stem(data.effective.split("/").pop()) + " applied", Theme.ok);
+                Status.say("[ OK ] " + root.stem(data.effective.split("/").pop()) + " aplicado", Theme.ok);
         }
         onFailed: message => { Status.stop(); Status.say("[ FAIL ] " + message, Theme.red); }
     }
@@ -143,7 +143,7 @@ Item {
         id: title
         width: parent.width - search.width - 14
         title: "WALLPAPERS"
-        note: root.shown.length + "/" + root.images.length + (maker.running ? "  previews " + root.thumbsDone + "/" + root.thumbsTotal : "")
+        note: root.shown.length + "/" + root.images.length + (maker.running ? "  prévias " + root.thumbsDone + "/" + root.thumbsTotal : "")
     }
 
     SearchBox {
@@ -159,8 +159,8 @@ Item {
         anchors.top: title.bottom
         anchors.topMargin: Theme.block
         spacing: 6
-        Chip { label: "ALL"; on: !root.favOnly; onClicked: { root.favOnly = false; grid.currentIndex = 0; } }
-        Chip { label: "★ FAV"; on: root.favOnly; onClicked: { root.favOnly = true; grid.currentIndex = 0; } }
+        Chip { label: "TODOS"; on: !root.favOnly; onClicked: { root.favOnly = false; grid.currentIndex = 0; } }
+        Chip { label: "★ FAVORITOS"; on: root.favOnly; onClicked: { root.favOnly = true; grid.currentIndex = 0; } }
     }
     RiceText {
         anchors.right: parent.right
@@ -257,7 +257,7 @@ Item {
                     RiceText {
                         anchors.centerIn: parent
                         visible: preview.status !== Image.Ready
-                        text: maker.running ? "[ ... ]" : "[ no preview ]"
+                        text: maker.running ? "[ ... ]" : "[ sem prévia ]"
                         color: Theme.dim
                     }
 
@@ -303,7 +303,7 @@ Item {
                     x: 6
                     y: 6
                     spacing: 4
-                    Tag { visible: cell.active; label: "● ACTIVE"; tint: Theme.ok }
+                    Tag { visible: cell.active; label: "● ATIVO"; tint: Theme.ok }
                     Tag { visible: cell.favorite; label: "★"; tint: Theme.accent }
                 }
 
@@ -399,7 +399,7 @@ Item {
             id: applyButton
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            label: applier.running ? "APPLYING" : "APPLY ⏎"
+            label: applier.running ? "APLICANDO" : "APLICAR ⏎"
             enabledState: !applier.running && root.selected !== null
             onClicked: root.apply()
         }

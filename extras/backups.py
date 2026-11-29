@@ -5,10 +5,10 @@ import json
 from pathlib import Path
 from theme import theme
 
-KINDS = {'full':'Live files and theme state (project code is in git)',
-         'files':'Files changed by one install step',
-         'lock':'Lock screen visuals',
-         'snapshot':'Copies for manual restore'}
+KINDS = {'full':'Arquivos ativos e estado do tema (o código do projeto está no git)',
+         'files':'Arquivos mudados por uma etapa da instalação',
+         'lock':'Visual da tela de bloqueio',
+         'snapshot':'Cópias para restaurar à mão'}
 
 
 def classify(path):

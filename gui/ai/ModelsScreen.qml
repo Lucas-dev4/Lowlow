@@ -91,7 +91,7 @@ Item {
     RiceHeader {
         id: title
         title: "MODELOS"
-        note: root.models.length + " instalado(s)"
+        note: root.models.length + (root.models.length === 1 ? " instalado" : " instalados")
     }
 
     Row {

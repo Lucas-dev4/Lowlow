@@ -15,7 +15,7 @@ Item {
     property bool compare: false
     property bool armedRestore: false
 
-    readonly property var hints: [["c", "compare"], ["g", "regenerate"], ["r", "restore"]]
+    readonly property var hints: [["c", "comparar"], ["g", "gerar de novo"], ["r", "restaurar"]]
     readonly property bool busy: regenerate.running || restore.running
     readonly property var groups: [
         { name: "BASE", keys: ["background", "foreground", "muted", "accent"] },
@@ -42,7 +42,7 @@ Item {
     function doRestore() {
         if (busy || current.can_restore !== true)
             return;
-        Status.start("restoring palette");
+        Status.start("restaurando a paleta");
         restore.call(["palette", "restore", "--json"]);
     }
     // Mostra o resultado (e avisos) de uma ação.
@@ -51,7 +51,7 @@ Item {
         if (warnings.length > 0)
             Status.say("[ WARN ] " + warnings.join("; "), Theme.yel);
         else
-            Status.say("[ OK ] palette " + data.result);
+            Status.say("[ OK ] paleta " + data.result);
         show.call(["palette", "show", "--json"]);
     }
     // Copia o código hex de uma cor.
@@ -64,7 +64,7 @@ Item {
     function handleKey(event) {
         switch (event.key) {
         case Qt.Key_C: compare = !compare; return true;
-        case Qt.Key_G: run(["palette", "regenerate", "--json"], "regenerating"); return true;
+        case Qt.Key_G: run(["palette", "regenerate", "--json"], "gerando a paleta"); return true;
         case Qt.Key_R: doRestore(); return true;
         }
         return false;
@@ -95,8 +95,8 @@ Item {
 
     RiceHeader {
         id: title
-        title: "PALETTE"
-        note: root.current.emergency ? "emergency" : ""
+        title: "PALETA"
+        note: root.current.emergency ? "emergência" : ""
     }
 
     // CURRENT // matugen 4.2 · scheme-neutral · dark · wallpaper
@@ -113,9 +113,9 @@ Item {
             textFormat: Text.StyledText
             color: Theme.dim
             readonly property var parts: String(root.current.generator || "").split("/").map(s => s.trim())
-            text: "CURRENT <font color='" + Theme.faint + "'>//</font> " + (parts[0] || "")
+            text: "ATUAL <font color='" + Theme.faint + "'>//</font> " + (parts[0] || "")
                   + " · <font color='" + Theme.fg + "'>scheme-" + (root.current.scheme || "?") + "</font>"
-                  + " · <font color='" + Theme.fg + "'>" + (root.current.mode || "") + "</font>"
+                  + " · <font color='" + Theme.fg + "'>" + ({ dark: "escuro", light: "claro" }[root.current.mode] || root.current.mode || "") + "</font>"
                   + " · " + root.stem(root.current.wallpaper)
         }
         RiceText {
@@ -136,7 +136,7 @@ Item {
         height: compareChip.height
         Row {
             spacing: 6
-            RiceText { anchors.verticalCenter: parent.verticalCenter; text: "SCHEME "; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
+            RiceText { anchors.verticalCenter: parent.verticalCenter; text: "ESQUEMA "; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
             Repeater {
                 model: root.current.schemes || []
                 Chip {
@@ -144,23 +144,23 @@ Item {
                     label: modelData
                     on: root.current.scheme === modelData
                     opacity: root.busy && !on ? 0.5 : 1
-                    onClicked: if (!on) root.run(["palette", "regenerate", "--scheme", modelData, "--json"], "regenerating scheme-" + modelData)
+                    onClicked: if (!on) root.run(["palette", "regenerate", "--scheme", modelData, "--json"], "gerando com scheme-" + modelData)
                 }
             }
             Item { width: 14; height: 1 }
-            RiceText { anchors.verticalCenter: parent.verticalCenter; text: "MODE "; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
-            Chip { label: "dark"; on: root.current.mode === "dark" }
+            RiceText { anchors.verticalCenter: parent.verticalCenter; text: "MODO "; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
+            Chip { label: "escuro"; on: root.current.mode === "dark" }
             Chip {
                 id: lightChip
-                label: "light"
+                label: "claro"
                 opacity: 0.35
-                onClicked: Status.say("[ -- ] light não existe: Kitty, Waybar e Noctalia do rice são só dark", Theme.dim)
+                onClicked: Status.say("[ -- ] não há modo claro: Kitty, Waybar e Noctalia do LW são só escuros", Theme.dim)
             }
         }
         Chip {
             id: compareChip
             anchors.right: parent.right
-            label: "COMPARE"
+            label: "COMPARAR"
             on: root.compare
             onClicked: root.compare = !root.compare
         }
@@ -362,7 +362,7 @@ Item {
             }
 
             Item { width: 1; height: 7 }
-            RiceText { text: "ACCENT"; color: Theme.faint; font.pixelSize: 10; font.letterSpacing: 1.5 }
+            RiceText { text: "DESTAQUE"; color: Theme.faint; font.pixelSize: 10; font.letterSpacing: 1.5 }
             Row {
                 spacing: 6
                 Rectangle {
@@ -410,7 +410,7 @@ Item {
             spacing: Theme.gap
             AccentButton {
                 ghost: true
-                label: root.armedRestore ? "CONFIRM?" : "RESTORE PREVIOUS"
+                label: root.armedRestore ? "CONFIRMA?" : "VOLTAR À ANTERIOR"
                 enabledState: !root.busy && root.current.can_restore === true
                 onClicked: {
                     if (root.armedRestore) { root.armedRestore = false; root.doRestore(); }
@@ -419,9 +419,9 @@ Item {
             }
             AccentButton {
                 id: regenerateButton
-                label: regenerate.running ? "RUNNING" : "REGENERATE"
+                label: regenerate.running ? "GERANDO" : "GERAR DE NOVO"
                 enabledState: !root.busy
-                onClicked: root.run(["palette", "regenerate", "--json"], "regenerating")
+                onClicked: root.run(["palette", "regenerate", "--json"], "gerando a paleta")
             }
         }
     }

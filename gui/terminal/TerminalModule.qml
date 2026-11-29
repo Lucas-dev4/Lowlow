@@ -19,7 +19,7 @@ LwModule {
 
     summary: "kitty · hyprland"
     context: info.kitty_remote ? "kitty @ " + info.kitty_remote : "kitty @ —"
-    idleText: (info.live || []).length ? (info.live.length + " mudança(s) ao vivo · w grava · u desfaz") : "w grava · u desfaz"
+    idleText: (info.live || []).length ? (info.live.length + (info.live.length === 1 ? " mudança ao vivo" : " mudanças ao vivo") + " · w grava · u desfaz") : "w grava · u desfaz"
     hints: [["[ ]", "aba"], ["j/k", "item"], ["h/l", "valor"], ["w", "gravar"], ["u", "desfazer"]]
 
     function screenLoaded(item) { screen = item; }

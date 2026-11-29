@@ -149,7 +149,7 @@ FloatingWindow {
         }
         // IPC: digita uma busca na tela atual (testes).
         function query(text: string): string {
-            if (!screen.item || !screen.item.query) return "this view has no search";
+            if (!screen.item || !screen.item.query) return "esta tela não tem busca";
             screen.item.query(text);
             return "ok";
         }
@@ -526,11 +526,11 @@ FloatingWindow {
             anchors.fill: parent
             z: 50
             steps: [
-                { label: "loading palette " + (window.status.generation || ""), done: Object.keys(Theme.dark).length > 0 && window.statusLoaded },
-                { label: "reading action log", done: log.loaded },
-                window.hook.bootStep || { label: "reading profile: " + (Theme.profile || "?"), done: Theme.profile !== "" },
-                { label: "loading " + window.shown.name.toLowerCase(), done: screen.status === Loader.Ready },
-                { label: "starting LW", done: true }
+                { label: "carregando a paleta " + (window.status.generation || ""), done: Object.keys(Theme.dark).length > 0 && window.statusLoaded },
+                { label: "lendo o log de ações", done: log.loaded },
+                window.hook.bootStep || { label: "lendo o perfil: " + (Theme.profile || "?"), done: Theme.profile !== "" },
+                { label: "carregando " + window.shown.name.toLowerCase(), done: screen.status === Loader.Ready },
+                { label: "abrindo o LW", done: true }
             ]
             onFinished: keys.forceActiveFocus()
         }

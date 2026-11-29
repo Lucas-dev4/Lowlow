@@ -7,7 +7,7 @@ Rectangle {
 
     property alias text: input.text
     property Item keyTarget: null
-    property string placeholder: "search"
+    property string placeholder: "buscar"
     signal accepted()
 
     // Põe o cursor na busca.

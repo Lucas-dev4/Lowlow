@@ -18,17 +18,17 @@ Item {
     property string currentKey: ""
     property string error: ""
 
-    readonly property var groupOrder: ["SESSION", "SERVICES", "CONFIG"].concat(Modules.active.map(m => m.name), ["INSTALAR"])
-    readonly property var hints: [["↑↓", "move"], ["←→", "grupos"], ["r", "run"]]
+    readonly property var groupOrder: ["SESSÃO", "SERVIÇOS", "CONFIG"].concat(Modules.active.map(m => m.name), ["INSTALAR"])
+    readonly property var hints: [["↑↓", "mover"], ["←→", "grupos"], ["r", "rodar"]]
 
     // Em qual grupo cada checagem aparece.
     function groupOf(item) {
         const name = item.name;
         if (item.module) return (Modules.active.find(m => m.id === item.module) || { name: "CONFIG" }).name;
         if (/^Pacotes /.test(name)) return "INSTALAR";
-        if (["Hyprland version", "Hyprland Lua errors", "Lua appearance include", "UWSM graphical session",
-             "Wayland portals", "Persistent appearance profile"].indexOf(name) >= 0) return "SESSION";
-        if (/Waybar|Noctalia|PipeWire|NetworkManager|locker|Greeter|Lock|LOCKED/.test(name)) return "SERVICES";
+        if (["Versão do Hyprland", "Erros no Lua do Hyprland", "Aparência no hyprland.lua", "Sessão gráfica do UWSM",
+             "Portais do Wayland", "Perfil de aparência salvo"].indexOf(name) >= 0) return "SESSÃO";
+        if (/Waybar|Noctalia|PipeWire|NetworkManager|[Bb]loqueio|[Ll]ogin/.test(name)) return "SERVIÇOS";
         return "CONFIG";
     }
 
@@ -42,7 +42,7 @@ Item {
             try {
                 const d = JSON.parse(text);
                 if ("barVisible" in d || "locked" in d)
-                    return "running · " + (d.barVisible ? "bar visível" : "bar oculta (Waybar em uso)")
+                    return "rodando · " + (d.barVisible ? "barra visível" : "barra oculta (Waybar em uso)")
                            + " · " + (d.panelOpen ? "painel " + (d.activePanelId || "aberto") : "painel fechado")
                            + " · " + (d.locked ? "bloqueado" : "desbloqueado");
                 return Object.keys(d).map(k => k + ": " + d[k]).join(" · ");
@@ -58,7 +58,7 @@ Item {
         const out = [];
         const needle = "";
         if (issues.length) {
-            out.push({ group: "ATTENTION", label: String(issues.length), attention: true });
+            out.push({ group: "ATENÇÃO", label: String(issues.length), attention: true });
             for (const r of issues) out.push({ item: r });
         }
         for (const g of groupOrder) {
@@ -144,14 +144,14 @@ Item {
             if (root.results.length === 0)
                 root.error = doctorErr.text.trim() || "doctor exited " + code;
             const bad = root.issues.length;
-            Status.say(bad ? "[ !! ] doctor: " + bad + " item(s) pedem atenção" : "[ OK ] doctor: all checks passed",
+            Status.say(bad ? "[ !! ] doctor: " + bad + (bad === 1 ? " item pede atenção" : " itens pedem atenção") : "[ OK ] doctor: tudo certo",
                        bad ? Theme.yel : Theme.ok);
         }
     }
 
     RiceHeader {
         id: title
-        title: "DOCTOR"
+        title: "DIAGNÓSTICO"
         note: root.count("OK") + "/" + (root.results.length - root.count("INFO"))
     }
 
@@ -162,7 +162,7 @@ Item {
         anchors.topMargin: Theme.block
         spacing: 28
         Repeater {
-            model: [["OK", "ok"], ["WARN", "warn"], ["FAIL", "fail"]]
+            model: [["OK", "ok"], ["WARN", "aviso"], ["FAIL", "falha"]]
             Row {
                 required property var modelData
                 spacing: 6
@@ -179,7 +179,7 @@ Item {
             visible: root.running
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 6
-            text: "running… " + root.results.filter(r => r.status !== "RUN").length + "/" + root.results.length
+            text: "rodando… " + root.results.filter(r => r.status !== "RUN").length + "/" + root.results.length
             color: Theme.accent
         }
     }
@@ -328,13 +328,13 @@ Item {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: Theme.textRise
             color: Theme.dim
-            text: root.running ? "" : root.issues.length ? root.issues.length + " item(s) pedem atenção" : "tudo certo"
+            text: root.running ? "" : root.issues.length ? root.issues.length + (root.issues.length === 1 ? " item pede atenção" : " itens pedem atenção") : "tudo certo"
         }
         AccentButton {
             id: runButton
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            label: root.running ? "RUNNING" : "RUN AGAIN"
+            label: root.running ? "RODANDO" : "RODAR DE NOVO"
             enabledState: !root.running
             onClicked: root.run()
         }

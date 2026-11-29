@@ -27,7 +27,7 @@ Item {
     property bool armedDelete: false
     property bool armedSave: false
 
-    readonly property var hints: recording ? [["esc", "cancelar"]] : [["↑↓", "move"], ["←→", "grupo"], ["r", "gravar"], ["⏎", "editar"], ["del", "apagar"], ["/", "search"]]
+    readonly property var hints: recording ? [["esc", "cancelar"]] : [["↑↓", "mover"], ["←→", "grupo"], ["r", "gravar"], ["⏎", "editar"], ["del", "apagar"], ["/", "buscar"]]
     readonly property bool busy: saver.running || restorer.running || deleter.running
 
     // Id estável de um atalho (b = editável, x = fixo do projeto).
@@ -156,7 +156,7 @@ Item {
         // Keep the cursor near: the next row takes the deleted one's place.
         const ids = visibleIds, at = ids.indexOf(idOf(b));
         afterDelete = at >= 0 && at + 1 < ids.length ? ids[at + 1] : ids[at - 1] || "";
-        Status.start("deleting");
+        Status.start("apagando");
         deleter.call(["shortcuts", "delete", "--line", String(b.line), "--revision", revision, "--json"]);
     }
     property string afterDelete: ""
@@ -195,7 +195,7 @@ Item {
             writeNotes(next);
         }
         if (args.length > before) {
-            Status.start("saving");
+            Status.start("salvando");
             saver.call(args);
         } else if (noteChanged) {
             Status.say("[ OK ] descrição salva (só na GUI)");
@@ -249,7 +249,7 @@ Item {
         if (clash.length)
             stopRecording("[ !! ] " + key + " já é usado por: " + clash.map(id => info(byId(id)).desc).join(", "), Theme.red);
         else
-            stopRecording("[ OK ] atalho gravado: " + key + " — SAVE grava no arquivo", Theme.ok);
+            stopRecording("[ OK ] atalho gravado: " + key + " — SALVAR grava no arquivo", Theme.ok);
     }
 
     // Teclas da tela.
@@ -342,7 +342,7 @@ Item {
         id: deleter
         onSucceeded: {
             Status.stop();
-            Status.say("[ OK ] atalho apagado; backup guardado (RESTORE desfaz)");
+            Status.say("[ OK ] atalho apagado; backup guardado (RESTAURAR desfaz)");
             // Line numbers below the deleted one shift up: find the neighbour by key after reload.
             const old = root.byId(root.afterDelete);
             root.afterDeleteKey = old ? old.key : "";
@@ -385,7 +385,7 @@ Item {
     RiceHeader {
         id: title
         width: parent.width - search.width - 14
-        title: "SHORTCUTS"
+        title: "ATALHOS"
         note: root.visibleIds.length + "/" + root.binds.length
     }
 
@@ -743,13 +743,13 @@ Item {
             spacing: Theme.gap
             AccentButton {
                 ghost: true
-                label: "CHECK"
+                label: "CONFERIR"
                 enabledState: !checker.running
                 onClicked: checker.call(["shortcuts", "check", "--json"])
             }
             AccentButton {
                 ghost: true
-                label: root.armedRestore ? "CONFIRM?" : "RESTORE"
+                label: root.armedRestore ? "CONFIRMA?" : "RESTAURAR"
                 enabledState: !root.busy
                 onClicked: {
                     if (root.armedRestore) { root.armedRestore = false; finder.call(["shortcuts", "backups", "--json"]); }
@@ -758,13 +758,13 @@ Item {
             }
             AccentButton {
                 ghost: true
-                label: root.armedDelete ? "CONFIRM?" : "DELETE"
+                label: root.armedDelete ? "CONFIRMA?" : "APAGAR"
                 enabledState: !root.busy && !!root.selected && root.selected.editable
                 onClicked: root.askDelete()
             }
             AccentButton {
                 id: saveButton
-                label: root.armedSave ? "CONFIRM?" : "SAVE"
+                label: root.armedSave ? "CONFIRMA?" : "SALVAR"
                 enabledState: !root.busy && !!root.selected
                 onClicked: {
                     if (root.armedSave) { root.armedSave = false; root.save(); }

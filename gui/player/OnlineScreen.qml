@@ -243,7 +243,7 @@ Item {
             keyTarget: root.keyTarget
             onAccepted: root.search()
         }
-        AccentButton { id: goButton; label: root.searching ? "BUSCANDO…" : "SEARCH ⏎"; enabledState: !!root.provider; onClicked: root.search() }
+        AccentButton { id: goButton; label: root.searching ? "BUSCANDO…" : "BUSCAR ⏎"; enabledState: !!root.provider; onClicked: root.search() }
     }
     Flow {
         id: chips
@@ -359,8 +359,8 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.Wrap
                 visible: root.results.length === 0
-                text: !Music.online ? "[ -- ] cliamp offline — ⏎ na aba NOW PLAYING liga"
-                    : root.listed && !root.providers.length ? "[ !! ] nenhuma fonte online — instale o yt-dlp (sudo pacman -S yt-dlp) e reabra o LW // MUSIC"
+                text: !Music.online ? "[ -- ] cliamp offline — ⏎ na aba TOCANDO liga"
+                    : root.listed && !root.providers.length ? "[ !! ] nenhuma fonte online — instale o yt-dlp (sudo pacman -S yt-dlp) e reabra o LW // MÚSICA"
                     : root.searching ? "[ .. ] buscando em " + (root.names[root.provider] || root.provider) + "…"
                     : root.error ? "[ !! ] " + root.error
                     : root.lastQuery ? "nada encontrado" : "/ para buscar ou colar um link · tab troca a fonte · b baixa"

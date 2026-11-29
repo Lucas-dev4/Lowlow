@@ -19,8 +19,8 @@ Item {
     property bool armedActivate: false
 
     readonly property bool busy: worker.running || trialRunning
-    readonly property var presets: [["LIGHT", 55], ["BALANCED", 60], ["DARK", 75]]
-    readonly property var hints: [["←→", "dim"], ["t", "trial"]]
+    readonly property var presets: [["CLARO", 55], ["EQUILIBRADO", 60], ["ESCURO", 75]]
+    readonly property var hints: [["←→", "escurecer"], ["t", "testar"]]
 
     // Relê o estado do bloqueio.
     function refresh() { reader.call(["lock", "status", "--json"]); }
@@ -38,7 +38,7 @@ Item {
     // Detached so that closing this window cannot interrupt a locked session.
     function trial() {
         trialRunning = true;
-        Status.say("[ .. ] trial lock — desbloqueie com sua senha normal", Theme.accent);
+        Status.say("[ .. ] bloqueio de teste — desbloqueie com sua senha normal", Theme.accent);
         Quickshell.execDetached(Theme.rice.concat(["lock", "trial", "--confirm"]));
     }
     // Ações perigosas pedem um segundo clique.
@@ -65,7 +65,7 @@ Item {
     Timer {
         id: save
         interval: 600
-        onTriggered: if (Math.round((root.info.dim || 0) * 100) !== root.dim) root.run(["lock", "dim", String(root.dim), "--json"], "dim " + root.dim + "%")
+        onTriggered: if (Math.round((root.info.dim || 0) * 100) !== root.dim) root.run(["lock", "dim", String(root.dim), "--json"], "escurecer " + root.dim + "%")
     }
 
     RiceCommand {
@@ -76,7 +76,7 @@ Item {
                 root.dim = Math.round((data.dim || 0.55) * 100);
             if (root.trialRunning && data.session_locked === false && !trialGrace.running) {
                 root.trialRunning = false;
-                Status.say("[ OK ] trial terminado — veja o LOG");
+                Status.say("[ OK ] teste terminado — veja o LOG");
             }
         }
         onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
@@ -87,7 +87,7 @@ Item {
         id: worker
         onSucceeded: data => {
             Status.stop();
-            Status.say("[ OK ] " + String(data.result || "lock visuals updated").replace("[ OK ] ", ""));
+            Status.say("[ OK ] " + String(data.result || "visual do bloqueio atualizado").replace("[ OK ] ", ""));
             root.refresh();
         }
         onFailed: message => { Status.stop(); Status.say("[ FAIL ] " + message, Theme.red); }
@@ -95,7 +95,7 @@ Item {
 
     RiceHeader {
         id: title
-        title: "LOCK"
+        title: "BLOQUEIO"
     }
 
     // ================= PREVIEW =================
@@ -135,7 +135,7 @@ Item {
             color: Qt.alpha(Theme.bg, 0.6)
             border.width: 1
             border.color: Qt.alpha(Theme.fg, 0.25)
-            RiceText { anchors.centerIn: parent; text: "password"; color: Theme.dim; font.pixelSize: Theme.small }
+            RiceText { anchors.centerIn: parent; text: "senha"; color: Theme.dim; font.pixelSize: Theme.small }
         }
         RiceText {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -177,19 +177,19 @@ Item {
             width: parent.width - 2 * Theme.pad
             spacing: 6
 
-            RiceText { text: "STATUS"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 4 }
-            Check { status: root.info.enabled ? "OK" : "NA"; text: root.info.enabled ? "Active" : "Not active; candidate only" }
-            Check { status: root.info.tested ? "OK" : "WARN"; text: root.info.tested ? "Trial passed on this layout" : "Trial needed" }
+            RiceText { text: "ESTADO"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 4 }
+            Check { status: root.info.enabled ? "OK" : "NA"; text: root.info.enabled ? "Ativo" : "Não ativo; só candidato" }
+            Check { status: root.info.tested ? "OK" : "WARN"; text: root.info.tested ? "Teste aprovado neste layout" : "Falta o teste" }
             Check {
                 status: root.info.layout_current === false ? "WARN" : "OK"
-                text: root.info.layout_current === false ? "Monitors changed; press UPDATE" : "Layout: " + (root.info.displays || []).join(", ")
+                text: root.info.layout_current === false ? "Os monitores mudaram; aperte ATUALIZAR" : "Layout: " + (root.info.displays || []).join(", ")
             }
-            Check { status: "NA"; text: "Dim: mínimo " + root.dim + "%, efetivo " + Math.round((root.info.effective_dim || 0) * 100) + "%" }
+            Check { status: "NA"; text: "Fundo: mínimo " + root.dim + "%, efetivo " + Math.round((root.info.effective_dim || 0) * 100) + "%" }
 
             Item { width: 1; height: 14 }
             Row {
                 spacing: 6
-                RiceText { text: "DIM"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
+                RiceText { text: "ESCURECER"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
                 RiceText { text: root.dim + "%"; color: Theme.accent; font.pixelSize: Theme.small }
             }
 
@@ -236,7 +236,7 @@ Item {
                 width: parent.width
                 topPadding: 12
                 wrapMode: Text.Wrap
-                text: "visual only — senha e PAM nunca são alterados."
+                text: "só o visual — senha e PAM nunca são alterados."
                 color: Theme.faint
                 font.pixelSize: Theme.small
             }
@@ -264,30 +264,30 @@ Item {
             anchors.bottomMargin: Theme.textRise
             spacing: 6
             RiceText { text: "●"; color: root.info.enabled ? Theme.ok : Theme.dim }
-            RiceText { text: root.info.enabled ? "ACTIVE" : "CANDIDATE"; color: Theme.dim }
+            RiceText { text: root.info.enabled ? "ATIVO" : "CANDIDATO"; color: Theme.dim }
         }
         Row {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             spacing: Theme.gap
-            AccentButton { ghost: true; label: "CHECK"; enabledState: !root.busy; onClicked: root.run(["lock", "check", "--json"], "validating") }
+            AccentButton { ghost: true; label: "CONFERIR"; enabledState: !root.busy; onClicked: root.run(["lock", "check", "--json"], "conferindo") }
             AccentButton {
                 ghost: true
-                label: root.armedRestore ? "CONFIRM?" : "RESTORE VISUALS"
+                label: root.armedRestore ? "CONFIRMA?" : "RESTAURAR VISUAL"
                 enabledState: !root.busy && root.info.enabled === true
-                onClicked: root.confirm("armedRestore", () => root.run(["lock", "restore", "--json"], "restoring"))
+                onClicked: root.confirm("armedRestore", () => root.run(["lock", "restore", "--json"], "restaurando"))
             }
-            AccentButton { ghost: true; label: "UPDATE"; enabledState: !root.busy; onClicked: root.run(["lock", "update", "--json"], "updating candidate") }
+            AccentButton { ghost: true; label: "ATUALIZAR"; enabledState: !root.busy; onClicked: root.run(["lock", "update", "--json"], "atualizando o candidato") }
             AccentButton {
                 ghost: true
                 visible: !root.info.enabled
-                label: root.armedActivate ? "CONFIRM?" : "ACTIVATE"
+                label: root.armedActivate ? "CONFIRMA?" : "ATIVAR"
                 enabledState: !root.busy && root.info.tested === true
-                onClicked: root.confirm("armedActivate", () => root.run(["lock", "activate", "--confirm", "--json"], "activating"))
+                onClicked: root.confirm("armedActivate", () => root.run(["lock", "activate", "--confirm", "--json"], "ativando"))
             }
             AccentButton {
                 id: trialButton
-                label: root.armedTrial ? "CONFIRM?" : root.trialRunning ? "LOCKED…" : "TRIAL LOCK"
+                label: root.armedTrial ? "CONFIRMA?" : root.trialRunning ? "BLOQUEADO…" : "TESTAR BLOQUEIO"
                 enabledState: !root.busy && root.info.session_locked === false
                 onClicked: root.confirm("armedTrial", root.trial)
             }

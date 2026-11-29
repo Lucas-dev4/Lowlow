@@ -119,7 +119,7 @@ Item {
     RiceHeader {
         id: title
         title: "PROMPTS"
-        note: root.items.length + " salvo(s)"
+        note: root.items.length + (root.items.length === 1 ? " salvo" : " salvos")
     }
 
     Row {
@@ -209,7 +209,7 @@ Item {
                 RiceText { text: root.current ? root.current.name.toUpperCase() : "—"; color: Theme.fg; font.bold: true }
                 Tag { anchors.right: parent.right; label: root.current ? root.current.id : "—"; tint: Theme.accent }
             }
-            RiceText { topPadding: 6; text: "TEMPLATE" + (root.editing ? " · editando: Ctrl+S grava, Esc desiste" : ""); color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
+            RiceText { topPadding: 6; text: "MODELO" + (root.editing ? " · editando: Ctrl+S grava, Esc desiste" : ""); color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
             Rectangle {
                 width: parent.width
                 height: Math.max(48, (root.editing ? editor.contentHeight : tpl.implicitHeight) + 16)

@@ -36,9 +36,9 @@ def selector(screen):
             ui.text(screen, row, 2, f'{">" if position == index else " "} {path.name} {"*" if active else ""}',
                     ui.selected() if position == index else 0)
         if not matches:
-            ui.text(screen, 2, 2, '(no matching images)')
+            ui.text(screen, 2, 2, '(nenhuma imagem com esse nome)')
         ui.text(screen, height-4, 2, '/'+query if editing or query else message)
-        ui.text(screen, height-2, 2, 'j/k: move | Enter: apply | /: search | r: random | q: quit')
+        ui.text(screen, height-2, 2, 'j/k: mover | Enter: aplicar | /: buscar | r: sortear | q: sair')
         ui.present(screen)
         key = screen.get_wch()
         if editing:
@@ -65,20 +65,20 @@ def selector(screen):
         elif key in ('\n','\r') and matches:
             chosen = matches[index]
             try:
-                ui.text(screen, height-4, 2, 'Applying wallpaper + colors...')
+                ui.text(screen, height-4, 2, 'Aplicando wallpaper + cores...')
                 ui.present(screen)
                 result = theme.apply_choice(chosen)
                 current = theme.current_wallpaper()
-                message = 'Applied: '+chosen.name+' / '+result
+                message = 'Aplicado: '+chosen.name+' / '+result
                 query = ''
             except Exception as exc:
-                message = 'Error: '+str(exc)
+                message = 'Erro: '+str(exc)
 
 def main():
     """Sem argumentos abre a TUI; --list imprime as imagens em JSON; --apply aplica uma imagem."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--list', action='store_true', help='List without starting curses or changing wallpaper')
-    parser.add_argument('--apply', type=Path, help='Apply through the same Waypaper hook used by Enter')
+    parser.add_argument('--list', action='store_true', help='Lista sem abrir o curses nem trocar o wallpaper')
+    parser.add_argument('--apply', type=Path, help='Aplica pelo mesmo gancho do Waypaper que o Enter usa')
     args = parser.parse_args()
     if args.list:
         current = theme.current_wallpaper()

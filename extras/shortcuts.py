@@ -80,13 +80,13 @@ def plan_edit(bind, binds, key='', command='', replace=False):
         normalized = backend.normalize_key(new_key)
         if normalized != backend.normalize_key(bind['key_clean']):
             if any(b['line_idx'] != bind['line_idx'] and backend.normalize_key(b['key_clean']) == normalized for b in binds) or live_conflict(normalized):
-                raise ValueError('Shortcut already assigned')
+                raise ValueError('Atalho já usado')
         replacement = replacement.replace(bind['key_exact'],new_key,1)
     if command:
         # Anything else is a dispatcher or a variable that a plain command would silently replace.
         match = EXEC.match(bind['action_clean'])
         if not match and not replace:
-            raise ValueError('This action is not a plain command; only its combination can change')
+            raise ValueError('Esta ação não é um comando simples; só a combinação pode mudar')
         # replace: the whole action (a dispatcher, a function) becomes this plain command.
         prefix = match[1]+' .. ' if match and match[1] else ''
         replacement = replacement.replace(bind['action_clean'],'hl.dsp.exec_cmd('+prefix+backend.lua_string(command)+')',1)
@@ -98,13 +98,13 @@ def edit(line, revision, key='', command='', path=None, replace=False):
     target = Path(path or backend.CONFIG_PATH)
     original = target.read_text()
     if hashlib.sha256(original.encode()).hexdigest() != revision:
-        raise ValueError('The shortcut file changed; reload and try again')
+        raise ValueError('O arquivo de atalhos mudou; recarregue e tente de novo')
     if not (key or command):
-        raise ValueError('Nothing to change')
+        raise ValueError('Nada para mudar')
     binds = backend.parse_binds(original.splitlines(True))
     bind = next((b for b in binds if b['line_idx'] == line),None)
     if bind is None:
-        raise ValueError('That line is not an editable shortcut')
+        raise ValueError('Essa linha não é um atalho editável')
     lines = original.splitlines(True)
     lines[line] = plan_edit(bind,binds,key,command,replace)
     return {'backup':str(backend.safe_write(target,original,''.join(lines))),'line':lines[line].strip()}
@@ -116,10 +116,10 @@ def delete(line, revision, path=None):
     target = Path(path or backend.CONFIG_PATH)
     original = target.read_text()
     if hashlib.sha256(original.encode()).hexdigest() != revision:
-        raise ValueError('The shortcut file changed; reload and try again')
+        raise ValueError('O arquivo de atalhos mudou; recarregue e tente de novo')
     binds = backend.parse_binds(original.splitlines(True))
     if not any(b['line_idx'] == line for b in binds):
-        raise ValueError('That line is not an editable shortcut')
+        raise ValueError('Essa linha não é um atalho editável')
     lines = original.splitlines(True)
     removed = lines.pop(line).strip()
     return {'backup':str(backend.safe_write(target,original,''.join(lines))),'line':removed}
@@ -130,7 +130,7 @@ def check(path=None):
     target = Path(path or backend.CONFIG_PATH)
     result = subprocess.run(['luac','-p',str(target)],capture_output=True,text=True)
     if result.returncode:
-        raise ValueError(result.stderr.strip() or 'Invalid Lua')
+        raise ValueError(result.stderr.strip() or 'Lua inválido')
     binds = backend.parse_binds(target.read_text().splitlines(True))
     keys = [backend.normalize_key(b['key_clean']) for b in binds]
     return {'count':len(keys),'duplicates':sorted({display_key(b['key_clean']) for b,key in zip(binds,keys) if keys.count(key) > 1})}
@@ -148,7 +148,7 @@ def restore(backup, path=None):
     target = Path(path or backend.CONFIG_PATH)
     source = Path(backup).expanduser().resolve()
     if source.parent != target.resolve().parent or not source.name.startswith(target.name+'.supers-') or source.suffix != '.bak':
-        raise ValueError('Use a .supers-*.bak backup of the same file')
+        raise ValueError('Use um backup .supers-*.bak do mesmo arquivo')
     return {'saved':str(backend.safe_write(target,target.read_text(),source.read_text()))}
 
 
@@ -162,25 +162,25 @@ def selector(screen, path=None):
         binds = backend.parse_binds(original.splitlines(True))
         entries = [b['key_clean'].replace('mainMod .. ','SUPER')+' | '+b['action_clean'] for b in binds]
         if not entries:
-            ui.page(screen,'SUPER',['No editable static shortcuts. Dynamic expressions are preserved.'])
+            ui.page(screen,'SUPER',['Nenhum atalho fixo editável. Expressões dinâmicas ficam como estão.'])
             return
-        choice = ui.choose(screen,'SUPER SHORTCUTS',entries,message,selected)
+        choice = ui.choose(screen,'ATALHOS DO SUPER',entries,message,selected)
         if choice is None:
             return
         selected = choice
         bind = binds[choice]
         try:
-            key = ui.input_text(screen,'EDIT SHORTCUT','Combination (empty keeps current):')
+            key = ui.input_text(screen,'EDITAR ATALHO','Combinação (vazio mantém a atual):')
             if key is None:
                 continue
-            command = ui.input_text(screen,'EDIT SHORTCUT','Command (empty keeps current):')
+            command = ui.input_text(screen,'EDITAR ATALHO','Comando (vazio mantém o atual):')
             if command is None or not (key or command):
                 continue
             replacement = plan_edit(bind,binds,key,command)
-            if ui.confirm(screen,'SAVE SHORTCUT',replacement.strip()):
+            if ui.confirm(screen,'SALVAR ATALHO',replacement.strip()):
                 lines=original.splitlines(True)
                 lines[bind['line_idx']]=replacement
                 backup=backend.safe_write(target,original,''.join(lines))
-                message='[ OK ] Saved; backup: '+backup.name
+                message='[ OK ] Salvo; backup: '+backup.name
         except Exception as exc:
             message='[ FAIL ] '+str(exc)

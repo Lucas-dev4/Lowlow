@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Refresh config/integrity.json, the SHA-256 list that `rice doctor` checks
-("Managed file integrity"). Run it after editing any managed file, before committing.
+("Integridade dos arquivos gerenciados"). Run it after editing any managed file, before committing.
 
   scripts/integrity.py           rewrite the list (same files, plus every gui/**/*.qml|js and modules/*/module.toml)
   scripts/integrity.py --check   only report files whose hash changed; exit 1 if any

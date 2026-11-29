@@ -8,7 +8,7 @@ RiceButton {
     property bool armed: false
     signal confirmed()
 
-    label: armed ? "CONFIRM?" : action
+    label: armed ? "CONFIRMA?" : action
     onClicked: {
         if (armed) {
             armed = false;

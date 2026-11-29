@@ -15,7 +15,7 @@ Item {
     signal open(string id)
     signal launch(string id)
     signal installer()           // INSTALAR: the install sheet, owned by the window
-    readonly property var hints: [["←↑↓→", "move"], ["⏎", "abrir"], ["tab", "filtro"], ["/", "buscar"], ["i", "instalar"], ["a", "adicionar"], ["r", "rescan"]]
+    readonly property var hints: [["←↑↓→", "mover"], ["⏎", "abrir"], ["tab", "filtro"], ["/", "buscar"], ["i", "instalar"], ["a", "adicionar"], ["r", "procurar"]]
 
     readonly property var filters: [["todos", ""], ["jogando", "playing"], ["quero jogar", "want"], ["zerado", "done"], ["largado", "dropped"]]
     property int filter: 0
@@ -106,7 +106,7 @@ Item {
         RiceText {
             id: titleText
             textFormat: Text.StyledText
-            text: "games<font color='" + Theme.accent + "'>.</font>"
+            text: "jogos<font color='" + Theme.accent + "'>.</font>"
             font.pixelSize: 26
             font.weight: Font.ExtraBold
         }
@@ -114,14 +114,14 @@ Item {
             anchors.left: titleText.right
             anchors.leftMargin: 12
             anchors.baseline: titleText.baseline
-            text: Games.games.length + " jogos" + (Games.scanning ? " · scan…" : "")
+            text: Games.games.length + " jogos" + (Games.scanning ? " · procurando…" : "")
             color: Theme.dim
         }
         Row {
             anchors.right: parent.right
             anchors.verticalCenter: titleText.verticalCenter
             spacing: 8
-            AccentButton { ghost: true; label: Games.scanning ? "SCAN…" : "RESCAN (r)"; enabledState: !Games.scanning; onClicked: Games.scan() }
+            AccentButton { ghost: true; label: Games.scanning ? "PROCURANDO…" : "PROCURAR (r)"; enabledState: !Games.scanning; onClicked: Games.scan() }
             AccentButton { ghost: true; label: "INSTALAR (i)"; onClicked: root.installer() }
             AccentButton { label: "+ JOGO (a)"; onClicked: root.addGame() }
         }
@@ -353,7 +353,7 @@ Item {
             wrapMode: Text.Wrap
             color: Theme.faint
             font.pixelSize: Theme.small
-            text: "O scan procura a Steam (todas as bibliotecas), o Hydra Launcher e ROMs em " + Games.romDirs + ". "
+            text: "A procura (r) olha a Steam (todas as bibliotecas), o Hydra Launcher e ROMs em " + Games.romDirs + ". "
                 + "Jogos do Wine (repacks, .exe) entram por + JOGO: escolha o executável já instalado e o prefixo."
         }
         AccentButton { anchors.horizontalCenter: parent.horizontalCenter; label: "+ ADICIONAR .exe (a)"; onClicked: root.addGame() }

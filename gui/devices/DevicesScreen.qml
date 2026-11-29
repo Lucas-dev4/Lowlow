@@ -252,7 +252,7 @@ Item {
     RiceHeader {
         id: title
         title: "DISPOSITIVOS"
-        note: root.busy ? root.busy + "…" : root.tabId === "dev" ? root.devs.devices.length + " dispositivo(s)"
+        note: root.busy ? root.busy + "…" : root.tabId === "dev" ? root.devs.devices.length + (root.devs.devices.length === 1 ? " dispositivo" : " dispositivos")
               : root.tabId === "bt" ? (root.bt.adapter.powered ? "bluetooth on" : "bluetooth off") : "teste rápido"
         noteColor: root.busy ? Theme.yel : Theme.dim
     }
@@ -314,7 +314,7 @@ Item {
                     RiceText { x: 8; anchors.verticalCenter: parent.verticalCenter; text: "bluetooth " + (root.bt.adapter.name ? "· " + root.bt.adapter.name + " " : "") + "(b)"; color: Theme.dim }
                     RiceText {
                         anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter
-                        text: root.bt.adapter.powered ? "[ on ]" : "[ off ]"
+                        text: root.bt.adapter.powered ? "[ ligado ]" : "[ desligado ]"
                         font.bold: true
                         color: root.bt.adapter.powered ? Theme.ok : Theme.faint
                     }

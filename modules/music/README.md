@@ -14,33 +14,33 @@ O VOL da barra lateral é o volume do sistema, o mesmo do `Super+=`/`Super+-`. A
 
 ## Telas
 
-### NOW PLAYING
+### TOCANDO
 
 A faixa de agora: capa (a embutida no arquivo ou uma gerada pelo título), artista e álbum, formato, barra de progresso clicável, controles e as próximas faixas. Em cima, o visualizador em 4 modos (barras, ascii, espelho, onda), que só capta o som do cliamp.
 
 **Exemplo:** quero ver o visualizador em ASCII. Aperto `v` até chegar no modo; ele lembra da escolha. Clicar na barra pula para aquele ponto, `←`/`→` andam 5 s.
 
-### PLAYLIST
+### FILA
 
 A fila ao vivo do cliamp: tocar, reordenar, tirar e adicionar.
 
 **Exemplo:** quero ouvir um álbum agora. Aperto `o`, escolho os arquivos (ou arrasto para a janela), e eles entram na fila. `Shift+↑` sobe a faixa uma posição por vez; `d` tira da fila (o arquivo continua no disco).
 
-### EQUALIZER
+### EQUALIZADOR
 
-As 10 bandas reais do cliamp (70 Hz a 16 kHz, ±12 dB) com a curva de resposta calculada, os presets do LW e os 16 do cliamp. O `BYPASS` guarda a curva e volta a ela depois.
+As 10 bandas reais do cliamp (70 Hz a 16 kHz, ±12 dB) com a curva de resposta calculada, os presets do LW e os 16 do cliamp. O `DESLIGAR` guarda a curva e volta a ela depois.
 
 ![MÚSICA: equalizador](../../docs/prints/musica-equalizador.png)
 
 **Exemplo:** fone com pouco grave. Clico no preset `bass` e ajusto a primeira banda: `←`/`→` escolhem a banda, `↑`/`↓` sobem e descem 1 dB, `0` zera. Para comparar com o som limpo, `b` liga e desliga o bypass.
 
-### RADIO
+### RÁDIO
 
 Busca estações no radio-browser.info (só as que estão funcionando, as mais votadas primeiro) e salva as favoritas.
 
 **Exemplo:** quero uma rádio de jazz. `/`, digito `jazz`, `Enter` toca a primeira; gostei, `a` salva em `~/.config/cliamp/radios.toml`.
 
-### LIBRARY
+### BIBLIOTECA
 
 Todas as músicas da pasta, buscadas pelas tags e até pelas letras, agrupadas por artista ou, com `f`, pela pasta. A pasta é a primeira subpasta da pasta das músicas (em `~/Músicas/Funk/MC X/faixa.mp3`, é `Funk`), ou seja, a classificação que você já fez. Texto solto procura em tudo; `artista:`, `álbum:`, `gênero:`, `pasta:`, `ano:`, `título:` e `letra:` restringem.
 
@@ -67,16 +67,16 @@ Busca no YouTube (pelo `yt-dlp`, sem conta) e no SoundCloud (pelo próprio cliam
 | `1`…`6` | MÚSICA | escolhe a tela |
 | `espaço` | qualquer seção do LW | tocar / pausar |
 | `n` / `p` | MÚSICA | próxima / anterior (`p` volta ao começo depois de 3 s) |
-| `←` / `→` | MÚSICA (fora do EQUALIZER) | volta / avança 5 s |
+| `←` / `→` | MÚSICA (fora do EQUALIZADOR) | volta / avança 5 s |
 | `+` (ou `=`) / `-` / `m` | MÚSICA | volume do sistema, mudo |
 | `s` / `r` / `R` | MÚSICA | aleatório, repetir, rádio |
 | `o` | MÚSICA | abrir arquivos |
-| `v` | NOW PLAYING | troca o modo do visualizador |
-| `Enter` / `Shift+↑↓` / `d` / `/` | PLAYLIST | toca, move, tira da fila, filtra |
-| `←→` / `↑↓` / `0` / `b` / `f` | EQUALIZER | banda, ±1 dB, zera, bypass, flat |
-| `/` / `Enter` / `a` | RADIO | busca, toca, salva |
-| `/` / `Enter` / `a` / `A` | LIBRARY | busca, toca, põe na fila, põe todos (por pasta: a pasta) |
-| `f` / `P` | LIBRARY | agrupa por artista ou pasta, troca a pasta das músicas |
+| `v` | TOCANDO | troca o modo do visualizador |
+| `Enter` / `Shift+↑↓` / `d` / `/` | FILA | toca, move, tira da fila, filtra |
+| `←→` / `↑↓` / `0` / `b` / `f` | EQUALIZADOR | banda, ±1 dB, zera, bypass, flat |
+| `/` / `Enter` / `a` | RÁDIO | busca, toca, salva |
+| `/` / `Enter` / `a` / `A` | BIBLIOTECA | busca, toca, põe na fila, põe todos (por pasta: a pasta) |
+| `f` / `P` | BIBLIOTECA | agrupa por artista ou pasta, troca a pasta das músicas |
 | `/` / `Tab` / `Enter` / `a` | ONLINE | busca, troca a fonte, toca, põe como próxima |
 | `b` / `B` / `x` / `g` | ONLINE | baixa a música, baixa a playlist, cancela, escolhe a pasta do artista |
 
@@ -220,7 +220,7 @@ Opcionais (sem elas só some o que está ao lado):
 sudo pacman -S --needed cava ffmpeg yt-dlp playerctl zenity glib2
 ```
 
-`cava` (visualizador), `ffmpeg` (LIBRARY, formato da faixa, download e tags), `yt-dlp` (YouTube em ONLINE), `playerctl` (capa), `zenity` (escolher arquivos), `glib2` (o arquivo antigo vai para a lixeira ao gravar tags).
+`cava` (visualizador), `ffmpeg` (BIBLIOTECA, formato da faixa, download e tags), `yt-dlp` (YouTube em ONLINE), `playerctl` (capa), `zenity` (escolher arquivos), `glib2` (o arquivo antigo vai para a lixeira ao gravar tags).
 
 Para ver o que falta:
 
@@ -230,13 +230,13 @@ lw modules deps musica
 
 ## Problemas comuns
 
-**Entro em MÚSICA e fica "conectando" ou aparece `START`.** O cliamp não está no caminho ou não abriu. Confira:
+**Entro em MÚSICA e fica "conectando" ou aparece `LIGAR`.** O cliamp não está no caminho ou não abriu. Confira:
 
 ```sh
 command -v cliamp
 ```
 
-Se não aparecer nada, instale como em Dependências. Se `RICE_MUSIC_AUTOSTART=0` estiver no ambiente, o `START` é manual de propósito.
+Se não aparecer nada, instale como em Dependências. Se `RICE_MUSIC_AUTOSTART=0` estiver no ambiente, o `LIGAR` é manual de propósito.
 
 **O visualizador fica parado.** Sem o `cava` instalado ele não anda. Ele só capta o som do cliamp (outros sons do sistema não entram) e só roda enquanto toca.
 
@@ -254,7 +254,7 @@ sudo pacman -S --needed yt-dlp
 
 **Fechei o LW e a música parou.** É o comportamento de fechar estando em MÚSICA. Para esconder sem parar, `Ctrl+J`; ou feche de outra seção.
 
-**Mudei a pasta das músicas e o cliamp abre a antiga.** A pasta vem só de `[music] dir` no `~/.config/lw/config.toml`. Pelo `P` da LIBRARY (ou `lw library dir PASTA`) o cliamp já é avisado; se o cliamp estava ligado, a pasta nova vale quando ele ligar de novo (feche o LW em MÚSICA e abra). Se mudou o arquivo à mão:
+**Mudei a pasta das músicas e o cliamp abre a antiga.** A pasta vem só de `[music] dir` no `~/.config/lw/config.toml`. Pelo `P` da BIBLIOTECA (ou `lw library dir PASTA`) o cliamp já é avisado; se o cliamp estava ligado, a pasta nova vale quando ele ligar de novo (feche o LW em MÚSICA e abra). Se mudou o arquivo à mão:
 
 ```sh
 lw cliamp sync

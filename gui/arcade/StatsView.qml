@@ -385,7 +385,7 @@ Item {
             }
             RiceText {
                 visible: root.hidden.length > 0
-                text: root.hidden.length + " escondida(s) · mostrar de novo"
+                text: root.hidden.length + (root.hidden.length === 1 ? " escondida" : " escondidas") + " · mostrar de novo"
                 color: hiddenMouse.containsMouse ? Theme.accent : Theme.faint
                 font.pixelSize: Theme.small
                 MouseArea { id: hiddenMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Games.recUnhideAll() }

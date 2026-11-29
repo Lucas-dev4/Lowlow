@@ -17,8 +17,8 @@ LwModule {
     ready: Music.online
     context: output || "—"
     idleText: Music.online ? "" : "[ -- ] cliamp offline"
-    hints: [["spc", "play"], ["n/p", "faixa"], ["←→", "seek"], ["+-", "vol"], [Modules.altKeys, "seção"]]
-    bootStep: ({ label: Music.online ? "connected to cliamp" : "connecting to cliamp", done: !Music.connecting })
+    hints: [["spc", "tocar/pausar"], ["n/p", "faixa"], ["←→", "±5 s"], ["+-", "vol"], [Modules.altKeys, "seção"]]
+    bootStep: ({ label: Music.online ? "conectado ao cliamp" : "conectando ao cliamp", done: !Music.connecting })
 
     // Entrar em MÚSICA liga o cliamp se ele estiver desligado.
     function entered() { Music.wanted = true; }
@@ -151,9 +151,9 @@ LwModule {
     sidebar: Component {
         Column {
             spacing: 2
-            RiceText { text: "SOURCES"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 4 }
+            RiceText { text: "FONTES"; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5; bottomPadding: 4 }
             Repeater {
-                model: [["local files", "local"], ["radio", "radio"], ["streaming", "stream"]]
+                model: [["arquivos locais", "local"], ["rádio", "radio"], ["streaming", "stream"]]
                 Item {
                     required property var modelData
                     readonly property int count: Music.playlist.filter(t => Music.sourceOf(t.path) === modelData[1]).length
@@ -228,7 +228,7 @@ LwModule {
                 }
                 RiceText {
                     anchors.right: parent.right
-                    text: !vol.live ? "–" : Music.muted ? "MUTE" : Music.volumePercent + "%"
+                    text: !vol.live ? "–" : Music.muted ? "MUDO" : Music.volumePercent + "%"
                     color: Theme.dim
                     font.pixelSize: Theme.small
                 }
@@ -249,13 +249,13 @@ LwModule {
     header: Component {
         RiceHeader {
             title: root.screenItem ? root.screenItem.title : ""
-            note: Music.online ? Music.status.toUpperCase() : "OFFLINE"
+            note: Music.online ? ({ playing: "REPRODUZINDO", paused: "PAUSADO", stopped: "PARADO" }[Music.status] || Music.status.toUpperCase()) : "OFFLINE"
             noteColor: Music.playing ? Theme.ok : Music.status === "paused" ? Theme.yel : Theme.dim
             Repeater {
                 model: root.active && root.current === 0 && Music.online && root.screenItem && root.screenItem.modes ? root.screenItem.modes : []
                 Chip {
                     required property string modelData
-                    label: modelData
+                    label: root.screenItem && root.screenItem.modeNames ? root.screenItem.modeNames[modelData] || modelData : modelData
                     on: root.screenItem && root.screenItem.mode === modelData
                     onClicked: { root.screenItem.setMode(modelData); root.keyTarget.forceActiveFocus(); }
                 }
@@ -276,7 +276,7 @@ LwModule {
             AccentButton {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: !Music.connecting
-                label: "START ⏎"
+                label: "LIGAR ⏎"
                 onClicked: Music.startCliamp()
             }
             RiceText {
@@ -309,7 +309,7 @@ LwModule {
                     const files = event.urls.map(u => decodeURIComponent(String(u).replace(/^file:\/\//, "")))
                         .filter(f => /\.(mp3|flac|ogg|opus|m4a|aac|wav|wv|ape|aiff?|alac|wma)$/i.test(f));
                     for (const f of files) Music.addPath(f);
-                    Status.say(files.length ? "[ + ] " + files.length + " arquivo(s) na fila" : "[ !! ] nenhum arquivo de áudio", files.length ? Theme.ok : Theme.red);
+                    Status.say(files.length ? "[ + ] " + files.length + (files.length === 1 ? " arquivo na fila" : " arquivos na fila") : "[ !! ] nenhum arquivo de áudio", files.length ? Theme.ok : Theme.red);
                 }
             }
             Rectangle {

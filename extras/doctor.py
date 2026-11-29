@@ -65,8 +65,8 @@ def nvidia_facts():
 
 
 def nvidia_verdict(only_nvidia,mine,hyprland,live,package):
-    """(status, nome, detalhe) da linha NVIDIA session environment; a ordem dos testes é a da gravidade."""
-    name='NVIDIA session environment'
+    """(status, nome, detalhe) da linha Ambiente NVIDIA da sessão; a ordem dos testes é a da gravidade."""
+    name='Ambiente NVIDIA da sessão'
     missing='o Hyprland não tem GBM_BACKEND; ' if hyprland and not live else ''
     # O bloco do uwsm/env (install.py) só exporta com placa só NVIDIA: fora disso, não ter a variável é o certo.
     if not only_nvidia:
@@ -316,83 +316,83 @@ def inspect(report=None):
         except (OSError,subprocess.SubprocessError) as exc:
             add('WARN',name,exc)
             return False,''
-    command('Hyprland version',['hyprctl','version'])
-    command('Hyprland Lua errors',['hyprctl','configerrors'],empty=True)
+    command('Versão do Hyprland',['hyprctl','version'])
+    command('Erros no Lua do Hyprland',['hyprctl','configerrors'],empty=True)
     hypr=Path.home()/'.config/hypr/hyprland.lua'
-    add('OK' if hypr.is_file() and 'rice-appearance' in hypr.read_text() else 'FAIL','Lua appearance include',hypr)
-    command('Waybar active',['pgrep','-u',str(theme.os.getuid()),'-x','waybar'])
-    command('Noctalia services',['noctalia','msg','status'])
-    command('Noctalia config',['noctalia','config','validate'])
-    command('Audio / PipeWire',['wpctl','status'])
+    add('OK' if hypr.is_file() and 'rice-appearance' in hypr.read_text() else 'FAIL','Aparência no hyprland.lua',hypr)
+    command('Waybar rodando',['pgrep','-u',str(theme.os.getuid()),'-x','waybar'])
+    command('Serviços do Noctalia',['noctalia','msg','status'])
+    command('Config do Noctalia',['noctalia','config','validate'])
+    command('Áudio / PipeWire',['wpctl','status'])
     command('NetworkManager',['systemctl','is-active','NetworkManager'])
-    command('Wayland portals',['systemctl','--user','is-active','xdg-desktop-portal.service','xdg-desktop-portal-hyprland.service'])
-    command('UWSM graphical session',['systemctl','--user','is-active','graphical-session.target'])
+    command('Portais do Wayland',['systemctl','--user','is-active','xdg-desktop-portal.service','xdg-desktop-portal-hyprland.service'])
+    command('Sessão gráfica do UWSM',['systemctl','--user','is-active','graphical-session.target'])
     try:
         # GBM_BACKEND/EGL_PLATFORM: do ~/.config/uwsm/env, não do pacote cachyos-hypr-noctalia (docs/historico/sem-noctalia.md, S2).
         add(*nvidia_line())
     except Exception as exc:
-        add('WARN','NVIDIA session environment',exc)
-    command('Native screen locker',['noctalia','msg','config-get','lockscreen'])
-    command('Kitty opacity',['kitty','+runpy','from kitty.config import load_config; o=load_config("'+str(Path.home()/'.config/kitty/kitty.conf')+'"); assert o.background_opacity == 0.85; print(o.background_opacity)'])
-    command('Fish syntax',['fish','-n',Path.home()/'.config/fish/config.fish'])
-    command('Neovim Lua syntax',['luac','-p',Path.home()/'.config/nvim/init.lua'])
+        add('WARN','Ambiente NVIDIA da sessão',exc)
+    command('Bloqueio de tela do Noctalia',['noctalia','msg','config-get','lockscreen'])
+    command('Opacidade do Kitty',['kitty','+runpy','from kitty.config import load_config; o=load_config("'+str(Path.home()/'.config/kitty/kitty.conf')+'"); assert o.background_opacity == 0.85; print(o.background_opacity)'])
+    command('Sintaxe do Fish',['fish','-n',Path.home()/'.config/fish/config.fish'])
+    command('Sintaxe Lua do Neovim',['luac','-p',Path.home()/'.config/nvim/init.lua'])
     wal=Path.home()/'.cache/wal/colors-wal.vim'
-    add('OK' if wal.is_file() else 'WARN','Neovim colors (pywal.nvim)',wal if wal.is_file() else 'missing; run lw sync')
-    command('Super validation',['python3',theme.ROOT/'extras/supers/Supers','--check'])
+    add('OK' if wal.is_file() else 'WARN','Cores do Neovim (pywal.nvim)',wal if wal.is_file() else 'falta; rode lw sync')
+    command('Atalhos válidos (Supers)',['python3',theme.ROOT/'extras/supers/Supers','--check'])
     palette=theme.read_palette()
     path=Path(palette.get('wallpaper','/missing'))
-    add('OK' if path.is_file() else 'FAIL','Wallpaper reference',path)
+    add('OK' if path.is_file() else 'FAIL','Wallpaper da paleta',path)
     try:
-        command_ok,current=command('Current wallpaper',['noctalia','msg','wallpaper-get'])
+        command_ok,current=command('Wallpaper atual',['noctalia','msg','wallpaper-get'])
         if command_ok:
-            add('OK' if Path(current).resolve() == path.resolve() else 'WARN','Wallpaper / palette synchronization',current)
+            add('OK' if Path(current).resolve() == path.resolve() else 'WARN','Wallpaper e paleta juntos',current)
         hook=theme.waypaper_settings().get('post_command','')
-        add('OK' if 'theme.py' in hook and 'wallpaper' in hook else 'FAIL','Waypaper / Matugen hook',hook)
-        add('OK' if palette.get('generator','').startswith('matugen') else 'WARN','Palette generator',palette.get('generator'))
+        add('OK' if 'theme.py' in hook and 'wallpaper' in hook else 'FAIL','Gancho Waypaper / Matugen',hook)
+        add('OK' if palette.get('generator','').startswith('matugen') else 'WARN','Gerador da paleta',palette.get('generator'))
         profile_file=theme.STATE/'profile'
         value=profile_file.read_text().strip()
-        add('OK' if value in ('minimal','refined') else 'FAIL','Persistent appearance profile',value)
+        add('OK' if value in ('minimal','refined') else 'FAIL','Perfil de aparência salvo',value)
     except Exception as exc:
-        add('WARN','Adaptive configuration',exc)
+        add('WARN','Configuração adaptativa',exc)
     # GTK and Qt follow the theme only through the files Noctalia regenerates.
     sources={Path.home()/'.config/gtk-3.0/gtk.css':'noctalia.css',Path.home()/'.config/gtk-4.0/gtk.css':'noctalia.css',
              Path.home()/'.config/qt5ct/qt5ct.conf':'colors/noctalia.conf',Path.home()/'.config/qt6ct/qt6ct.conf':'colors/noctalia.conf'}
     imports=lambda text:[line for line in text.splitlines() if line.startswith(('@import','color_scheme_path'))]
     stray=[str(path) for path,expected in sources.items() if path.is_file() and any(expected not in line for line in imports(path.read_text()))]
-    add('WARN' if stray else 'OK','GTK / Qt theme source',', '.join(stray) or 'Noctalia')
+    add('WARN' if stray else 'OK','Origem do tema GTK / Qt',', '.join(stray) or 'Noctalia')
     try:
         greeter=theme.greeter_status()
         synced=greeter['colors_match'] and greeter['image_match']
-        add('OK' if synced or not greeter['staged'] else 'WARN','Greeter sync',
-            ('matches the current theme' if synced else 'differs from the current theme') if greeter['staged'] else 'nothing sent since boot')
-        add('OK' if greeter['auto_sync'] else 'WARN','Greeter automatic sync','on' if greeter['auto_sync'] else 'off')
+        add('OK' if synced or not greeter['staged'] else 'WARN','Sincronia do login',
+            ('igual ao tema atual' if synced else 'diferente do tema atual') if greeter['staged'] else 'nada enviado desde o boot')
+        add('OK' if greeter['auto_sync'] else 'WARN','Sincronia automática do login','ligada' if greeter['auto_sync'] else 'desligada')
     except Exception as exc:
-        add('WARN','Greeter sync',exc)
+        add('WARN','Sincronia do login',exc)
     try:
         import lockscreen
-        add('OK','Lock visual candidate',lockscreen.validate())
+        add('OK','Visual do bloqueio (candidato)',lockscreen.validate())
         enabled=(theme.STATE/'lock-enabled').exists()
-        add('OK' if enabled else 'WARN','Lock activation','active' if enabled else 'tested on this layout; not activated yet' if lockscreen.tested() else 'staged; run a lock trial first')
+        add('OK' if enabled else 'WARN','Bloqueio ativado','ativo' if enabled else 'testado neste layout; ainda não ativado' if lockscreen.tested() else 'preparado; faça um bloqueio de teste antes')
     except Exception as exc:
-        add('WARN','Lock visual candidate',exc)
+        add('WARN','Visual do bloqueio (candidato)',exc)
     # Manifestos dos módulos e ~/.config/lw/config.toml: com erro vale o padrão.
     bad=settings.problems()
-    add('FAIL' if bad else 'OK','LW config','; '.join(bad) or (settings.path() if settings.path().exists() else 'defaults'))
+    add('FAIL' if bad else 'OK','Config do LW','; '.join(bad) or (settings.path() if settings.path().exists() else 'padrão'))
     try:
         # Installed copies that drifted from the repository (scripts/install.py fixes them).
         spec=importlib.util.spec_from_file_location('rice_install',theme.ROOT/'scripts/install.py')
         install=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(install)
         pending=[str(path).replace(str(Path.home()),'~') for path in install.plan()]
-        add('WARN' if pending else 'OK','Installed files match the repo',', '.join(pending) or 'all installed; run scripts/install.py to see details')
+        add('WARN' if pending else 'OK','Instalado igual ao repo',', '.join(pending) or 'tudo instalado; scripts/install.py mostra os detalhes')
     except Exception as exc:
-        add('WARN','Installed files match the repo',exc)
+        add('WARN','Instalado igual ao repo',exc)
     try:
         hashes=json.loads((theme.ROOT/'config/integrity.json').read_text())
         bad=[name for name,digest in hashes.items() if not (theme.ROOT/name).is_file() or hashlib.sha256((theme.ROOT/name).read_bytes()).hexdigest()!=digest]
-        add('FAIL' if bad else 'OK','Managed file integrity',', '.join(bad) or str(len(hashes))+' files match')
+        add('FAIL' if bad else 'OK','Integridade dos arquivos gerenciados',', '.join(bad) or str(len(hashes))+' arquivos conferem')
     except (OSError,ValueError) as exc:
-        add('WARN','Managed file integrity',exc)
+        add('WARN','Integridade dos arquivos gerenciados',exc)
     dependencies(add)
     return results
 

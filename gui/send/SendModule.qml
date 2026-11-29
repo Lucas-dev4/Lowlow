@@ -33,7 +33,7 @@ LwModule {
             Repeater {
                 model: [["destinos", root.screen ? root.dests.filter(d => d.ready).length + "/" + root.dests.length : "—"],
                         ["enviando", root.screen && root.screen.going ? String(root.screen.going) : "—"],
-                        ["receber", !root.screen ? "—" : root.screen.info.receive.ready ? "on" : "off"]]
+                        ["receber", !root.screen ? "—" : root.screen.info.receive.ready ? "ligado" : "desligado"]]
                 Item {
                     required property var modelData
                     width: parent.width
@@ -45,7 +45,7 @@ LwModule {
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideLeft
                         text: modelData[1]
-                        color: modelData[1] === "on" ? Theme.ok : Theme.fg
+                        color: modelData[1] === "ligado" ? Theme.ok : Theme.fg
                     }
                 }
             }

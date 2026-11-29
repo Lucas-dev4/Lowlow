@@ -48,7 +48,7 @@ Item {
             const fresh = data.emulator;
             if (root) root.emus = root.emus.map(x => x.id === fresh.id ? fresh : x);
             const s = fresh.settings.find(x => x.key === key);
-            Games.changed(fresh.name + ": " + s.label + " → " + (s.kind === "bool" ? (s.value ? "on" : "off") : s.choices.find(c => c.v === s.value).label));
+            Games.changed(fresh.name + ": " + s.label + " → " + (s.kind === "bool" ? (s.value ? "ligado" : "desligado") : s.choices.find(c => c.v === s.value).label));
         });
     }
     function setting(e, key) { return e ? e.settings.find(s => s.key === key) || null : null; }

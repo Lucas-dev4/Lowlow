@@ -56,7 +56,7 @@ def page(screen, title, lines):
         height, _ = frame(screen, title)
         for row, line in enumerate(lines[offset:offset+max(0,height-5)], 2):
             text(screen, row, 2, line)
-        text(screen, height-2, 2, 'j/k: scroll | q/Esc/Enter: back')
+        text(screen, height-2, 2, 'j/k: rolar | q/Esc/Enter: voltar')
         present(screen)
         key = screen.getch()
         if key in (ord('q'),27,10,13):
@@ -116,7 +116,7 @@ def choose(screen, title, entries, message='', initial=0):
             text(screen,2+pos-offset,2,('> ' if pos == index else '  ')+f'{pos+1:02d}  '+value,
                  selected() if pos == index else 0)
         text(screen,h-4,2,message)
-        text(screen,h-2,2,'↑↓ Navigate  Enter Select  Q Back  A Animations')
+        text(screen,h-2,2,'↑↓ mover  Enter escolher  Q voltar  A animações')
         if animate and animations_enabled():
             y=2+index-offset
             # Two finite highlight frames, 36 ms total; no idle timer.
@@ -141,13 +141,13 @@ def choose(screen, title, entries, message='', initial=0):
         elif ord('1') <= key <= ord('9') and key-ord('1') < len(entries):
             return key-ord('1')
         elif key in (ord('a'),ord('A')):
-            message = 'Animations: '+('on' if toggle_animations() else 'off')
+            message = 'Animações: '+('ligadas' if toggle_animations() else 'desligadas')
         elif key == curses.KEY_RESIZE:
             screen.erase()
 
 def confirm(screen, title, details):
     """Pergunta Cancel/Confirm; True só se confirmar."""
-    return choose(screen,title,['Cancel','Confirm'],details) == 1
+    return choose(screen,title,['Cancelar','Confirmar'],details) == 1
 
 def input_text(screen,title,prompt):
     """Campo de texto de uma linha; Enter aceita, Esc cancela (None)."""
@@ -156,7 +156,7 @@ def input_text(screen,title,prompt):
         h,w=frame(screen,title)
         text(screen,2,2,prompt)
         text(screen,4,2,'> '+value)
-        text(screen,h-2,2,'Enter Accept  Esc Cancel')
+        text(screen,h-2,2,'Enter confirma  Esc cancela')
         present(screen)
         key=screen.get_wch()
         if key == '\x1b':

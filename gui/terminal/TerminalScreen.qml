@@ -182,7 +182,7 @@ Item {
     RiceHeader {
         id: title
         title: "TERMINAL"
-        note: (info.live || []).length ? (info.live.length + " mudança(s) ao vivo") : "sem mudanças"
+        note: (info.live || []).length ? (info.live.length + (info.live.length === 1 ? " mudança ao vivo" : " mudanças ao vivo")) : "sem mudanças"
         noteColor: (info.live || []).length ? Theme.accent : Theme.dim
     }
 
@@ -301,7 +301,7 @@ Item {
                             anchors.right: parent.right
                             anchors.rightMargin: 6
                             anchors.verticalCenter: parent.verticalCenter
-                            text: line.v ? "[ on ]" : "[ off ]"
+                            text: line.v ? "[ sim ]" : "[ não ]"
                             font.bold: true
                             color: line.v ? Theme.accent : Theme.dim
                             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.sel = line.index; root.step(line.modelData, 1); } }

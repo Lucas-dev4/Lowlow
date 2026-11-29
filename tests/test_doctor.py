@@ -35,7 +35,7 @@ class Nvidia(unittest.TestCase):
 class Hints(unittest.TestCase):
     def test_no_hint_uses_the_old_rice_name(self):
         self.assertNotIn('rice sync', (ROOT/'extras/doctor.py').read_text())
-        self.assertIn('run lw sync', (ROOT/'extras/doctor.py').read_text())
+        self.assertIn('rode lw sync', (ROOT/'extras/doctor.py').read_text())
 
 
 if __name__ == '__main__':

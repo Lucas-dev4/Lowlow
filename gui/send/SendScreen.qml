@@ -49,7 +49,7 @@ Item {
                      .concat(xfers);
         pusher.command = Theme.lw.concat(["send", "push", d.id]).concat(files);
         pusher.running = true;
-        Status.say("[ ↑ ] " + files.length + " arquivo(s) → " + d.name, Theme.accent);
+        Status.say("[ ↑ ] " + files.length + (files.length === 1 ? " arquivo → " : " arquivos → ") + d.name, Theme.accent);
     }
     function cancel() {
         if (!busy) return;
@@ -61,7 +61,7 @@ Item {
     function update(ev) {
         if (ev.finished) {
             Status.say(ev.failed ? "[ FAIL ] " + ev.failed + " de " + (ev.sent + ev.failed) + " não foram para " + ev.dest
-                                 : "[ OK ] " + ev.sent + " arquivo(s) em " + ev.dest, ev.failed ? Theme.red : Theme.ok);
+                                 : "[ OK ] " + ev.sent + (ev.sent === 1 ? " arquivo em " : " arquivos em ") + ev.dest, ev.failed ? Theme.red : Theme.ok);
             return;
         }
         if (!ev.file) { if (ev.error) Status.say("[ FAIL ] " + ev.error, Theme.red); return; }
@@ -142,7 +142,7 @@ Item {
     RiceHeader {
         id: title
         title: "ENVIAR"
-        note: root.busy ? root.going + " em andamento" : root.dests.length + " destino(s)"
+        note: root.busy ? root.going + " em andamento" : root.dests.length + (root.dests.length === 1 ? " destino" : " destinos")
         noteColor: root.busy ? Theme.yel : Theme.dim
         RiceText {
             text: "j/k destino · ⏎ escolher arquivos · x para · e receber aqui · r relê"
@@ -338,7 +338,7 @@ Item {
                 RiceText { anchors.verticalCenter: parent.verticalCenter; text: "o celular manda para cá (e)"; color: Theme.dim }
                 RiceText {
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    text: root.info.receive.ready ? "[ on ]" : "[ off ]"
+                    text: root.info.receive.ready ? "[ ligado ]" : "[ desligado ]"
                     font.bold: true
                     color: root.info.receive.ready ? Theme.ok : Theme.faint
                 }

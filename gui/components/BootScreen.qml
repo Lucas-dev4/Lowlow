@@ -88,7 +88,7 @@ Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 16
-        text: "press any key to skip"
+        text: "qualquer tecla pula"
         color: Theme.faint
         font.pixelSize: 11
     }

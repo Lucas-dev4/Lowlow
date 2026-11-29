@@ -41,7 +41,7 @@ Process {
         else if (parsed.ok)
             succeeded(parsed.data, parsed.warnings || []);
         else
-            failed(parsed.error ? parsed.error.message : "unknown error");
+            failed(parsed.error ? parsed.error.message : "erro desconhecido");
     }
 
     stdout: StdioCollector { id: out; onStreamFinished: root.step() }

@@ -15,9 +15,9 @@ Nada aqui mexe em boot, partição, senha ou driver: é só configuração e có
 | | |
 |---|---|
 | ![SISTEMA: wallpapers](docs/prints/sistema-wallpapers.png) | ![MÚSICA: tocando agora](docs/prints/musica-tocando.png) |
-| SISTEMA · WALLPAPERS | MÚSICA · NOW PLAYING |
+| SISTEMA · WALLPAPERS | MÚSICA · TOCANDO |
 | ![MÚSICA: equalizador](docs/prints/musica-equalizador.png) | ![JOGOS: biblioteca](docs/prints/jogos-biblioteca.png) |
-| MÚSICA · EQUALIZER | JOGOS · BIBLIOTECA |
+| MÚSICA · EQUALIZADOR | JOGOS · BIBLIOTECA |
 | ![JOGOS: backlog](docs/prints/jogos-backlog.png) | ![JOGOS: desempenho](docs/prints/jogos-desempenho.png) |
 | JOGOS · BACKLOG | JOGOS · DESEMPENHO |
 | ![TERMINAL: kitty](docs/prints/terminal-kitty.png) | ![TERMINAL: janelas](docs/prints/terminal-janelas.png) |
@@ -194,7 +194,7 @@ O contrato que todo módulo segue está em [docs/modulos.md](docs/modulos.md), e
 | `Super+Ctrl+Alt+N` | Neovim num Kitty |
 | `Super+Ctrl+Alt+B` | reinicia a Waybar |
 
-Os atalhos ficam em `~/.config/hypr/config/binds.lua` (os do sistema) e em `config/hypr/rice-integration.lua` (os deste projeto). Dá para mudar pela tela SHORTCUTS do LW ou pelo `supers`, que checam conflito e fazem backup.
+Os atalhos ficam em `~/.config/hypr/config/binds.lua` (os do sistema) e em `config/hypr/rice-integration.lua` (os deste projeto). Dá para mudar pela tela ATALHOS do LW ou pelo `supers`, que checam conflito e fazem backup.
 
 ## Arquivos: Nemo e Yazi
 
@@ -328,13 +328,13 @@ lw doctor
 Cada linha é `[ OK ]`, `[ WARN ]` ou `[ FAIL ]` com o motivo:
 
 ```
-[ OK ] Waybar active — 1297
+[ OK ] Waybar rodando — 1297
 [ OK ] Kitty opacity — 0.85
 [ WARN ] Neovim colors (pywal.nvim) — missing; run rice sync
 [ FAIL ] Wallpaper reference — /missing
 ```
 
-Uma linha JSON por checagem, à medida que cada uma termina (é o que a tela DOCTOR do LW usa):
+Uma linha JSON por checagem, à medida que cada uma termina (é o que a tela DIAGNÓSTICO do LW usa):
 
 ```sh
 lw doctor --stream

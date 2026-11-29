@@ -13,7 +13,7 @@ Item {
 
     property Item keyTarget: null
     property string title: ""
-    readonly property var hints: [["←→", "banda"], ["↑↓", "±1 dB"], ["0", "zera"], ["b", "bypass"], ["f", "flat"]]
+    readonly property var hints: [["←→", "banda"], ["↑↓", "±1 dB"], ["0", "zera"], ["b", "desligar"], ["f", "zerar tudo"]]
 
     readonly property var freqs: Music.eqFrequencies
     property var gains: Music.eqBands.slice()
@@ -110,7 +110,7 @@ Item {
         } else {
             saved = gains.slice();
             apply([0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "Flat");
-            Status.say("[ -- ] eq em bypass (b volta)", Theme.dim);
+            Status.say("[ -- ] eq desligado (b volta)", Theme.dim);
         }
     }
     onSavedChanged: if (storeLoaded) store.setText(JSON.stringify({ saved: saved }) + "\n")
@@ -420,8 +420,8 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             spacing: 8
-            AccentButton { ghost: true; label: root.bypassed ? "BYPASSED (b)" : "BYPASS (b)"; onClicked: root.bypass() }
-            AccentButton { label: "FLAT"; onClicked: { root.saved = null; root.apply([0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "Flat"); } }
+            AccentButton { ghost: true; label: root.bypassed ? "DESLIGADO (b)" : "DESLIGAR (b)"; onClicked: root.bypass() }
+            AccentButton { label: "ZERAR TUDO"; onClicked: { root.saved = null; root.apply([0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "Flat"); } }
         }
     }
 }

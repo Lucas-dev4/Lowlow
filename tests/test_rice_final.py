@@ -126,7 +126,7 @@ polkit_agent = true
                              ('faltando',{})):
             with patch.object(doctor.subprocess,'run',side_effect=run),patch.object(lockscreen,'validate',return_value='candidate valid'),\
                  patch.object(doctor,'nvidia_facts',return_value={**base,**facts}):
-                found=[r for r in doctor.inspect() if r['name'] == 'NVIDIA session environment']
+                found=[r for r in doctor.inspect() if r['name'] == 'Ambiente NVIDIA da sessão']
             lines[estado]=(found[0]['status'],found[0]['detail'])
         self.assertEqual(lines['ativo'],('OK','GBM_BACKEND vem de ~/.config/uwsm/env'))
         self.assertEqual(lines['noctalia'],('WARN','ainda vem do cachyos-hypr-noctalia · python3 scripts/install.py --apply e entre de novo na sessão'))

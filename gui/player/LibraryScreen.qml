@@ -15,7 +15,7 @@ Item {
 
     property Item keyTarget: null
     property string title: ""
-    readonly property var hints: [["/", "buscar"], ["↑↓", "move"], ["⏎", "tocar"], ["a", "pôr na fila"],
+    readonly property var hints: [["/", "buscar"], ["↑↓", "mover"], ["⏎", "tocar"], ["a", "pôr na fila"],
                                   ["A", byFolder ? "a pasta" : "todas"], ["f", byFolder ? "por artista" : "por pasta"], ["P", "trocar pasta"]]
 
     property var tracks: []
@@ -79,7 +79,7 @@ Item {
             if (only !== null && r.group !== only) continue;
             if (!queued.has(r.path)) { Music.addPath(r.path); n++; }
         }
-        Status.say(n ? "[ + ] " + n + " música(s) na fila" : "[ -- ] todas já estão na fila", n ? Theme.ok : Theme.dim);
+        Status.say(n ? "[ + ] " + n + (n === 1 ? " música na fila" : " músicas na fila") : "[ -- ] todas já estão na fila", n ? Theme.ok : Theme.dim);
     }
     // Test hook (music IPC `query`): sets the search text.
     function query(text) { box.text = text; }

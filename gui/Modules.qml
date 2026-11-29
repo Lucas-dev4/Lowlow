@@ -14,13 +14,13 @@ Singleton {
         "id": "system", "name": "SISTEMA", "folder": "screens", "hook": "SystemModule.qml",
         "screens": [
             { "name": "WALLPAPERS", "file": "WallpaperScreen.qml" },
-            { "name": "SHORTCUTS", "file": "ShortcutsScreen.qml" },
-            { "name": "PROFILES", "file": "ProfilesScreen.qml" },
-            { "name": "PALETTE", "file": "PaletteScreen.qml" },
-            { "name": "DOCTOR", "file": "DoctorScreen.qml" },
+            { "name": "ATALHOS", "file": "ShortcutsScreen.qml" },
+            { "name": "PERFIS", "file": "ProfilesScreen.qml" },
+            { "name": "PALETA", "file": "PaletteScreen.qml" },
+            { "name": "DIAGNÓSTICO", "file": "DoctorScreen.qml" },
             { "name": "BACKUPS", "file": "BackupsScreen.qml" },
-            { "name": "LOCK", "file": "LockScreen.qml" },
-            { "name": "GREETER", "file": "GreeterScreen.qml" }
+            { "name": "BLOQUEIO", "file": "LockScreen.qml" },
+            { "name": "LOGIN", "file": "GreeterScreen.qml" }
         ],
         "config": { "editor": "neovim", "wallpapers": "xdg:PICTURES/Wallpapers", "fullscreen": true }
     })

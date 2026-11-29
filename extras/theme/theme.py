@@ -70,7 +70,7 @@ def library():
     settings = waypaper_settings()
     folder = settings.get('folder', '')
     if not folder:
-        raise ValueError('Waypaper has no configured wallpaper folder')
+        raise ValueError('O Waypaper não tem pasta de wallpapers configurada')
     path = Path(folder).expanduser()
     recursive = any(settings.get(k, 'false').lower() == 'true'
                     for k in ('subfolders', 'all_subfolders'))
@@ -99,7 +99,7 @@ def locked(timeout=None):
                     break
                 except BlockingIOError:
                     if time.monotonic() > deadline:
-                        raise TimeoutError('Another theme change is still running') from None
+                        raise TimeoutError('Outra troca de tema ainda está rodando') from None
                     time.sleep(.1)
         yield
 
@@ -128,7 +128,7 @@ def read_palette():
 def rgb(color):
     """"#rrggbb" → (r, g, b) entre 0 e 1; valida o formato."""
     if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
-        raise ValueError(f'Invalid color: {color!r}')
+        raise ValueError(f'Cor inválida: {color!r}')
     return tuple(int(color[i:i+2], 16)/255 for i in (1, 3, 5))
 
 def hexcolor(values):
@@ -306,7 +306,7 @@ def scheme():
 def set_scheme(value):
     """Grava o esquema do Matugen escolhido."""
     if value not in SCHEMES:
-        raise ValueError('Unknown scheme: '+value)
+        raise ValueError('Esquema desconhecido: '+value)
     temporary = STATE/'.scheme.tmp'
     temporary.write_text(value+'\n')
     temporary.replace(STATE/'scheme')
@@ -585,7 +585,7 @@ def regenerate(path=None, force=False, reload=True):
     """Gera a paleta para o wallpaper (usa o cache se nada mudou, a não ser com force)."""
     path = path or current_wallpaper()
     if path is None:
-        raise ValueError('No readable wallpaper was found')
+        raise ValueError('Nenhum wallpaper legível encontrado')
     if not force and read_palette().get('fingerprint') == fingerprint(path):
         save_status(result='cached', wallpaper=str(path), time_ns=time.time_ns())
         return 'cached'
@@ -609,7 +609,7 @@ def set_wallpaper(path):
     """Pede ao Noctalia para mostrar um wallpaper."""
     path = Path(path).expanduser().resolve(strict=True)
     if not path.is_file():
-        raise ValueError('Wallpaper is not a file')
+        raise ValueError('O wallpaper não é um arquivo')
     command(['noctalia','msg','wallpaper-set',path])
     # IPC acknowledgement is asynchronous. Confirm the effective selection.
     for _ in range(40):
@@ -617,7 +617,7 @@ def set_wallpaper(path):
         if current and current.resolve() == path:
             return
         time.sleep(.1)
-    raise RuntimeError('Noctalia did not confirm the selected wallpaper')
+    raise RuntimeError('O Noctalia não confirmou o wallpaper escolhido')
 
 def sync_greeter(force=False):
     # scripts/restore_greeter.sh removes this flag to stop automatic syncing.
@@ -693,7 +693,7 @@ def wallpaper_hook(path=None, wait=True):
         latest = selected_wallpaper()
         chosen = latest or (Path(path).expanduser() if path else None)
         if chosen is None:
-            raise ValueError('Waypaper has no readable selection')
+            raise ValueError('O Waypaper não tem seleção legível')
         reveal(chosen)
         set_wallpaper(chosen)
         result = regenerate(chosen)
@@ -716,7 +716,7 @@ def sync_all():
         with locked(timeout=30):
             chosen = selected_wallpaper() or current_wallpaper()
             if chosen is None:
-                raise ValueError('No readable wallpaper was found')
+                raise ValueError('Nenhum wallpaper legível encontrado')
             active = current_wallpaper()
             if not active or active.resolve() != chosen.resolve():
                 set_wallpaper(chosen)

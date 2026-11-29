@@ -154,8 +154,8 @@ Item {
                     anchors.leftMargin: 12
                     anchors.baseline: head.baseline
                     text: Games.findingInstallers ? "procurando…"
-                        : [Games.readyGames.length ? Games.readyGames.length + " pronto(s) para jogar" : "",
-                           root.rows.length - Games.readyGames.length ? (root.rows.length - Games.readyGames.length) + " instalador(es)" : ""].filter(x => x).join(" · ") || "nada novo em " + Games.downloadDirs
+                        : [Games.readyGames.length ? Games.readyGames.length + (Games.readyGames.length === 1 ? " pronto para jogar" : " prontos para jogar") : "",
+                           root.rows.length - Games.readyGames.length ? (root.rows.length - Games.readyGames.length) + (root.rows.length - Games.readyGames.length === 1 ? " instalador" : " instaladores") : ""].filter(x => x).join(" · ") || "nada novo em " + Games.downloadDirs
                     color: Theme.dim
                 }
             }

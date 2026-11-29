@@ -17,7 +17,7 @@ Item {
     property date now: new Date()
     property bool syncing: false
 
-    readonly property var hints: [["s", "sync"], ["a", "auto"]]
+    readonly property var hints: [["s", "sincronizar"], ["a", "automático"]]
     readonly property bool imageMatch: info.image_match === true
 
     // Relê o estado do greeter.
@@ -26,7 +26,7 @@ Item {
     function sync() {
         if (syncing) return;
         syncing = true;
-        Status.start("syncing greeter");
+        Status.start("sincronizando o login");
         syncer.call(["greeter", "sync", "--json"]);
     }
     // Liga/desliga o envio automático.
@@ -86,7 +86,7 @@ Item {
             if (root.syncing && !syncer.running) {
                 root.syncing = false;
                 Status.stop();
-                Status.say(data.image_match && data.colors_match ? "[ OK ] greeter — sent to the login screen" : "[ WARN ] greeter ainda diferente do tema", data.image_match ? Theme.ok : Theme.yel);
+                Status.say(data.image_match && data.colors_match ? "[ OK ] login — enviado para a tela de login" : "[ WARN ] login ainda diferente do tema", data.image_match ? Theme.ok : Theme.yel);
             }
         }
         onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
@@ -98,13 +98,13 @@ Item {
     }
     RiceCommand {
         id: toggler
-        onSucceeded: data => { root.refresh(); Status.say("[ OK ] auto sync " + (data.auto_sync ? "on" : "off")); }
+        onSucceeded: data => { root.refresh(); Status.say("[ OK ] sincronia automática " + (data.auto_sync ? "ligada" : "desligada")); }
         onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
     }
 
     RiceHeader {
         id: title
-        title: "GREETER"
+        title: "LOGIN"
     }
 
     // ================= PREVIEW =================
@@ -169,7 +169,7 @@ Item {
                         color: Qt.alpha(Theme.bg, 0.6)
                         border.width: 1
                         border.color: Qt.alpha(Theme.fg, 0.25)
-                        RiceText { anchors.centerIn: parent; text: "password"; color: Theme.dim; font.pixelSize: Theme.small }
+                        RiceText { anchors.centerIn: parent; text: "senha"; color: Theme.dim; font.pixelSize: Theme.small }
                     }
                     RiceText {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -222,14 +222,14 @@ Item {
             width: parent.width - 2 * Theme.pad
             spacing: 6
 
-            Label { text: "STATUS"; bottomPadding: 4 }
-            Check { status: root.info.colors_match ? "OK" : "WARN"; text: root.info.colors_match ? "Colors match the theme" : "Colors differ — sync pending" }
-            Check { status: root.imageMatch ? "OK" : "WARN"; text: root.imageMatch ? "Image matches the wallpaper" : "Image differs — sync pending" }
-            Check { status: root.info.auto_sync ? "OK" : "NA"; text: "Automatic sync: " + (root.info.auto_sync ? "on" : "off") }
-            Check { status: "NA"; text: "Passwordless rule: root only, check in a terminal" }
+            Label { text: "ESTADO"; bottomPadding: 4 }
+            Check { status: root.info.colors_match ? "OK" : "WARN"; text: root.info.colors_match ? "Cores iguais às do tema" : "Cores diferentes — falta sincronizar" }
+            Check { status: root.imageMatch ? "OK" : "WARN"; text: root.imageMatch ? "Imagem igual ao wallpaper" : "Imagem diferente — falta sincronizar" }
+            Check { status: root.info.auto_sync ? "OK" : "NA"; text: "Sincronia automática: " + (root.info.auto_sync ? "ligada" : "desligada") }
+            Check { status: "NA"; text: "Regra sem senha: só o root vê, confira num terminal" }
 
             Item { width: 1; height: 14 }
-            Label { text: "AUTO SYNC" }
+            Label { text: "SINCRONIA AUTOMÁTICA" }
             // Toggle switch
             Row {
                 spacing: 10
@@ -258,7 +258,7 @@ Item {
             }
 
             Item { width: 1; height: 14 }
-            Label { text: "LAST SENT" }
+            Label { text: "ÚLTIMO ENVIO" }
             RiceText {
                 textFormat: Text.StyledText
                 text: !root.info.last_sync_ns ? "nunca" :
@@ -285,7 +285,7 @@ Item {
             id: syncButton
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            label: root.syncing ? "SYNCING" : "SYNC NOW"
+            label: root.syncing ? "SINCRONIZANDO" : "SINCRONIZAR AGORA"
             enabledState: !root.syncing
             onClicked: root.sync()
         }

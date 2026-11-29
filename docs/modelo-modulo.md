@@ -4,7 +4,7 @@ Todo módulo do LW tem um `modules/<id>/README.md` neste formato. Quem cria ou m
 
 Regras de escrita:
 
-- pt-BR informal, direto, sem trechos em inglês. Nome de tela, de tecla e de comando fica como aparece no programa (`NOW PLAYING`, `Shift+↑`, `lw game scan`), mas a explicação é em português.
+- pt-BR informal, direto, sem trechos em inglês. Nome de tela, de tecla e de comando fica como aparece no programa (`TOCANDO`, `Shift+↑`, `lw game scan`), mas a explicação é em português.
 - Cada comando para copiar e colar num bloco próprio.
 - Sem histórico ("antes era assim"): isso fica no `git log`.
 - Caminhos pessoais aparecem como padrão de `~/.config/lw/config.toml`, nunca como regra.

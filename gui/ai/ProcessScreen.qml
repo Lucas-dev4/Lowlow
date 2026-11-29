@@ -50,6 +50,8 @@ Item {
         stopper.call(["ai", "agent", "stop", String(agent.pid), "--start", String(agent.start), "--json"]);
     }
     function gb(b) { return b ? (b / 1e9).toFixed(1) + " GB" : "—"; }
+    // "1 ocupado", "2 ocupados": o número com a palavra no singular ou no plural.
+    function count(n, one, many) { return n + " " + (n === 1 ? one : many); }
     function clock(s) {
         if (s === null || s === undefined) return "—";
         if (s > 86400 * 365) return "não descarrega";
@@ -109,9 +111,10 @@ Item {
     RiceHeader {
         id: title
         title: "PROCESSOS"
-        note: root.all.filter(p => p.state === "ocupada").length + " ocupada · " + root.all.filter(p => p.state !== "ocupada").length + " ociosa"
-              + " · " + root.agentsAll.length + " agente" + (root.agentsAll.length === 1 ? "" : "s")
-              + " (" + root.agentsAll.filter(a => a.state === "ocupado").length + " ocupado)"
+        note: root.count(root.all.filter(p => p.state === "ocupada").length, "ocupada", "ocupadas")
+              + " · " + root.count(root.all.filter(p => p.state !== "ocupada").length, "ociosa", "ociosas")
+              + " · " + root.count(root.agentsAll.length, "agente", "agentes")
+              + " (" + root.count(root.agentsAll.filter(a => a.state === "ocupado").length, "ocupado", "ocupados") + ")"
     }
 
     Row {
