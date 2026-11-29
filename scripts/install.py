@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Install every part of the rice from this repository, transactionally.
+"""Instala o LowLow a partir deste repositório, tudo ou nada.
 
-Without --apply it only lists what would change. With --apply it validates every
-new file, saves a backup that scripts/restore.py can undo, writes everything,
-and rolls back on any failure. Paths are rendered for the current user and
-checkout, so the repository never needs /home/lucas to exist.
+Sem --apply só lista o que mudaria. Com --apply confere cada arquivo novo, guarda
+um backup que o scripts/restore.py desfaz, grava tudo e volta atrás se algo falhar.
+Os caminhos saem para o usuário e a pasta atuais: não precisa existir /home/lucas.
 """
-# install.py — instala o rice a partir deste repositório (python3 scripts/install.py [--apply|--check]).
+# install.py — instala o LowLow a partir deste repositório (python3 scripts/install.py [--apply|--check]).
 # Sem --apply só mostra o que mudaria. Com --apply: valida cada arquivo, faz backup em backups/install-*,
 # grava tudo e desfaz se algo falhar. Pacotes do sistema e a tela de login (sudo) ficam de fora.
 import argparse
@@ -274,60 +273,68 @@ def post_install():
     def run(label, args):
         """Roda um passo pós-instalação e anota OK/WARN."""
         result = subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
-        steps.append(f"{'OK' if result.returncode == 0 else 'WARN'}  {label}")
-    run('theme files', [sys.executable, str(ROOT/'extras/theme/theme.py'), 'cached'])
+        steps.append(f"{'OK' if result.returncode == 0 else 'AVISO'}  {label}")
+    run('arquivos do tema', [sys.executable, str(ROOT/'extras/theme/theme.py'), 'cached'])
     # O rice-bar.toml (barra do Noctalia desligada) vale no Noctalia que já está rodando.
-    run('Noctalia config reload', ['noctalia', 'msg', 'config-reload'])
-    run('systemd user units', ['systemctl', '--user', 'daemon-reload'])
+    run('Noctalia relê a config', ['noctalia', 'msg', 'config-reload'])
+    run('unidades do systemd do usuário', ['systemctl', '--user', 'daemon-reload'])
     palette = HOME/'.config/noctalia/palettes/RiceMinimal.json'
     if not palette.exists() and (STATE/'current/noctalia.json').exists():
         palette.parent.mkdir(parents=True, exist_ok=True)
         palette.write_text((STATE/'current/noctalia.json').read_text())
-        steps.append('OK  Noctalia palette RiceMinimal')
-    run('GNOME/GTK4 icon theme', ['gsettings', 'set', 'org.gnome.desktop.interface', 'icon-theme', ICON_THEME])
-    run('GNOME/GTK4 cursor theme', ['gsettings', 'set', 'org.gnome.desktop.interface', 'cursor-theme', CURSOR_THEME])
+        steps.append('OK  paleta RiceMinimal do Noctalia')
+    run('tema de ícones (GNOME/GTK4)', ['gsettings', 'set', 'org.gnome.desktop.interface', 'icon-theme', ICON_THEME])
+    run('tema do cursor (GNOME/GTK4)', ['gsettings', 'set', 'org.gnome.desktop.interface', 'cursor-theme', CURSOR_THEME])
     if shutil.which('nemo'):
         # Nemo: preferências do rice, Kitty como terminal e padrão para abrir pastas.
         result = subprocess.run(['dconf', 'load', '/org/nemo/'], input=(ROOT/'config/nemo/nemo.dconf').read_text(),
                                 capture_output=True, text=True)
-        steps.append(f"{'OK' if result.returncode == 0 else 'WARN'}  Nemo preferences")
-        run('Nemo terminal', ['gsettings', 'set', 'org.cinnamon.desktop.default-applications.terminal', 'exec', 'kitty'])
-        run('Nemo opens folders', ['xdg-mime', 'default', 'nemo.desktop', 'inode/directory'])
+        steps.append(f"{'OK' if result.returncode == 0 else 'AVISO'}  preferências do Nemo")
+        run('Nemo abre o terminal no Kitty', ['gsettings', 'set', 'org.cinnamon.desktop.default-applications.terminal', 'exec', 'kitty'])
+        run('Nemo abre as pastas', ['xdg-mime', 'default', 'nemo.desktop', 'inode/directory'])
     if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
-        run('cursor in this session', ['hyprctl', 'setcursor', CURSOR_THEME, os.environ.get('XCURSOR_SIZE', '24')])
-        run('sync running session', [sys.executable, str(ROOT/'extras/rice.py'), 'sync', '--json'])
+        run('cursor nesta sessão', ['hyprctl', 'setcursor', CURSOR_THEME, os.environ.get('XCURSOR_SIZE', '24')])
+        run('sessão atual sincronizada', [sys.executable, str(ROOT/'extras/rice.py'), 'sync', '--json'])
     return steps
+
+
+class Ajuda(argparse.RawDescriptionHelpFormatter):
+    """A ajuda do argparse com 'uso:' no lugar de 'usage:'."""
+    def add_usage(self, usage, actions, groups, prefix=None):
+        super().add_usage(usage, actions, groups, prefix='uso: ')
 
 
 def main():
     """Mostra o plano; com --apply instala, com --check só diz se falta algo (código de saída 1)."""
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--apply', action='store_true', help='write the changes (otherwise only list them)')
-    parser.add_argument('--check', action='store_true', help='exit 1 when anything is not installed')
-    parser.add_argument('--greeter', action='store_true', help='print greeter.toml for the current user and exit')
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=Ajuda, add_help=False)
+    parser._optionals.title = 'opções'
+    parser.add_argument('-h', '--help', action='help', help='mostra esta ajuda e sai')
+    parser.add_argument('--apply', action='store_true', help='grava as mudanças (sem ele, só lista)')
+    parser.add_argument('--check', action='store_true', help='sai com 1 se faltar instalar algo')
+    parser.add_argument('--greeter', action='store_true', help='mostra o greeter.toml do usuário atual e sai')
     args = parser.parse_args()
     if args.greeter:
         sys.stdout.write(greeter())
         return 0
     changes = plan()
     for path in changes:
-        print(('new      ' if not path.exists() else 'changed  ')+str(path).replace(str(HOME), '~'))
+        print(('novo     ' if not path.exists() else 'muda     ')+str(path).replace(str(HOME), '~'))
     if not changes:
-        print('Everything is installed; nothing to change.')
+        print('Já está tudo instalado; nada a mudar.')
     if args.check:
         return 1 if changes else 0
     if not args.apply:
         if changes:
-            print('\nRun again with --apply to install. A backup is saved first.')
+            print('\nRode de novo com --apply para instalar. Antes ele faz um backup.')
         return 0
     if changes:
         backup = apply(changes)
         print('\nBackup:', backup.relative_to(ROOT))
-        print('Undo with: python3 scripts/restore.py', backup.relative_to(ROOT), '--apply')
+        print('Para desfazer: python3 scripts/restore.py', backup.relative_to(ROOT), '--apply')
     for line in post_install():
         print(line)
-    print('\nNot handled here (needs sudo): packages (Nemo: sudo pacman -S nemo nemo-fileroller cinnamon-translations), the login screen.')
-    print('Login screen for this user: python3 scripts/install.py --greeter | '
+    print('\nFica de fora (precisa de sudo): pacotes (Nemo: sudo pacman -S nemo nemo-fileroller cinnamon-translations) e a tela de login.')
+    print('Tela de login para este usuário: python3 scripts/install.py --greeter | '
           'sudo install -m 644 /dev/stdin /var/lib/noctalia-greeter/greeter.toml')
     return 0
 

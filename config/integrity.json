@@ -135,7 +135,7 @@
   "modules/send/module.toml": "61209bb0e2a20d4b3cc297044cc8e3a5944e4d8c6ac694471ee0cc3c0ef4ff60",
   "modules/system/module.toml": "29543c0c7830072b10de2e50f273c07b0abd93482d89ce50d897b76d8eb61dec",
   "modules/terminal/module.toml": "8e193ad1020a59ecd7e250b083c549461f3756397839fbd074ba1c7c351b01dc",
-  "scripts/install.py": "5606d0cfb701f89b79d412c44695cdf240b85ff4f6917423a04453faec7de496",
+  "scripts/install.py": "fd56d2b1d7bbde6331ea3e62e3dd88d190c665a0f714b2fcf984dc0742b7e700",
   "scripts/restore.py": "45893f89c1e0118107470db6926bc57b1787bb4c4a88dd85623e016cc44d9c7c",
   "scripts/restore_greeter.sh": "ba6a4a4bb9075a8a11ba528046b15cdb08cbd67b29adae2037def71a5779cef9",
   "scripts/session.py": "d336714c7ee45e706a8d0af5574995a4a4689d0569d69718d05d3c5226715ccd",
