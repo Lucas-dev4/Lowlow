@@ -2924,6 +2924,149 @@ class Menus(unittest.TestCase):
         code, result = self.call('menu', 'launcher')
         self.assertEqual((code, result['error']['message']), (1, 'launcher desligado em [menus] no config.toml'))
 
+    # ---- lw menu funcoes (SEM NOCTALIA) ----
+    def funcs(self, procs=None, lines=(), env=None, nvidia=True, noctalia=None, bus=None, service=(3, 'inactive'), binds='', files=None, profile=True):
+        """Monta uma sessão de mentira (processos, D-Bus, serviços, .lua, arquivos) e lê lw menu funcoes."""
+        root = self.home/'repo'
+        for rel, text in {'gui/Music.qml': 'execDetached(["wpctl"])', 'gui/Theme.qml': 'state/rice-minimal/current',
+                          'scripts/session.py': 'waybar', **(files or {})}.items():
+            (root/rel).parent.mkdir(parents=True, exist_ok=True)
+            (root/rel).write_text(text)
+        (self.home/'sys/nvidia').mkdir(parents=True, exist_ok=True) if nvidia else None
+        (self.home/'profile.sh').write_text('export GBM_BACKEND=nvidia-drm\n' if profile else '')
+        (self.home/'.config/hypr').mkdir(parents=True, exist_ok=True)
+        (self.home/'.config/hypr/binds.lua').write_text(binds)
+        self.fake('busctl', {f'--user status {name}': (0, f'PID={pid}\nComm={comm}\n') for name, (pid, comm) in (bus or {}).items()}
+                  | {'*': (1, 'Unit name not found')})
+        self.fake('systemctl', {'--user is-active hyprpolkitagent': service})
+        self.fake('qs', {'list --all': (0, f'Process ID: 4242\n  Config path: {self.menus.SHELL}\n')})
+        if noctalia is not None:
+            self.fake('noctalia', {f'msg config-get {k}': (0, v) for k, v in noctalia.items()} | {'*': (1, 'unknown')})
+        table = procs or {}
+        with patch('menus.procs', side_effect=lambda name: table.get(name, [])), patch('menus.cmdlines', return_value=list(lines)), \
+             patch('menus.environ_of', return_value=env or {}), patch('menus.ROOT', root), \
+             patch('menus.SYS_MODULE', self.home/'sys'), patch('menus.PROFILE_D', self.home/'profile.sh'), \
+             patch('menus.BACKLIGHT', self.home/'backlight'):
+            info = self.data('menu', 'funcoes')
+        return info, {i['id']: i for i in info['items']}
+
+    NOCTALIA_TODAY = {'shell': 'polkit_agent = true\nclipboard_enabled = true\n',
+                      'notification': 'enable_daemon = true\n',
+                      'lockscreen': 'enabled = true\nlock_before_suspend = true\n',
+                      'idle': '[behavior.lock]\nenabled = false\ntimeout = 600.0\n',
+                      'osd': 'enabled = true\n', 'wallpaper': 'enabled = true\n',
+                      'nightlight': 'enabled = false\n', 'audio': 'enable_power_sounds = true\n'}
+    NOCTALIA_BINDS = ('local noctCall = "noctalia msg "\n'
+                      'hl.bind("ALT + Tab", hl.dsp.window.cycle_next())\n'
+                      'hl.bind(mainMod .. " + Tab", hl.dsp.exec_cmd(noctCall .. "window-switcher"))\n'
+                      'hl.bind(mainMod .. " + Minus", hl.dsp.exec_cmd("noctalia msg volume-down"))\n'
+                      'hl.bind(mainMod .. " + L", hl.dsp.exec_cmd(noctCall .. "session lock"))\n'
+                      'hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd(noctCall .. "volume-up"))\n'
+                      'hl.bind(mainMod .. " + Space", hl.dsp.exec_cmd(noctCall .. "panel-toggle launcher"))\n'
+                      'hl.bind(mainMod .. " + period", hl.dsp.exec_cmd(noctCall .. "panel-toggle launcher /emo"))\n'
+                      'hl.bind(mainMod .. " + Z", hl.dsp.exec_cmd(noctCall .. "settings-toggle"))\n'
+                      'hl.bind("Print", hl.dsp.exec_cmd(noctCall .. "screenshot-region"))\n')
+
+    def test_funcoes_today_the_noctalia_does_almost_everything(self):
+        noctalia_bus = (1033, 'noctalia')
+        binds = self.NOCTALIA_BINDS
+        info, rows = self.funcs(procs={'noctalia': [1033], 'blueman-applet': [1155], 'waybar': [900], 'Hyprland': [800]},
+                                env={'GBM_BACKEND': 'nvidia-drm'}, noctalia=self.NOCTALIA_TODAY, binds=binds,
+                                bus={'org.freedesktop.Notifications': noctalia_bus, 'org.freedesktop.ScreenSaver': noctalia_bus,
+                                     'org.kde.StatusNotifierWatcher': noctalia_bus},
+                                files={'gui/Music.qml': '["noctalia", "msg", "volume-up"]', 'scripts/session.py': "'bar-show'",
+                                       'gui/Theme.qml': '/.config/noctalia/palettes/RiceMinimal.json'})
+        self.assertEqual(info['noctalia'], {'running': True, 'pid': 1033, 'installed': True})
+        self.assertEqual(len(info['items']), 29)
+        self.assertEqual(rows['polkit'], {'id': 'polkit', 'f': 'F1', 'funcao': 'Senha de administrador (polkit)', 'antes': 'Noctalia',
+                                          'substituto': 'hyprpolkitagent', 'estado': 'noctalia', 'opcional': False,
+                                          'detalhe': 'hyprpolkitagent não instalado; o Noctalia ainda faz', 'sessao': 'S3',
+                                          'passo': 'sudo pacman -S --needed hyprpolkitagent'})
+        # Tecla sem atalho nenhum: nem o Noctalia faz (ele só age pelo atalho); sem backlight, brilho fica desligado.
+        self.assertEqual({k: r['estado'] for k, r in rows.items() if r['estado'] != 'noctalia'},
+                         {'idle': 'desligado', 'luz-noturna': 'desligado', 'brilho': 'desligado', 'midia': 'faltando',
+                          'central': 'faltando', 'sessao': 'faltando', 'clipboard': 'faltando'})
+        self.assertEqual(rows['midia']['detalhe'], 'XF86AudioPlay, XF86AudioPause, XF86AudioNext, XF86AudioPrev sem atalho; o Noctalia não faz')
+        self.assertEqual((rows['idle']['estado'], rows['idle']['passo']), ('desligado', ''))
+        self.assertIn('XF86AudioRaiseVolume, SUPER + Minus', rows['volume']['detalhe'])
+        self.assertIn('VOL do MÚSICA', rows['volume']['detalhe'])
+        self.assertEqual(rows['nvidia']['detalhe'], 'ainda vem do cachyos-hypr-noctalia')
+        self.assertEqual((rows['greeter']['opcional'], rows['emoji']['opcional']), (True, True))
+        # As 4 opcionais não contam; idle, luz noturna e brilho (desligados) estão prontos.
+        self.assertEqual((info['pode_sair'], info['pendentes'], info['prontas'], info['total']), (False, 22, 3, 25))
+        # Só leitura: nada além de config-get, busctl status, systemctl is-active e qs list; o .lua ficou igual.
+        self.assertTrue(all(c.startswith(('noctalia msg config-get ', 'busctl --user status ', 'systemctl --user is-active ', 'qs list'))
+                            for c in self.ran()), self.ran())
+        self.assertEqual((self.home/'.config/hypr/binds.lua').read_text(), binds)
+
+    def test_funcoes_without_noctalia_and_without_substitutes_is_missing(self):
+        info, rows = self.funcs(procs={'Hyprland': [800]}, env={}, binds=self.NOCTALIA_BINDS, profile=False)
+        self.assertEqual(info['noctalia'], {'running': False, 'pid': 0, 'installed': False})
+        for ident in ('polkit', 'bloqueio', 'bloqueio-logind', 'bloqueio-suspender', 'notificacoes', 'wallpaper', 'volume', 'nvidia'):
+            self.assertEqual(rows[ident]['estado'], 'faltando', ident)
+        self.assertEqual(rows['bloqueio']['detalhe'], 'hyprlock não instalado; o Noctalia não faz')
+        self.assertEqual(rows['nvidia']['detalhe'], 'o Hyprland não tem GBM_BACKEND; nem o cachyos-hypr-noctalia')
+        # Sem idle ligado, nada a inibir; as opcionais viram "desligado" e não travam nada.
+        for ident in ('idle', 'inibir-idle', 'luz-noturna', 'greeter', 'emoji', 'configuracoes', 'sons'):
+            self.assertEqual(rows[ident]['estado'], 'desligado', ident)
+        self.assertFalse(info['pode_sair'])
+        self.assertEqual(self.ran().count('noctalia msg config-get shell'), 0)
+
+    def test_funcoes_with_every_substitute_in_place_is_active(self):
+        (self.home/'.config/hypr').mkdir(parents=True)
+        (self.home/'.config/hypr/hyprlock.conf').write_text('general {\n}\n')
+        (self.home/'.config/hypr/hypridle.conf').write_text('general {\n  lock_cmd = pidof hyprlock || hyprlock\n'
+                                                            '  before_sleep_cmd = loginctl lock-session\n  # sem listeners\n}\n')
+        (self.home/'.config/uwsm').mkdir(parents=True)
+        (self.home/'.config/uwsm/env').write_text('# export GBM_BACKEND=velho\nexport GBM_BACKEND=nvidia-drm\n')
+        (self.home/'.config/waypaper').mkdir(parents=True)
+        (self.home/'.config/waypaper/config.ini').write_text('[Settings]\nwallpaper = ~/Imagens/mar.png\n')
+        self.fake('hyprlock', {'*': (0, '')})
+        self.fake('nmtui', {'*': (0, '')})
+        self.fake('hyprctl', {'hyprpaper listactive': (0, 'HDMI-A-1 = /home/x/Imagens/mar.png\n')})
+        binds = ''.join(f'hl.bind("{k}", hl.dsp.exec_cmd("{c}"))\n' for k, c in (
+            ('SUPER + L', 'loginctl lock-session'), ('XF86AudioRaiseVolume', 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+'),
+            ('XF86AudioLowerVolume', 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-'), ('XF86AudioMute', 'wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle'),
+            ('XF86AudioMicMute', 'wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle'), ('SUPER + Minus', 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-'),
+            ('SUPER + equal', 'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+'), ('XF86AudioPlay', 'playerctl play-pause'),
+            ('XF86AudioPause', 'playerctl play-pause'), ('XF86AudioNext', 'playerctl next'), ('XF86AudioPrev', 'playerctl previous'),
+            ('SUPER + Space', 'lw menu launcher'), ('SUPER + X', 'lw menu panel'), ('SUPER + A', 'lw menu center'),
+            ('SUPER + CONTROL + Space', 'lw menu panel'), ('SUPER + V', 'cliphist list | lw menu launcher'),
+            ('Print', 'grim -g \\"$(slurp)\\" - | swash --stdin'), ('SUPER + Print', 'grim - | swash --stdin')))
+        binds += 'hl.bind("SUPER + Tab", hl.dsp.window.cycle_next())\n'
+        info, rows = self.funcs(procs={'hypridle': [70], 'hyprpaper': [71], 'blueman-applet': [72], 'waybar': [73], 'Hyprland': [800]},
+                                lines=['wl-paste --watch cliphist store'], env={'GBM_BACKEND': 'nvidia-drm'}, service=(0, 'active'),
+                                bus={'org.freedesktop.Notifications': (4242, 'qs'), 'org.freedesktop.ScreenSaver': (70, 'hypridle'),
+                                     'org.kde.StatusNotifierWatcher': (73, 'waybar')}, binds=binds)
+        active = {k for k, r in rows.items() if r['estado'] == 'ativo'}
+        self.assertEqual(set(rows) - active, {'osd', 'brilho', 'idle', 'luz-noturna', 'greeter', 'emoji', 'configuracoes', 'sons'})
+        self.assertEqual(rows['nvidia']['detalhe'], 'GBM_BACKEND vem de ~/.config/uwsm/env')
+        self.assertEqual((rows['notificacoes']['detalhe'], rows['wallpaper']['passo']), ('os menus são o servidor de notificações', ''))
+        self.assertEqual(rows['brilho'], rows['brilho'] | {'estado': 'desligado', 'detalhe': 'sem backlight (monitor externo); só com ddcutil'})
+        # O OSD dos MENUS ainda não existe (sessão S5): é a única linha que ainda prende o Noctalia.
+        self.assertEqual((rows['osd']['estado'], info['pendentes'], info['pode_sair']), ('faltando', 1, False))
+
+    def test_funcoes_flags_a_substitute_that_is_there_but_broken(self):
+        (self.home/'.config/hypr').mkdir(parents=True)
+        (self.home/'.config/hypr/hypridle.conf').write_text('general {\n  lock_cmd = hyprlock\n}\n')
+        (self.home/'.config/uwsm').mkdir(parents=True)
+        (self.home/'.config/uwsm/env').write_text('export GBM_BACKEND=nvidia-drm\n')
+        self.fake('hyprctl', {'hyprpaper listactive': (1, "can't send")})
+        binds = self.NOCTALIA_BINDS + 'hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%+"))\n'
+        _, rows = self.funcs(procs={'noctalia': [1033], 'hypridle': [70], 'hyprpaper': [71], 'Hyprland': [800]}, env={},
+                             noctalia=self.NOCTALIA_TODAY, service=(0, 'active'), binds=binds,
+                             bus={'org.freedesktop.Notifications': (555, 'dunst')})
+        expected = {'polkit': 'dois agentes de polkit: hyprpolkitagent e o Noctalia (polkit_agent = true)',
+                    'notificacoes': 'dunst tem o nome org.freedesktop.Notifications',
+                    'bloqueio-logind': 'lock_cmd chama o hyprlock, que não está instalado',
+                    'volume': 'XF86AudioRaiseVolume chama o Noctalia e wpctl ao mesmo tempo',
+                    'wallpaper': 'hyprpaper no ar sem responder ao listactive',
+                    'nvidia': 'GBM_BACKEND em ~/.config/uwsm/env, mas o Hyprland rodando não tem (entre de novo na sessão)'}
+        self.assertEqual({k: rows[k]['detalhe'] for k in expected if rows[k]['estado'] == 'erro'}, expected)
+        _, rows = self.funcs(service=(3, 'failed'))
+        self.assertEqual((rows['polkit']['estado'], rows['polkit']['detalhe']),
+                         ('erro', 'hyprpolkitagent falhou (systemctl --user status hyprpolkitagent)'))
+
     def test_the_module_off_refuses_its_commands(self):
         (self.home/'.config/lw/config.toml').write_text('')
         code, result = self.call('menu', 'status')

@@ -8,6 +8,7 @@ def register(actions, common):
     """Cria os parsers deste módulo; cada um diz que função o executa."""
     group = actions.add_parser('menu').add_subparsers(dest='operation', required=True)
     group.add_parser('status', parents=[common]).set_defaults(run=lambda args: menus.status())
+    group.add_parser('funcoes', parents=[common]).set_defaults(run=lambda args: menus.funcoes())
     group.add_parser('run', parents=[common]).set_defaults(run=lambda args: menus.start())
     group.add_parser('stop', parents=[common]).set_defaults(run=lambda args: menus.stop())
     for part in ('launcher', 'panel', 'center'):

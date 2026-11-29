@@ -7,7 +7,8 @@
 # Um servidor de notificações só: se outro programa (o Noctalia, hoje) já tem o nome
 # org.freedesktop.Notifications no D-Bus, o processo abre sem servidor e o aviso diz como trocar.
 # Nada aqui mexe no Noctalia, nos atalhos do Hyprland ou no autostart: `lw menu status` só lê e
-# mostra o que falta para a troca (modules/menus/README.md).
+# mostra o que falta para a troca (modules/menus/README.md), e `lw menu funcoes` lê, função por
+# função, quem faz hoje o que o Noctalia fazia (docs/sem-noctalia.md, seção 5).
 #
 # Dados: ~/.local/share/lw/menus/ — uso.json (o que o lançador abriu, para RECENTES),
 # notificacoes.json (o histórico da central) e estado.json (não perturbe e modo jogo).
@@ -728,9 +729,9 @@ def instances():
     return pids
 
 
-def bus_owner():
-    """Quem tem org.freedesktop.Notifications no D-Bus da sessão: {pid, program} ou None."""
-    ok, out = run('busctl', '--user', 'status', BUS, timeout=3)
+def bus_owner(name=BUS):
+    """Quem tem esse nome (org.freedesktop.Notifications, se nada for dito) no D-Bus da sessão: {pid, program} ou None."""
+    ok, out = run('busctl', '--user', 'status', name, timeout=3)
     if not ok:
         return None
     fields = dict(line.split('=', 1) for line in out.splitlines() if '=' in line)
@@ -879,3 +880,307 @@ def stop():
     if pids:
         ipc('quit')
     return {'stopped': bool(pids)}
+
+
+# ---- sem Noctalia: quem faz cada função dele hoje (lw menu funcoes) ---------------------------
+# Só leitura: processos, nomes no D-Bus, serviços do usuário, os .lua de ~/.config/hypr e a config
+# efetiva do Noctalia (`noctalia msg config-get`). Cada linha tem um estado, do mais grave ao menos:
+# erro (o substituto está lá e não funciona), faltando (ninguém faz), noctalia (ele ainda faz),
+# ativo (o substituto faz e ele não) e desligado (função que ficou desligada de propósito).
+SYS_MODULE = Path('/sys/module')
+PROFILE_D = Path('/etc/profile.d/Hyprland.sh')
+BACKLIGHT = Path('/sys/class/backlight')
+PLAN = 'docs/sem-noctalia.md'
+GTK_QT = (('.config/gtk-3.0/gtk.css', 'noctalia.css'), ('.config/gtk-4.0/gtk.css', 'noctalia.css'),
+          ('.config/qt5ct/qt5ct.conf', 'colors/noctalia.conf'), ('.config/qt6ct/qt6ct.conf', 'colors/noctalia.conf'))
+
+
+def config_home():
+    return Path(os.environ.get('XDG_CONFIG_HOME', settings.home()/'.config'))
+
+
+def read(path):
+    try:
+        return Path(path).read_text(errors='replace')
+    except OSError:
+        return ''
+
+
+def cmdlines():
+    """As linhas de comando de todos os processos (/proc/*/cmdline), com espaço no lugar do \\0."""
+    found = []
+    for path in Path('/proc').glob('[0-9]*/cmdline'):
+        try:
+            found.append(path.read_bytes().replace(b'\0', b' ').decode(errors='replace').strip())
+        except OSError:
+            pass
+    return found
+
+
+def environ_of(pid):
+    """As variáveis de ambiente de um processo (/proc/<pid>/environ)."""
+    try:
+        raw = Path(f'/proc/{pid}/environ').read_bytes().decode(errors='replace')
+    except OSError:
+        return {}
+    return dict(item.split('=', 1) for item in raw.split('\0') if '=' in item)
+
+
+def canon(text):
+    """'SUPER + CONTROL + Space' → 'CTRL+SUPER+SPACE': a mesma tecla escrita de qualquer jeito."""
+    parts = [p.strip().upper() for p in text.split('+') if p.strip()]
+    parts = ['CTRL' if p == 'CONTROL' else p for p in parts]
+    return '+'.join(sorted(set(parts[:-1])) + parts[-1:])
+
+
+def lua_binds():
+    """Todos os hl.bind dos .lua de ~/.config/hypr: {keys, code, noctalia, file, line} (só leitura)."""
+    base = config_home()/'hypr'
+    found = []
+    for path in sorted(base.rglob('*.lua')) if base.is_dir() else []:
+        for number, line in enumerate(read(path).splitlines(), 1):
+            code = line.split('--', 1)[0]
+            if 'hl.bind(' not in code:
+                continue
+            keys = code.split('hl.bind(', 1)[1].split(',', 1)[0]
+            text = ('SUPER + ' if 'mainMod' in keys else '') + ''.join(re.findall(r'"([^"]*)"', keys))
+            found.append({'keys': canon(text), 'code': code, 'noctalia': 'noctCall' in code or 'noctalia' in code,
+                          'file': shown_path(str(path)), 'line': number})
+    return found
+
+
+def keys_report(binds, keys, words):
+    """Para cada tecla, quem ela chama: as do Noctalia, as do substituto, as duas e as que não existem."""
+    words = (words,) if isinstance(words, str) else words
+    out = {'noct': [], 'ours': [], 'both': [], 'none': []}
+    for key in keys:
+        found = [b for b in binds if b['keys'] == canon(key)]
+        noct = any(b['noctalia'] for b in found)
+        ours = any(not b['noctalia'] and any(w in b['code'] for w in words) for b in found)
+        out['both' if noct and ours else 'noct' if noct else 'ours' if ours else 'none'].append(key)
+    return out
+
+
+def noctalia_options(running):
+    """A config efetiva do Noctalia, seção por seção (vazio com ele fechado ou sem resposta)."""
+    sections = {}
+    for name in ('shell', 'notification', 'lockscreen', 'idle', 'osd', 'wallpaper', 'nightlight', 'audio'):
+        ok, out = run('noctalia', 'msg', 'config-get', name, timeout=3) if running else (False, '')
+        try:
+            sections[name] = tomllib.loads(out) if ok else {}
+        except ValueError:
+            sections[name] = {}
+    return sections
+
+
+def hypr_conf(name):
+    """Linhas com valor de ~/.config/hypr/<name> (sem comentários), e se o arquivo existe."""
+    path = config_home()/'hypr'/name
+    lines = [line.split('#', 1)[0].strip() for line in read(path).splitlines()]
+    return path.is_file(), [line for line in lines if line]
+
+
+def has_key(lines, key):
+    return any(line.startswith(key) and '=' in line and line.split('=', 1)[1].strip() for line in lines)
+
+
+def pacman_step(program, package=None):
+    return '' if which(program) else f'sudo pacman -S --needed {package or program}'
+
+
+def row(ident, f, funcao, substituto, sessao, *, sub, noc, erro='', falta='', feito='', off=False, offtext='desligado',
+        passo='', opcional=False, antes='Noctalia'):
+    """Uma linha da tela SEM NOCTALIA. A ordem dos testes é a da gravidade."""
+    estado = 'erro' if erro else 'noctalia' if noc else 'ativo' if sub else 'desligado' if off or opcional else 'faltando'
+    detalhe = {'erro': erro,
+               'noctalia': (falta + '; ' if falta else '') + ('o Noctalia ainda faz' if antes == 'Noctalia' else f'ainda vem do {antes}'),
+               'ativo': feito or f'{substituto} faz',
+               'desligado': offtext,
+               'faltando': (falta + '; ' if falta else '') + ('o Noctalia não faz' if antes == 'Noctalia' else f'nem o {antes}')}[estado]
+    return {'id': ident, 'f': f, 'funcao': funcao, 'antes': antes, 'substituto': substituto, 'estado': estado,
+            'detalhe': detalhe, 'sessao': sessao, 'opcional': opcional,
+            'passo': '' if estado in ('ativo', 'desligado') else passo or f'{PLAN}, sessão {sessao}'}
+
+
+def by_keys(ident, f, funcao, substituto, sessao, report, on, words, passo='', **extra):
+    """Linha de uma função que vive só nos atalhos (volume, mídia, captura…)."""
+    shown = ' '.join(words) if isinstance(words, tuple) else words
+    falta = ', '.join(([f'{", ".join(report["noct"])} → noctalia msg'] if report['noct'] else []) +
+                      ([f'{", ".join(report["none"])} sem atalho'] if report['none'] else []))
+    return row(ident, f, funcao, substituto, sessao, sub=not report['noct'] and not report['none'],
+               noc=on and bool(report['noct']), passo=passo,
+               erro=f'{", ".join(report["both"])} chama o Noctalia e {shown} ao mesmo tempo' if report['both'] else '',
+               falta=falta, feito=f'os atalhos chamam {shown}', **extra)
+
+
+def funcoes():
+    """lw menu funcoes: F1–F27 de docs/sem-noctalia.md e o ambiente NVIDIA, com o estado de hoje. Só lê."""
+    pids = procs('noctalia')
+    on = bool(pids)
+    opts = noctalia_options(on)
+
+    def opt(section, key, default=True):
+        value = opts.get(section, {}).get(key, default)
+        return on and bool(value)
+
+    binds = lua_binds()
+    keys = lambda names, words: keys_report(binds, names, words)
+    lines = cmdlines()
+    menus_pids = instances()
+    items = []
+
+    # F1 polkit
+    service = run('systemctl', '--user', 'is-active', 'hyprpolkitagent', timeout=3)[1].strip() or 'inactive'
+    agent = service == 'active'
+    items.append(row('polkit', 'F1', 'Senha de administrador (polkit)', 'hyprpolkitagent', 'S3', sub=agent, noc=opt('shell', 'polkit_agent'),
+                     erro='hyprpolkitagent falhou (systemctl --user status hyprpolkitagent)' if service == 'failed' else
+                          'dois agentes de polkit: hyprpolkitagent e o Noctalia (polkit_agent = true)' if agent and opt('shell', 'polkit_agent') else '',
+                     falta='hyprpolkitagent não instalado' if not which('hyprpolkitagent') and not agent else f'hyprpolkitagent {service}',
+                     passo=pacman_step('hyprpolkitagent') or 'systemctl --user enable --now hyprpolkitagent'))
+    # F2 PIN do Bluetooth, F3 senha do Wi-Fi
+    blueman = bool(procs('blueman-applet'))
+    items.append(row('bluetooth-pin', 'F2', 'PIN do Bluetooth', 'blueman-applet', 'S7', sub=blueman, noc=on,
+                     falta='blueman-applet rodando também' if blueman else 'blueman-applet parado', passo=pacman_step('blueman-applet', 'blueman')))
+    nm = bool(procs('nm-applet')) or bool(which('nmtui'))
+    items.append(row('wifi-senha', 'F3', 'Senha do Wi-Fi', 'nmtui', 'S7', sub=nm, noc=on,
+                     falta='nmtui presente também' if nm else 'sem nmtui', passo=pacman_step('nmtui', 'networkmanager')))
+    # F4 notificações
+    owner = bus_owner()
+    ours = bool(owner and owner['pid'] in menus_pids)
+    items.append(row('notificacoes', 'F4', 'Notificações', 'MENUS (lw menu run)', 'S7', sub=ours, noc=bool(owner and owner['program'] == 'noctalia'),
+                     erro=f'{owner["program"]} tem o nome org.freedesktop.Notifications' if owner and not ours and owner['program'] != 'noctalia' else '',
+                     falta='os menus estão no ar sem o servidor' if menus_pids else 'os menus estão parados',
+                     feito='os menus são o servidor de notificações'))
+    # F5 bloqueio; F6 bloquear no logind; F7 antes de suspender; F8 idle; F9 inibir
+    lock_conf = hypr_conf('hyprlock.conf')[0]
+    lock_bind = keys(['SUPER + L'], ('loginctl lock-session', 'hyprlock'))
+    hyprlock = bool(which('hyprlock'))
+    items.append(row('bloqueio', 'F5', 'Bloqueio de tela', 'hyprlock', 'S4', sub=hyprlock and lock_conf and not lock_bind['noct'],
+                     noc=opt('lockscreen', 'enabled'),
+                     falta='hyprlock não instalado' if not hyprlock else 'sem ~/.config/hypr/hyprlock.conf' if not lock_conf else
+                           'SUPER+L → noctalia msg' if lock_bind['noct'] else '',
+                     passo=pacman_step('hyprlock')))
+    idle_exists, idle_lines = hypr_conf('hypridle.conf')
+    hypridle = bool(procs('hypridle'))
+    lock_cmd, sleep_cmd = has_key(idle_lines, 'lock_cmd'), has_key(idle_lines, 'before_sleep_cmd')
+    idle_why = 'hypridle não instalado' if not which('hypridle') else 'sem ~/.config/hypr/hypridle.conf' if not idle_exists else \
+               'hypridle parado' if not hypridle else ''
+    items.append(row('bloqueio-logind', 'F6', 'Bloquear quando o logind pede', 'hypridle (lock_cmd)', 'S4',
+                     sub=hypridle and lock_cmd, noc=opt('lockscreen', 'enabled'),
+                     erro='lock_cmd chama o hyprlock, que não está instalado' if hypridle and lock_cmd and not hyprlock else
+                          'dois bloqueios respondem ao logind: hypridle e o Noctalia' if hypridle and lock_cmd and opt('lockscreen', 'enabled') else '',
+                     falta=idle_why or ('' if lock_cmd else 'hypridle.conf sem lock_cmd'), passo=pacman_step('hypridle')))
+    noc_sleep = opt('lockscreen', 'enabled') and opt('lockscreen', 'lock_before_suspend')
+    items.append(row('bloqueio-suspender', 'F7', 'Bloquear antes de suspender', 'hypridle (before_sleep_cmd)', 'S4',
+                     sub=hypridle and sleep_cmd, noc=noc_sleep,
+                     erro='dois bloqueios antes de suspender: hypridle e o Noctalia' if hypridle and sleep_cmd and noc_sleep else '',
+                     falta=idle_why or ('' if sleep_cmd else 'hypridle.conf sem before_sleep_cmd'), passo=pacman_step('hypridle')))
+    behaviors = opts.get('idle', {}).get('behavior', {})
+    noc_idle = on and any(isinstance(b, dict) and b.get('enabled') for b in behaviors.values())
+    items.append(row('idle', 'F8', 'Idle (bloquear, apagar, suspender por tempo)', 'hypridle', 'S4',
+                     sub=hypridle and any(line.startswith('listener') for line in idle_lines), noc=noc_idle, off=True,
+                     offtext='desligado, como hoje', feito='listeners do hypridle'))
+    saver = bus_owner('org.freedesktop.ScreenSaver')
+    items.append(row('inibir-idle', 'F9', 'Inibir o idle (vídeo, jogos)', 'hypridle', 'S4',
+                     sub=bool(saver and saver['program'] == 'hypridle'), noc=bool(saver and saver['program'] == 'noctalia'),
+                     erro=f'{saver["program"]} tem org.freedesktop.ScreenSaver' if saver and saver['program'] not in ('noctalia', 'hypridle') else '',
+                     off=not saver and not noc_idle and not (hypridle and any(line.startswith('listener') for line in idle_lines)),
+                     offtext='sem idle ligado, nada a inibir'))
+    # F10 OSD, F11 volume, F12 brilho, F13 mídia
+    items.append(row('osd', 'F10', 'OSD (volume, brilho, mic)', 'MENUS (lw menu osd)', 'S5', sub=False, noc=opt('osd', 'enabled'),
+                     falta='o OSD dos MENUS ainda não existe'))
+    music = 'noctalia' in read(ROOT/'gui'/'Music.qml')
+    volume_keys = keys(['XF86AudioRaiseVolume', 'XF86AudioLowerVolume', 'XF86AudioMute', 'XF86AudioMicMute',
+                        'SUPER + Minus', 'SUPER + equal'], 'wpctl')
+    if music:
+        volume_keys['noct'].append('VOL do MÚSICA')
+    items.append(by_keys('volume', 'F11', 'Volume, mic e mudo', 'wpctl', 'S5', volume_keys, on, 'wpctl'))
+    light = keys(['XF86MonBrightnessUp', 'XF86MonBrightnessDown'], ('brightnessctl', 'ddcutil'))
+    backlight = BACKLIGHT.is_dir() and any(BACKLIGHT.iterdir())
+    items.append(by_keys('brilho', 'F12', 'Brilho', 'brightnessctl / ddcutil', 'S5', light, on, ('brightnessctl', 'ddcutil'),
+                         off=not backlight, offtext='sem backlight (monitor externo); só com ddcutil'))
+    items.append(by_keys('midia', 'F13', 'Teclas de mídia', 'playerctl', 'S5',
+                         keys(['XF86AudioPlay', 'XF86AudioPause', 'XF86AudioNext', 'XF86AudioPrev'], 'playerctl'), on, 'playerctl'))
+    # F14 wallpaper, F15 tema GTK/Qt, F16 greeter, F17 barra, F18 bandeja
+    paper = bool(procs('hyprpaper'))
+    active_ok, active = run('hyprctl', 'hyprpaper', 'listactive', timeout=3) if paper else (False, '')
+    chosen = next((line.split('=', 1)[1].strip() for line in read(config_home()/'waypaper'/'config.ini').splitlines()
+                   if line.split('=', 1)[0].strip() == 'wallpaper'), '')
+    noc_paper = opt('wallpaper', 'enabled')
+    items.append(row('wallpaper', 'F14', 'Wallpaper', 'hyprpaper', 'S6', sub=paper and active_ok, noc=noc_paper,
+                     erro='hyprpaper no ar sem responder ao listactive' if paper and not active_ok else
+                          'dois desenham o fundo: hyprpaper e o Noctalia' if paper and noc_paper else
+                          'o hyprpaper mostra outro arquivo que não o do Waypaper' if paper and chosen and Path(chosen).name not in active else '',
+                     falta='hyprpaper parado', feito='hyprpaper desenha o fundo', passo=pacman_step('hyprpaper')))
+    home = settings.home()
+    stale = [shown_path(str(home/path)) for path, mark in GTK_QT
+             if any(mark in line for line in read(home/path).splitlines() if line.startswith(('@import', 'color_scheme_path')))]
+    palette = 'noctalia' in read(ROOT/'gui'/'Theme.qml')
+    items.append(row('tema', 'F15', 'Cores do GTK, do Qt e da janela do LW', 'theme.py (LW)', 'S6', sub=not stale and not palette,
+                     noc=on and bool(stale or palette),
+                     falta=', '.join(stale + (['gui/Theme.qml lê a paleta do Noctalia'] if palette else [])) + ' seguem o Noctalia'
+                           if stale or palette else ''))
+    items.append(row('greeter', 'F16', 'Tema na tela de login', 'nenhum', 'S6', sub=False, noc=on, opcional=True,
+                     offtext='envio do tema indisponível; o greeter fica com o último'))
+    waybar = bool(procs('waybar'))
+    reserve = 'bar-show' in read(ROOT/'scripts'/'session.py')
+    items.append(row('barra', 'F17', 'Barra de reserva', 'Waybar', 'S7', sub=waybar and not reserve, noc=on and reserve,
+                     falta=('Waybar no ar' if waybar else 'Waybar parada') + (', a barra do Noctalia é a reserva' if reserve else ''),
+                     feito='a Waybar sozinha'))
+    tray = bus_owner('org.kde.StatusNotifierWatcher')
+    items.append(row('bandeja', 'F18', 'Bandeja (tray)', 'Waybar (tray)', 'S7', sub=bool(tray and tray['program'] != 'noctalia'),
+                     noc=bool(tray and tray['program'] == 'noctalia'), falta='a barra dele está escondida, os ícones não aparecem',
+                     feito=f'{tray["program"]} é o watcher' if tray else ''))
+    # F19 lançador e emoji, F20 central, F21 sessão, F22 janelas, F23 área de transferência, F24 captura, F25 configurações
+    items.append(by_keys('lancador', 'F19', 'Lançador', 'MENUS (lw menu launcher)', 'S7', keys(['SUPER + Space'], 'lw menu'), on, 'lw menu'))
+    emoji = keys(['SUPER + period'], 'lw menu')
+    items.append(row('emoji', 'F19', 'Emoji', 'nenhum', 'S7', sub=False, noc=on and bool(emoji['noct']), opcional=True,
+                     offtext='sem seletor de emoji'))
+    items.append(by_keys('central', 'F20', 'Central de controle e notificações', 'MENUS (lw menu panel / center)', 'S7',
+                         keys(['SUPER + X', 'SUPER + A'], 'lw menu'), on, 'lw menu'))
+    items.append(by_keys('sessao', 'F21', 'Menu de sessão', 'MENUS (lw menu panel)', 'S7',
+                         keys(['SUPER + CONTROL + Space'], 'lw menu'), on, 'lw menu'))
+    items.append(by_keys('janelas', 'F22', 'Troca de janelas', 'Hyprland (cycle_next)', 'S7',
+                         keys(['SUPER + Tab'], ('cycle', 'focuscurrentorlast')), on, 'o Hyprland'))
+    watcher = any('wl-paste' in line and 'cliphist' in line for line in lines)
+    clip = keys(['SUPER + V'], 'cliphist')
+    clip_row = by_keys('clipboard', 'F23', 'Histórico da área de transferência', 'cliphist', 'S7', clip, opt('shell', 'clipboard_enabled'),
+                       'cliphist', passo=pacman_step('cliphist'))
+    if clip_row['estado'] == 'ativo' and not watcher:
+        clip_row.update(estado='faltando', detalhe='o atalho chama o cliphist, mas wl-paste --watch cliphist store não roda',
+                        passo=f'{PLAN}, sessão S7')
+    items.append(clip_row)
+    items.append(by_keys('captura', 'F24', 'Captura de tela', 'grim + slurp + swash', 'S7',
+                         keys(['Print', 'SUPER + Print'], 'grim'), on, 'grim', passo=pacman_step('grim')))
+    items.append(row('configuracoes', 'F25', 'Janela de configurações do Noctalia', 'nenhum', 'S8', sub=False,
+                     noc=on and bool(keys(['SUPER + Z'], ())['noct']), opcional=True, offtext='não há o que configurar'))
+    # F26 luz noturna e energia, F27 sons
+    sunset = bool(procs('hyprsunset'))
+    items.append(row('luz-noturna', 'F26', 'Luz noturna', 'hyprsunset', 'S7', sub=sunset, noc=opt('nightlight', 'enabled', False),
+                     off=True, offtext='desligada, como hoje', feito='hyprsunset no ar'))
+    sounds = any(opt('audio', k, False) for k in ('enable_power_sounds', 'enable_screenshot_sounds'))
+    items.append(row('sons', 'F27', 'Sons de energia e de captura', 'nenhum', 'S8', sub=False, noc=sounds, opcional=True,
+                     offtext='sem sons de energia e de captura'))
+    items.append(nvidia_row())
+
+    blocking = [i for i in items if i['estado'] in ('erro', 'faltando', 'noctalia') and not i['opcional']]
+    counted = [i for i in items if not i['opcional']]
+    return {'noctalia': {'running': on, 'pid': pids[0] if pids else 0, 'installed': bool(which('noctalia'))},
+            'items': items, 'pode_sair': not blocking, 'pendentes': len(blocking),
+            'prontas': len(counted) - len(blocking), 'total': len(counted)}
+
+
+def nvidia_row():
+    """GBM_BACKEND/EGL_PLATFORM: hoje vêm do /etc/profile.d/Hyprland.sh do pacote cachyos-hypr-noctalia."""
+    only_nvidia = (SYS_MODULE/'nvidia').is_dir() and not (SYS_MODULE/'i915').is_dir() and not (SYS_MODULE/'amdgpu').is_dir()
+    base = config_home()
+    sources = [base/'uwsm'/'env'] + (sorted((base/'hypr').rglob('*.lua')) if (base/'hypr').is_dir() else [])
+    mine = next((shown_path(str(path)) for path in sources
+                 if any('GBM_BACKEND' in line.split('#', 1)[0].split('--', 1)[0] for line in read(path).splitlines())), '')
+    hyprland = procs('Hyprland')
+    live = environ_of(hyprland[0]).get('GBM_BACKEND', '') if hyprland else ''
+    package = 'GBM_BACKEND' in read(PROFILE_D)
+    return row('nvidia', '—', 'Variáveis da NVIDIA na sessão', '~/.config/uwsm/env', 'S2', antes='cachyos-hypr-noctalia',
+               sub=bool(mine), noc=package and not mine, off=not only_nvidia, offtext='não é só NVIDIA: não precisa',
+               erro=f'GBM_BACKEND em {mine}, mas o Hyprland rodando não tem (entre de novo na sessão)' if mine and hyprland and not live else '',
+               falta='o Hyprland não tem GBM_BACKEND' if not live and hyprland else '', feito=f'GBM_BACKEND vem de {mine}')

@@ -682,6 +682,8 @@ class Sections(Window):
         self.assertEqual(self.state()['screen'], 'MENUS')
         self.until(lambda: self.state().get('menusOwner') == 'noctalia')
         self.assertFalse(self.state()['menusRunning'])
+        # O cartão SEM NOCTALIA chega: prontas/total das linhas que contam.
+        self.until(lambda: re.fullmatch(r'\d+/25', self.state().get('menusFuncs', '')))
         log = (self.home/'log').read_text().splitlines()
         self.assertEqual([l for l in log if '@menus/' in l], [])
 

@@ -8,7 +8,7 @@ Abre com `lw menus` (a seção na janela). Vem desligado; liga com `lw modules e
 
 ## O que faz
 
-Os três menus não moram na janela do LW: são um segundo Quickshell (`gui/menus.qml`), aberto por `lw menu run`, que fica no ar mesmo com o LW fechado. Ele só desenha; o que buscar, o que abrir, o estado do painel e o histórico vêm de `lw menu …`. A seção MENUS da janela mostra se esse processo está no ar, quem é o servidor de notificações agora e o que falta para trocar o Noctalia.
+Os três menus não moram na janela do LW: são um segundo Quickshell (`gui/menus.qml`), aberto por `lw menu run`, que fica no ar mesmo com o LW fechado. Ele só desenha; o que buscar, o que abrir, o estado do painel e o histórico vêm de `lw menu …`. A seção MENUS da janela mostra se esse processo está no ar, quem é o servidor de notificações agora e, no cartão SEM NOCTALIA, quem faz hoje cada função que o Noctalia fazia (o plano inteiro está em `docs/sem-noctalia.md`).
 
 Só existe um servidor de notificações por vez. Se outro programa já tem o nome `org.freedesktop.Notifications` (o Noctalia, hoje), `lw menu run` abre os menus **sem** o servidor e avisa. Nada no módulo mexe no Noctalia, nos atalhos do Hyprland nem no autostart: a troca é à mão, pelo passo a passo abaixo.
 
@@ -16,9 +16,11 @@ Só existe um servidor de notificações por vez. Se outro programa já tem o no
 
 ### MENUS (na janela do LW)
 
-Quatro cartões (o processo, o atalho do lançador, o do painel e quem serve as notificações), a lista da troca do Noctalia com o que já está feito e os atalhos de hoje que usam `SUPER+Espaço` ou `SUPER+CTRL+Espaço` (lidos de `~/.config/hypr`, sem escrever nada).
+Quatro cartões (o processo, o atalho do lançador, o do painel e quem serve as notificações), o cartão SEM NOCTALIA e os atalhos de hoje que usam `SUPER+Espaço` ou `SUPER+CTRL+Espaço` (lidos de `~/.config/hypr`, sem escrever nada).
 
-**Exemplo:** quero ver se a troca está completa: abro `lw menus`; cada linha com ✓ está feita e a barra lateral mostra `troca 4/4`.
+O cartão SEM NOCTALIA tem uma linha por função do Noctalia (F1 a F27 do plano, mais as variáveis da NVIDIA): `[ OK ]` o substituto já faz, `[ -- ]` o Noctalia ainda faz (ou a função está desligada de propósito), `[FAIL]` ninguém faz ou o substituto está lá e não funciona. Embaixo de cada linha pendente vem o passo para você rodar: o `sudo pacman -S …` ou a sessão do plano. No fim, "o Noctalia pode sair: sim/não". As linhas marcadas como opcionais (tema na tela de login, emoji, janela de configurações do Noctalia, sons) não têm substituto e não travam esse "sim". Nada no cartão instala, liga ou muda alguma coisa; ele se relê a cada 15 segundos e no `r`.
+
+**Exemplo:** instalei o `hyprpolkitagent` e liguei o serviço: abro `lw menus`, aperto `r`; a linha "Senha de administrador (polkit)" passa de `[ -- ]` para `[ OK ]` assim que `polkit_agent = false` estiver no Noctalia (com os dois ligados, ela fica em `[FAIL]`, "dois agentes de polkit"). A barra lateral conta `sem noctalia 3/25`.
 
 ### Lançador
 
@@ -68,6 +70,16 @@ O histórico agrupado por app, o mais novo em cima, com o não perturbe. As noti
 `SUPER+Espaço` e `SUPER+CTRL+Espaço` só abrem os menus depois da troca dos atalhos (abaixo).
 
 ## Comandos `lw`
+
+Quem faz hoje cada função do Noctalia (só lê: processos, nomes no D-Bus, `systemctl --user is-active`, os `.lua` de `~/.config/hypr` e `noctalia msg config-get`). Estados, do mais grave ao menos: `erro`, `faltando`, `noctalia`, `ativo`, `desligado`; `pode_sair` só é `true` sem nenhuma linha não opcional em `erro`, `faltando` ou `noctalia`:
+
+```sh
+lw menu funcoes --json
+```
+
+```json
+{"ok": true, "action": "menu funcoes", "data": {"noctalia": {"running": true, "pid": 1033, "installed": true}, "items": [{"id": "polkit", "f": "F1", "funcao": "Senha de administrador (polkit)", "antes": "Noctalia", "substituto": "hyprpolkitagent", "estado": "noctalia", "detalhe": "hyprpolkitagent não instalado; o Noctalia ainda faz", "sessao": "S3", "opcional": false, "passo": "sudo pacman -S --needed hyprpolkitagent"}, …], "pode_sair": false, "pendentes": 23, "prontas": 2, "total": 25}, "warnings": []}
+```
 
 O processo está no ar? Quem serve as notificações? O que falta da troca (só lê):
 
@@ -231,6 +243,10 @@ sudo pacman -S --needed networkmanager bluez-utils wireplumber libpulse brightne
 **A notificação chegou e não apareceu toast.** O não perturbe ou o modo jogo está ligado; ela está na central. Só a crítica passa.
 
 **Os menus não abrem com o LW fechado.** O processo dos menus é outro: confira com `lw menu status` e suba com `lw menu run`.
+
+**Uma linha de atalho fica em `[FAIL]` com "… sem atalho".** Nenhum `.lua` de `~/.config/hypr` liga essa tecla, então nem o Noctalia nem o substituto respondem a ela. O `lw menu funcoes` só lê `hl.bind` (não entende `hl.unbind`).
+
+**A linha da NVIDIA diz "entre de novo na sessão".** O `GBM_BACKEND` já está em `~/.config/uwsm/env`, mas o Hyprland que está rodando subiu antes disso. Vale no próximo login.
 
 ## Onde fica
 
