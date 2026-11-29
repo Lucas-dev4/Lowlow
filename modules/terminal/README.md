@@ -29,7 +29,6 @@ Uma tela com abas, como no protótipo: KITTY, CORES, PROMPT, FASTFETCH, SAUDAÇ�
 - **JANELAS:** `gaps_in`, `gaps_out`, `border_size`, `rounding`, `dim_inactive` e `follow_mouse`.
 - **INPUT:** `repeat_rate`, `repeat_delay`, `sensitivity`, `natural_scroll` e `kb_layout`.
 
-![TERMINAL: aba JANELAS](../../docs/prints/terminal-janelas.png)
 
 **Exemplo:** quero a fonte maior e as cores do gruvbox. Em KITTY, `j` até tamanho, `l` duas vezes: os kitty abertos já crescem. `]` vai para CORES, `j` até gruvbox. Gostei: `w` grava. Não gostei: `u` volta ao que estava.
 

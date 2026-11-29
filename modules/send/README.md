@@ -12,7 +12,6 @@ lw modules enable enviar
 
 Depois abre com `lw enviar`.
 
-![Tela ENVIAR](../../docs/prints/enviar.png)
 
 ## O que faz
 
