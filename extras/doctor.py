@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -127,6 +128,19 @@ def helper():
     return next((name for name in ('paru','yay') if shutil.which(name)),None)
 
 
+def not_in_repos(names):
+    """Quais destes pacotes o pacman não acha nos repositórios (pacman -Si, só consulta). Esses vão para o AUR:
+    o matugen e o waypaper estão no repositório do CachyOS, mas no Arch puro só no AUR."""
+    if not names:
+        return set()
+    try:
+        p=subprocess.run(['pacman','-Si',*names],capture_output=True,text=True,timeout=30,
+                         env=dict(os.environ,LC_ALL='C'))
+    except (OSError,subprocess.SubprocessError):
+        return set()
+    return set(re.findall(r"package '([^']+)' was not found",p.stderr))&set(names)
+
+
 def install_plan(deps,picks=None,optional=False):
     """Os comandos exatos para instalar o que falta. picks: só esses pacotes; sem picks, as obrigatórias
     (e as opcionais com optional=True). AUR sem paru/yay e o que é manual ficam em blocked, sem comando."""
@@ -143,7 +157,9 @@ def install_plan(deps,picks=None,optional=False):
             raise ValueError('pacote que não é dependência deste módulo: '+', '.join(unknown))
         chosen=[d for d in missing if d['key'] in picks]
     pacman=list(dict.fromkeys(d['package'] for d in chosen if d['package']))
-    aur=list(dict.fromkeys(d['aur'] for d in chosen if d['aur']))
+    away=not_in_repos(pacman)
+    aur=list(dict.fromkeys([d['aur'] for d in chosen if d['aur']]+[p for p in pacman if p in away]))
+    pacman=[p for p in pacman if p not in away]
     tool=helper()
     commands=[['sudo','pacman','-S','--needed',*pacman]] if pacman else []
     blocked=clash
@@ -174,6 +190,60 @@ def module_install(name,picks=None,optional=False,yes=False):
         if code:
             raise RuntimeError(' '.join(argv)+f' saiu com {code}')
     return data
+
+
+def batch(required=(),picks=(),optional=False):
+    """lw modules batch: as dependências de todos os módulos e um plano só para o que foi pedido.
+    required: módulos cujas obrigatórias que faltam entram (o instalar.sh pede system); picks: pacotes de
+    qualquer módulo. Um comando pacman com tudo do repositório e um paru/yay com tudo do AUR."""
+    on=settings.switches()
+    asked={modules.find(name)['id'] for name in required}
+    found,wanted=[],{}
+    for m in modules.load()[0].values():
+        deps=module_dependencies(m['id'])
+        found.append({'id':m['id'],'name':m['name'],'description':m.get('description',''),'enabled':on[m['id']],
+                      'required':bool(m.get('required')),'dependencies':deps})
+        for d in deps:
+            if d['key'] and (d['key'] in picks or m['id'] in asked and (optional or not d['optional'])):
+                wanted.setdefault(d['key'],d)
+    known={d['key'] for m in found for d in m['dependencies'] if d['key']}
+    unknown=[p for p in picks if p not in known]
+    if unknown:
+        raise ValueError('pacote que não é dependência de nenhum módulo: '+', '.join(unknown))
+    # Pedido de propósito: entra como obrigatória (install_plan só pula opcional sem picks).
+    chosen=[dict(d,optional=False) for d in wanted.values()]
+    return {'modules':found,'install':install_plan(chosen),
+            'packages':sorted(d['key'] for d in chosen if not d['found'] and not d.get('conflict'))}
+
+
+def batch_install(required=(),picks=(),optional=False,yes=False):
+    """lw modules batch --yes: roda o plano em primeiro plano, um comando por vez, e para no primeiro erro.
+    Com o VSCode como editor, deixa ele pronto para C e C++ no fim (lw editor prepare)."""
+    if not yes:
+        raise ValueError('nada foi instalado: confira antes com lw modules batch e repita com --yes')
+    data=batch(required,picks,optional)
+    data['ran']=[]
+    for argv in data['install']['commands']:
+        code=subprocess.run(argv).returncode
+        data['ran'].append({'command':argv,'code':code})
+        if code:
+            raise RuntimeError(' '.join(argv)+f' saiu com {code}')
+    import editor
+    data['editor']=editor.prepare()
+    return data
+
+
+def batch_text(data):
+    """O plano do lote (ou o que rodou), para o terminal e para o instalar.sh."""
+    plan=data['install']
+    if 'ran' in data:
+        out=[f"[ {'OK' if r['code'] == 0 else 'FAIL'} ] "+' '.join(r['command']) for r in data['ran']]
+    else:
+        out=(['Vai instalar: '+' '.join(data['packages'])] if data['packages'] else [])+[' '.join(c) for c in plan['commands']]
+    out+=['não instala: '+b for b in plan['blocked']]
+    for line in (data.get('editor') or {}).get('lines',[]):
+        out.append(line)
+    return '\n'.join(out) or 'nada a instalar'
 
 
 def deps_text(data):

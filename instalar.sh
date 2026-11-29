@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # instalar.sh — instala o LowLow num CachyOS (ou Arch) com Hyprland, a partir da pasta onde este arquivo está.
-# Passos: confere o sistema, mostra e instala o mínimo com sudo pacman (só depois de você confirmar),
-# roda o scripts/install.py --apply (que faz backup antes), garante o lw no PATH, abre o lw setup e no fim
-# lista o que fica para fazer à mão. Pode rodar quantas vezes quiser: o que já está feito é pulado.
+# Passos: confere o sistema, mostra e instala as dependências obrigatórias de SISTEMA (as do manifesto,
+# modules/system/module.toml) num sudo pacman só e num paru/yay só para o que for do AUR (só depois de você
+# confirmar), roda o scripts/install.py --apply (que faz backup antes), garante o lw no PATH, abre o lw setup,
+# sobe a Waybar e no fim lista o que fica para fazer à mão. Pode rodar quantas vezes quiser.
 # Opções: -s/--sim responde "sim" às perguntas; --sem-setup não abre o lw setup no fim.
 set -euo pipefail
 
@@ -14,7 +15,7 @@ for arg in "$@"; do
         -s|--sim) SIM=1 ;;
         --sem-setup) SETUP=0 ;;
         -h|--ajuda|--help)
-            sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
             exit 0 ;;
         *) echo "instalar.sh: opção desconhecida: $arg (veja --ajuda)" >&2; exit 2 ;;
     esac
@@ -54,30 +55,32 @@ else
     falha 'Hyprland não encontrado. Instale e entre numa sessão dele antes: sudo pacman -S --needed hyprland'
 fi
 
-# 2. O mínimo para o instalador rodar: comando -> pacote. O resto cada módulo pede no lw setup.
-#    git (atualizar), python (o lw), lua (luac confere as configs do Hyprland), fish (o shell e a conferência dele).
-passo 'Pacotes mínimos'
-FALTAM=()
-for par in git:git python3:python luac:lua fish:fish; do
-    comando=${par%%:*}
-    pacote=${par#*:}
-    if command -v "$comando" >/dev/null; then
-        ok "$pacote"
-    else
-        echo "falta  $pacote"
-        FALTAM+=("$pacote")
-    fi
-done
-if [ ${#FALTAM[@]} -gt 0 ]; then
-    echo
-    echo "Comando: sudo pacman -S --needed ${FALTAM[*]}"
-    confirma 'Instalar agora?' || falha "nada foi instalado. Rode o comando acima e depois o instalar.sh de novo."
-    sudo pacman -S --needed "${FALTAM[@]}"
-    for pacote in "${FALTAM[@]}"; do
-        case $pacote in python) c=python3 ;; lua) c=luac ;; *) c=$pacote ;; esac
-        command -v "$c" >/dev/null || falha "$pacote ainda não está no PATH depois do pacman."
-    done
+# 2. As dependências obrigatórias de SISTEMA, do manifesto (o mesmo caminho do "i" do lw setup): um sudo pacman
+#    com tudo do repositório e um paru/yay com tudo do AUR. Só o python3 vem antes: é ele que lê o manifesto.
+#    Os outros módulos pedem as suas no lw setup.
+passo 'Dependências obrigatórias de SISTEMA'
+if ! command -v python3 >/dev/null; then
+    echo 'Comando: sudo pacman -S --needed python'
+    confirma 'Instalar o python agora?' || falha 'nada foi instalado. Rode o comando acima e depois o instalar.sh de novo.'
+    sudo pacman -S --needed python
+    command -v python3 >/dev/null || falha 'python3 ainda não está no PATH depois do pacman.'
 fi
+LOTE=(python3 "$RAIZ/extras/rice.py" modules batch --required system)
+PLANO=$("${LOTE[@]}") || falha "não consegui ler o manifesto de SISTEMA: $PLANO"
+echo "$PLANO"
+if printf '%s\n' "$PLANO" | grep -qE '^(sudo|paru|yay) '; then
+    echo
+    confirma 'Instalar agora?' || falha 'nada foi instalado. Rode os comandos acima e depois o instalar.sh de novo.'
+    "${LOTE[@]}" --yes || falha 'a instalação dos pacotes falhou (veja acima); nada do LowLow foi gravado ainda.'
+elif [ "$PLANO" = 'nada a instalar' ]; then
+    ok 'tudo instalado'
+fi
+if printf '%s\n' "$PLANO" | grep -q '^não instala: '; then
+    aviso 'parte do que SISTEMA usa não foi instalada (veja "não instala" acima); depois, lw setup ou lw doctor.'
+fi
+for comando in luac fish; do
+    command -v "$comando" >/dev/null || falha "$comando não está no PATH; o install.py confere as configs com ele."
+done
 
 # 3. Os arquivos (backup em backups/install-*, desfaz sozinho se algo falhar).
 passo 'Instalando os arquivos do LowLow'
@@ -120,7 +123,14 @@ else
     echo 'Para escolher os módulos e instalar o que eles usam: lw setup'
 fi
 
-# 6. O que é manual.
+# 6. A barra: o install desliga a do Noctalia, então a Waybar sobe já nesta sessão (instalada agora ou no setup).
+passo 'Waybar'
+python3 "$RAIZ/scripts/install.py" --waybar || aviso 'não consegui subir a Waybar; ela sobe no próximo login.'
+
+# 7. O editor: com o VSCode, a extensão clangd e a pasta de exemplo de C/C++ (não faz nada com o Neovim).
+EDITOR_PRONTO=$("$BIN/lw" editor prepare 2>&1) || EDITOR_PRONTO="lw editor prepare falhou: $EDITOR_PRONTO"
+
+# 8. O que é manual.
 passo 'Falta fazer à mão'
 cat <<FIM
 - Tela de login (greeter), precisa de sudo:
@@ -128,4 +138,5 @@ cat <<FIM
 - O cliamp (player da MÚSICA) não está nos repositórios: veja modules/music/README.md.
 - Saia e entre de novo no Hyprland para a sessão subir com tudo. Depois confira com: lw doctor
 FIM
+case $EDITOR_PRONTO in *'nada a preparar') ;; *) printf '\n%s\n' "$EDITOR_PRONTO" ;; esac
 ok 'LowLow instalado'

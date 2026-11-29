@@ -25,6 +25,7 @@ depends=(
     'kitty'
     'python-pillow'
     'ttf-jetbrains-mono-nerd'
+    'waybar'
 )
 makedepends=('git')
 # Por módulo. noctalia fica aqui porque quem usa o noctalia-shell (outro shell) não deve ganhar os dois.
@@ -32,7 +33,8 @@ optdepends=(
     'noctalia: SISTEMA — troca o wallpaper, bloqueia a tela e recebe o tema (não instale com o noctalia-shell)'
     'neovim: SISTEMA — o editor neovim do lw setup (padrão)'
     'code: SISTEMA — o editor vscode do lw setup'
-    'waybar: SISTEMA — a barra com as cores do tema'
+    'clang: SISTEMA — o clangd da extensão de C/C++ do editor vscode'
+    'gcc: SISTEMA — compila os exemplos de C/C++ do editor vscode'
     'wireplumber: MÚSICA (obrigatório) — o volume do sistema; SISTEMA — a checagem de áudio do doctor'
     'libpulse: MÚSICA (obrigatório) — aviso de volume e formato da saída; DISPOSITIVOS — saídas e microfones'
     'wl-clipboard: SISTEMA, IA — copiar cor, comando e código'

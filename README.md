@@ -44,11 +44,12 @@ git clone https://github.com/Lucas-dev4/lowlow ~/lowlow && ~/lowlow/instalar.sh
 O `instalar.sh` faz, em ordem:
 
 1. confere se é CachyOS/Arch e se o Hyprland está instalado (e se recusa a rodar como root);
-2. mostra o mínimo que falta (git, python, lua, fish) e o `sudo pacman -S --needed …` exato, e só roda depois do seu `s`;
+2. lê as dependências obrigatórias de SISTEMA do manifesto (`modules/system/module.toml`), mostra o que falta e os comandos exatos (um `sudo pacman -S --needed …` com tudo do repositório e um `paru`/`yay` com o que for do AUR), e só roda depois do seu `s`;
 3. roda o `scripts/install.py --apply`, que faz backup antes em `backups/install-*` e desfaz sozinho se algo falhar;
 4. garante o `lw` no PATH (o fish já resolve; pro bash/zsh vai uma linha no `~/.profile`, com backup);
 5. abre o `lw setup` pra você escolher os módulos e instalar o que cada um usa;
-6. lista o que fica pra fazer à mão (a tela de login, o cliamp).
+6. sobe a Waybar já nesta sessão (o LW desliga a barra do Noctalia) e, com o VSCode escolhido, diz onde ficou a pasta de exemplo de C/C++;
+7. lista o que fica pra fazer à mão (a tela de login, o cliamp).
 
 Pode rodar de novo quantas vezes quiser: o que já está feito ele pula. A pasta não precisa se chamar `lowlow`; o LowLow se acha pela própria localização.
 
@@ -266,16 +267,17 @@ O nome antigo, `rice`, continua funcionando.
 
 ### `lw setup`
 
-O primeiro comando numa máquina nova. Abre uma tela no terminal com os módulos à esquerda e as dependências do módulo selecionado à direita.
+O primeiro comando numa máquina nova. Abre uma tela só no terminal: a lista dos módulos e, embaixo de cada um, as dependências dele.
 
 ```sh
 lw setup
 ```
 
-- `↑`/`↓` andam, `Tab` troca entre módulos e dependências.
-- `Espaço` liga ou desliga um módulo (SISTEMA é fixo) ou marca uma dependência para instalar.
+- `w`/`s` (ou `↑`/`↓`) andam pela lista; a linha selecionada fica destacada na largura toda.
+- `Espaço` marca ou desmarca a linha: num módulo, liga ou desliga (SISTEMA é fixo) e marca as obrigatórias que faltam; numa dependência, marca o pacote. As obrigatórias dos módulos ligados já vêm marcadas.
 - `e` troca o editor entre Neovim (o padrão) e VSCode; as dependências de SISTEMA passam a ser as dele. A config do Neovim está em [config/nvim/README.md](config/nvim/README.md).
-- `i` mostra o comando exato (`sudo pacman -S --needed …`) e só instala depois de você confirmar; a senha é pedida no próprio terminal.
+- `i` instala tudo o que está marcado, de todos os módulos, de uma vez: mostra a lista dos pacotes e os comandos exatos (um `sudo pacman -S --needed …` com tudo do repositório e um `paru`/`yay -S --needed …` com tudo do AUR; sem `paru` nem `yay`, só lista o que falta) e roda depois de uma confirmação. A senha é pedida no próprio terminal.
+- Com o VSCode, a instalação termina deixando ele pronto para C e C++: a extensão clangd (do Open VSX) e a pasta de exemplo `vscode/` nos seus Documentos.
 - `q` sai.
 
 Antes do `install.py`, o `lw` ainda não existe: use `python3 extras/rice.py setup`.
@@ -343,7 +345,7 @@ Um `[ WARN ]` costuma se resolver com `lw sync` (reaplica wallpaper, paleta, blo
 ## Estrutura
 
 ```
-instalar.sh o instalador (confere, instala o mínimo, aplica, abre o lw setup)
+instalar.sh o instalador (confere, instala o obrigatório, aplica, abre o lw setup)
 gui/        o app LowLow: shell.qml, Theme.qml e as telas
   screens/  SISTEMA     player/  MÚSICA     arcade/  JOGOS     terminal/  TERMINAL     devices/  DISPOSITIVOS     send/  ENVIAR     ai/  IA     components/
 extras/     o comando lw (rice.py, cli.py, cmd_*.py) e a lógica de cada parte

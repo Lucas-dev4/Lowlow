@@ -212,7 +212,7 @@ lw doctor
 ```
 [ OK ] Waybar active — 1297
 [ OK ] Kitty opacity — 0.85
-[ WARN ] Neovim colors (pywal.nvim) — missing; run rice sync
+[ WARN ] Neovim colors (pywal.nvim) — missing; run lw sync
 ```
 
 Editor que o `lw setup` instala: Neovim (o padrão) ou VSCode. Só grava a escolha em `[system] editor`; quem instala é o `lw setup`:
@@ -228,6 +228,22 @@ lw editor set vscode --json
 ```json
 {"ok": true, "action": "editor set", "data": {"editor": "vscode", "name": "VSCode",
  "choices": [{"id": "neovim", "name": "Neovim"}, {"id": "vscode", "name": "VSCode"}], "changed": true, "backup": null}, "warnings": []}
+```
+
+Com o VSCode escolhido, o `lw editor prepare` o deixa pronto para C e C++ (o `lw setup` e o `instalar.sh` já chamam no fim da instalação; com o Neovim, não faz nada):
+
+- instala a extensão clangd (`llvm-vs-code-extensions.vscode-clangd`, do Open VSX: o `code` do Arch não tem a cpptools da Microsoft), se ainda não estiver;
+- cria a pasta `vscode/` dentro dos seus Documentos (`xdg-user-dir DOCUMENTS`, ex.: `~/Documentos/vscode`) com `hello.c`, `hello.cpp`, `compile_flags.txt` (opções do clangd) e um `.vscode/` com `settings.json` e `tasks.json`. `Ctrl+Shift+B` compila o arquivo aberto (`gcc` para `.c`, `g++` para o resto) e roda.
+
+As configurações de C/C++ ficam só no `.vscode/` dessa pasta: as gerais do VSCode não são tocadas. Arquivo que já existe na pasta fica como está.
+
+```sh
+lw editor prepare
+```
+
+```
+VSCode para C/C++: extensão clangd instalada
+Pasta de exemplo do VSCode: ~/Documentos/vscode (abra com: code ~/Documentos/vscode)
 ```
 
 A config do Neovim está em [config/nvim/README.md](../../config/nvim/README.md).
@@ -249,8 +265,10 @@ sudo pacman -S --needed neovim git
 Com VSCode (o `code` do extra; o `visual-studio-code-bin` do AUR também serve):
 
 ```sh
-sudo pacman -S --needed code
+sudo pacman -S --needed code clang gcc
 ```
+
+O `clang` traz o `clangd` que a extensão usa; o `gcc` traz o `gcc` e o `g++` que compilam os exemplos.
 
 O `waypaper` está no repositório do CachyOS; no Arch puro ele vem do AUR. O `lw setup` e o `instalar.sh` mandam para o `paru`/`yay` o que não estiver nos repositórios.
 

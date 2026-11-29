@@ -424,6 +424,9 @@ def register(actions,common):
     editor=group('editor')
     add(editor,'get',lambda args: editor_get())
     add(editor,'set',lambda args: editor_set(args.name)).add_argument('name',choices=list(EDITORS))
+    # Com o VSCode: a extensão clangd e a pasta de exemplo de C/C++ (o lw modules batch --yes já chama).
+    add(editor,'prepare',lambda args: __import__('editor').prepare()).set_defaults(
+        show=lambda data: '\n'.join(data['lines']) or f'editor {data["editor"]}: nada a preparar')
     greeter=group('greeter')
     add(greeter,'status',lambda args: theme.greeter_status())
     add(greeter,'sync',lambda args: greeter_sync())

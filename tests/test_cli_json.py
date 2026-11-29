@@ -775,7 +775,107 @@ class ModuleInstall(unittest.TestCase):
         return p.returncode, json.loads(p.stdout) if json_out else p.stdout
 
     def calls(self):
-        return self.log.read_text().splitlines() if self.log.exists() else []
+        """O que foi rodado, sem as consultas do pacman (-Si/-Q só leem, nunca instalam)."""
+        lines = self.log.read_text().splitlines() if self.log.exists() else []
+        return [c for c in lines if not c.startswith(('pacman -Si', 'pacman -Q'))]
+
+    def deps_of(self, data, module):
+        return {d['name']: d for m in data['modules'] if m['id'] == module for d in m['dependencies']}
+
+    def test_batch_lists_every_module_and_joins_everything_in_one_command_per_source(self):
+        self.pacman_with()
+        code, result = self.lw('modules','batch','--required','system','--pick','cava','--pick','wine')
+        self.assertEqual((code,result['ok'],result['action']),(0,True,'modules batch'))
+        data = result['data']
+        self.assertEqual([m['id'] for m in data['modules']],list(cli.modules.load()[0]))
+        self.assertTrue(all({'enabled','required','dependencies'} <= set(m) for m in data['modules']))
+        commands = data['install']['commands']
+        self.assertEqual(len(commands),1)
+        self.assertEqual(commands[0][:4],['sudo','pacman','-S','--needed'])
+        for package in ('quickshell','matugen','waypaper','neovim','ttf-jetbrains-mono-nerd','waybar','cava','wine'):
+            self.assertIn(package,commands[0])
+        self.assertNotIn('wpctl',commands[0])  # opcional de SISTEMA, não pedida
+        self.assertEqual(sorted(data['packages']),sorted(commands[0][4:]))
+        self.assertEqual(self.calls(),[])
+
+    def test_batch_sends_what_is_not_in_the_repositories_to_one_aur_command(self):
+        # O pacman falso não acha matugen nem waypaper (como no Arch puro).
+        (self.bin/'pacman').write_text(f'''#!/bin/sh
+if [ "$1" = "-Si" ]; then for p in "$@"; do case $p in matugen|waypaper) echo "error: package '$p' was not found" >&2;; esac; done; exit 1; fi
+[ "$1" = "-Qq" ] && exit 0
+echo "pacman $*" >> {self.log}
+''')
+        plan = self.lw('modules','batch','--required','system')[1]['data']['install']
+        self.assertEqual((plan['aur'],plan['helper']),(['matugen','waypaper'],None))
+        self.assertNotIn('matugen',plan['commands'][0])
+        self.assertIn('AUR, sem paru nem yay: instale matugen waypaper com um deles',plan['blocked'])
+        self.fake('paru')
+        code, result = self.lw('modules','batch','--required','system','--pick','cava','--yes')
+        self.assertEqual((code,result['ok']),(0,True))
+        self.assertEqual([c.split()[0] for c in self.calls()],['sudo','paru'])
+        self.assertIn('cava',self.calls()[0].split())
+        self.assertEqual(self.calls()[1],'paru -S --needed matugen waypaper')
+
+    def test_batch_without_yes_runs_nothing_and_refuses_unknown_packages(self):
+        out = self.lw('modules','batch','--pick','cava',json_out=False)[1]
+        self.assertEqual(out.splitlines(),['Vai instalar: cava','sudo pacman -S --needed cava'])
+        self.assertEqual(self.calls(),[])
+        code, result = self.lw('modules','batch','--pick','nada')
+        self.assertEqual((code,result['error']['code']),(1,'invalid'))
+        self.assertEqual(self.lw('modules','batch',json_out=False)[1].strip(),'nada a instalar')
+
+    def test_batch_stops_at_the_first_failure(self):
+        self.fake('paru')
+        (self.bin/'exit-sudo').write_text('1\n')
+        code, result = self.lw('modules','batch','--pick','cava','--yes')
+        self.assertEqual((code,result['ok']),(1,False))
+        self.assertIn('saiu com 1',result['error']['message'])
+        self.assertFalse([c for c in self.calls() if c.startswith('paru')])
+
+    def test_vscode_brings_clangd_and_gcc_and_prepare_makes_the_example(self):
+        self.lw('editor','set','vscode')
+        names = self.deps_of(self.lw('modules','batch')[1]['data'],'system')
+        self.assertEqual((names['clangd']['key'],names['g++']['key']),('clang','gcc'))
+        (self.home/'.config/user-dirs.dirs').write_text('XDG_DOCUMENTS_DIR="$HOME/Documentos"\n')
+        # O code falso diz que não tem a extensão e anota a instalação.
+        (self.bin/'code').write_text(f'#!/bin/sh\necho "code $*" >> {self.log}\n')
+        (self.bin/'code').chmod(0o755)
+        code, result = self.lw('modules','batch','--yes')
+        self.assertEqual((code,result['ok']),(0,True))
+        data = result['data']['editor']
+        folder = self.home/'Documentos/vscode'
+        self.assertEqual((data['prepared'],data['folder'],data['extension']),(True,str(folder),'instalada'))
+        self.assertEqual(self.calls(),['code --list-extensions',
+                                       'code --install-extension llvm-vs-code-extensions.vscode-clangd'])
+        tasks = json.loads((folder/'.vscode/tasks.json').read_text())
+        build = [t for t in tasks['tasks'] if t['group'] == {'kind':'build','isDefault':True}][0]
+        self.assertIn('gcc',build['command'])
+        self.assertIn('g++',build['command'])
+        settings = json.loads((folder/'.vscode/settings.json').read_text())
+        self.assertEqual(settings['[cpp]']['editor.defaultFormatter'],'llvm-vs-code-extensions.vscode-clangd')
+        self.assertTrue((folder/'hello.c').is_file() and (folder/'hello.cpp').is_file())
+        self.assertIn('Pasta de exemplo do VSCode: ~/Documentos/vscode',self.lw('editor','prepare',json_out=False)[1])
+        # As gerais do VSCode não são tocadas.
+        self.assertFalse((self.home/'.config/Code - OSS').exists() or (self.home/'.config/Code').exists())
+
+    def test_prepare_keeps_what_exists_and_skips_the_installed_extension(self):
+        self.lw('editor','set','vscode')
+        mine = self.home/'Documents/vscode/hello.c'
+        mine.parent.mkdir(parents=True)
+        mine.write_text('meu\n')
+        (self.bin/'code').write_text(f'#!/bin/sh\necho "code $*" >> {self.log}\n'
+                                     '[ "$1" = --list-extensions ] && echo LLVM-VS-Code-Extensions.vscode-clangd\nexit 0\n')
+        (self.bin/'code').chmod(0o755)
+        data = self.lw('editor','prepare')[1]['data']
+        self.assertEqual(mine.read_text(),'meu\n')
+        self.assertNotIn('hello.c',data['created'])
+        self.assertEqual(data['extension'],'já estava')
+        self.assertEqual(self.calls(),['code --list-extensions'])
+
+    def test_prepare_with_neovim_does_nothing(self):
+        code, result = self.lw('editor','prepare')
+        self.assertEqual((code,result['data']['prepared']),(0,False))
+        self.assertFalse((self.home/'Documents').exists())
 
     def test_deps_lists_every_dependency_and_the_exact_command(self):
         code, result = self.lw('modules','deps','musica')
@@ -1193,6 +1293,8 @@ class CliampSync(unittest.TestCase):
         self.addCleanup(env.stop)
         self.conf = self.home/'.config/cliamp/config.toml'
         self.conf.parent.mkdir(parents=True)
+        # Instalação em português: a pasta de músicas do xdg-user-dirs é ~/Músicas.
+        (self.home/'.config/user-dirs.dirs').write_text('XDG_MUSIC_DIR="$HOME/Músicas"\n')
 
     def sync(self):
         out = StringIO()

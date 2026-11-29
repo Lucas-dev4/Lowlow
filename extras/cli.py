@@ -184,6 +184,14 @@ def main(argv):
     switch.choices['deps'].set_defaults(run=lambda args: doctor.module_deps(args.name,args.pick,args.optional),show=doctor.deps_text)
     switch.choices['install'].set_defaults(run=lambda args: doctor.module_install(args.name,args.pick,args.optional,args.yes),
                                            show=doctor.install_text)
+    # Vários módulos de uma vez: um sudo pacman com tudo do repositório e um paru/yay com tudo do AUR.
+    option=switch.add_parser('batch',parents=[common])
+    option.add_argument('--required',action='append',default=[],help='as obrigatórias que faltam deste módulo')
+    option.add_argument('--pick',action='append',default=[],help='este pacote, de qualquer módulo (repita)')
+    option.add_argument('--optional',action='store_true',help='com --required, inclui as opcionais')
+    option.add_argument('--yes',action='store_true',help='confirma: roda os comandos do plano')
+    option.set_defaults(run=lambda args: (doctor.batch_install if args.yes else doctor.batch)(
+        args.required,args.pick,args.optional,**({'yes':True} if args.yes else {})),show=doctor.batch_text)
     actions.add_parser('setup')
     # Só o handler dono do comando pedido é importado; o de um módulo desligado, nem isso.
     if argv and argv[0] in HANDLERS:

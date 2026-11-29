@@ -2,19 +2,30 @@
 # Testes do instalar.sh: confere o sistema, pede confirmação antes do sudo pacman, roda o install.py --apply,
 # põe o lw no PATH e pode rodar duas vezes. Roda uma cópia do repositório numa pasta com outro nome; o PATH
 # só tem os programas listados aqui, então nada da sessão real (systemctl, gsettings, noctalia) é chamado.
+import importlib.util
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 # Programas de verdade que o instalador e o install.py usam.
 REAIS = ['bash', 'sh', 'env', 'python3', 'cat', 'sed', 'grep', 'id', 'dirname', 'date', 'mkdir', 'cp', 'mv',
-         'mktemp', 'chmod', 'rm', 'ls', 'readlink', 'uname', 'tr', 'head']
+         'mktemp', 'chmod', 'rm', 'ls', 'readlink', 'uname', 'tr', 'head', 'touch']
 # Pacote -> programa que o pacman falso "instala" (um link para o de verdade).
 PACOTES = {'lua': 'luac', 'fish': 'fish', 'git': 'git', 'python': 'python3'}
+# Os outros pacotes de SISTEMA viram um programa falso com o nome do comando do manifesto.
+
+
+def obrigatorias():
+    """{pacote: dependência} das obrigatórias de SISTEMA com o editor padrão (Neovim), lidas do manifesto."""
+    manifesto = tomllib.loads((ROOT/'modules/system/module.toml').read_text())
+    editor = manifesto['config']['editor']['default']
+    return {d['package']: d for d in manifesto['dependency']
+            if not d.get('optional') and d.get('when', 'editor='+editor) == 'editor='+editor}
 # Tudo o que mexeria na sessão vira um falso que só anota a chamada.
 SESSAO = ['hyprctl', 'Hyprland', 'noctalia', 'systemctl', 'gsettings', 'dconf', 'xdg-mime', 'notify-send', 'pgrep']
 
@@ -47,7 +58,24 @@ class Instalar(unittest.TestCase):
         for nome in SESSAO:
             falso(self.bin/nome, f'echo "{nome} $*" >> {self.log}\n')
         links = ''.join(f'    {p}) {shutil.which("ln")} -sf {shutil.which(c)} {self.bin}/{c} ;;\n' for p, c in PACOTES.items())
-        falso(self.bin/'pacman', f'echo "pacman $*" >> {self.log}\nfor p in "$@"; do\n  case $p in\n{links}  esac\ndone\n')
+        # O resto do manifesto: o comando vira um falso; a fonte responde no fc-list; o PIL vira um módulo vazio.
+        self.py = self.base/'py'
+        for pacote, dep in obrigatorias().items():
+            if pacote in PACOTES:
+                continue
+            if 'command' in dep:
+                links += f'    {pacote}) printf "#!/bin/sh\\n" > {self.bin}/{dep["command"]}; chmod +x {self.bin}/{dep["command"]} ;;\n'
+            elif 'font' in dep:
+                links += f'    {pacote}) touch {self.base}/fonte ;;\n'
+            elif 'python' in dep:
+                links += f'    {pacote}) mkdir -p {self.py}/{dep["python"]}; touch {self.py}/{dep["python"]}/__init__.py ;;\n'
+        falso(self.bin/'fc-list', f'[ -f {self.base}/fonte ] && echo "/fontes/JetBrainsMono.ttf:"\nexit 0\n')
+        # Consultas (-Q, -Si) não instalam nada: respondem "nada instalado, tudo no repositório" e não são anotadas.
+        # O arquivo aur lista o que o -Si "não acha" no repositório (como o matugen no Arch puro).
+        self.aur = self.base/'aur'
+        nao_acha = f'[ "$1" = -Si ] && [ -f {self.aur} ] && for p in "$@"; do grep -qx "$p" {self.aur} && echo "error: package \'$p\' was not found" >&2; done\n'
+        falso(self.bin/'pacman', nao_acha+f'case $1 in -Q*|-Si) exit 0 ;; esac\necho "pacman $*" >> {self.log}\n'
+                                 f'for p in "$@"; do\n  case $p in\n{links}  esac\ndone\n')
         falso(self.bin/'sudo', f'echo "sudo $*" >> {self.log}\nexec "$@"\n')
         self.os_release = self.base/'os-release'
         self.os_release.write_text('NAME="CachyOS Linux"\nID=cachyos\nID_LIKE=arch\n')
@@ -56,7 +84,8 @@ class Instalar(unittest.TestCase):
         env = {'HOME': str(self.home), 'PATH': str(self.bin), 'LANG': 'C.UTF-8', 'USER': 'bob',
                'LOWLOW_OS_RELEASE': str(self.os_release), 'XDG_RUNTIME_DIR': str(self.base/'run'),
                'XDG_CONFIG_HOME': str(self.home/'.config'), 'XDG_STATE_HOME': str(self.home/'.local/state'),
-               'XDG_CACHE_HOME': str(self.home/'.cache'), 'XDG_DATA_HOME': str(self.home/'.local/share')}
+               'XDG_CACHE_HOME': str(self.home/'.cache'), 'XDG_DATA_HOME': str(self.home/'.local/share'),
+               'PYTHONPATH': str(self.py)}
         (self.base/'run').mkdir(exist_ok=True)
         return subprocess.run(['bash', str(self.repo/'instalar.sh'), *args], input=entrada, env=env,
                               capture_output=True, text=True, timeout=120)
@@ -67,8 +96,17 @@ class Instalar(unittest.TestCase):
     def test_instala_o_minimo_confirmado_e_pode_rodar_de_novo(self):
         r = self.rodar('s\n')
         self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
-        self.assertIn('sudo pacman -S --needed git lua fish', r.stdout)
-        self.assertIn('sudo pacman -S --needed git lua fish', self.chamadas())
+        # Tudo o que o manifesto de SISTEMA pede e falta aqui, num sudo pacman só.
+        pedidos = [c for c in self.chamadas() if c.startswith('sudo ')]
+        self.assertEqual(len(pedidos), 1, self.chamadas())
+        self.assertTrue(pedidos[0].startswith('sudo pacman -S --needed '))
+        presentes = {'hyprland', 'noctalia'}  # os falsos da sessão já respondem por eles
+        if importlib.util.find_spec('PIL'):
+            presentes.add('python-pillow')
+        self.assertEqual(set(pedidos[0].split()[4:]), set(obrigatorias()) - presentes)
+        for pacote in ('quickshell', 'matugen', 'waypaper', 'neovim', 'ttf-jetbrains-mono-nerd', 'waybar'):
+            self.assertIn(pacote, pedidos[0].split())
+        self.assertIn(pedidos[0], r.stdout)
         lw = self.home/'.local/bin/lw'
         self.assertIn(str(self.repo/'extras/rice.py'), lw.read_text())
         self.assertTrue(list((self.repo/'backups').glob('install-*')))
@@ -85,6 +123,22 @@ class Instalar(unittest.TestCase):
         self.assertIn('Já está tudo instalado', de_novo.stdout)
         self.assertFalse([c for c in self.chamadas()[antes:] if c.startswith(('sudo', 'pacman'))])
         self.assertEqual((self.home/'.profile').read_text(), perfil)
+
+    def test_o_que_nao_esta_no_repositorio_vai_num_yay_so(self):
+        self.aur.write_text('matugen\nwaypaper\n')
+        falso(self.bin/'yay', f'echo "yay $*" >> {self.log}\n')
+        r = self.rodar('s\n')
+        self.assertEqual(r.returncode, 0, r.stdout+r.stderr)
+        sudo = [c for c in self.chamadas() if c.startswith('sudo ')]
+        yay = [c for c in self.chamadas() if c.startswith('yay ')]
+        self.assertEqual(len(sudo), 1)
+        self.assertNotIn('matugen', sudo[0].split())
+        self.assertEqual(yay, ['yay -S --needed matugen waypaper'])
+        # Sem paru nem yay: diz o que falta e segue com o resto.
+        (self.bin/'yay').unlink()
+        r = self.rodar('s\n')
+        self.assertIn('não instala: AUR, sem paru nem yay: instale matugen waypaper com um deles', r.stdout)
+        self.assertIn('parte do que SISTEMA usa não foi instalada', r.stdout)
 
     def test_sem_confirmar_nao_instala_nada(self):
         r = self.rodar('n\n')

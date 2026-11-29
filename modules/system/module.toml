@@ -86,6 +86,19 @@ package = "code"
 when = "editor=vscode"
 why = "é o editor escolhido no lw setup"
 
+# Com o VSCode, C e C++ prontos: o clangd (pacote clang) para a extensão e o gcc/g++ para compilar.
+[[dependency]]
+command = "clangd"
+package = "clang"
+when = "editor=vscode"
+why = "a extensão clangd do VSCode completa e confere C/C++ com ele"
+
+[[dependency]]
+command = "g++"
+package = "gcc"
+when = "editor=vscode"
+why = "compila os exemplos de C e C++ (tasks.json da pasta vscode)"
+
 [[dependency]]
 command = "luac"
 package = "lua"
