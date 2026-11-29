@@ -47,6 +47,7 @@ FILES = [
     ('config/yazi/yazi.toml', '.config/yazi/yazi.toml'),
     ('config/nemo/actions/rice-neovim.nemo_action', '.local/share/nemo/actions/rice-neovim.nemo_action'),
     ('config/autostart/rice-minimal.desktop', '.config/autostart/rice-minimal.desktop'),
+    ('config/noctalia/rice-bar.toml', '.config/noctalia/rice-bar.toml'),
 ]
 # Written once; the program rewrites them with the user's own preferences.
 SEEDS = [('config/cliamp/config.toml', '.config/cliamp/config.toml')]
@@ -185,10 +186,29 @@ def plan():
             if read(path) != text or (path.stat().st_mode & 0o777) != mode}
 
 
+def noctalia_validate(path, text):
+    """A config do Noctalia inteira, com este arquivo novo, numa pasta temporária (como o lockscreen.py).
+    O `noctalia config validate` sai com 0 mesmo com chave errada; qualquer WARN também recusa."""
+    if not shutil.which('noctalia'):
+        return
+    with tempfile.TemporaryDirectory(prefix='rice-noctalia-validate-') as folder:
+        for source in path.parent.glob('*.toml'):
+            if source.name != path.name:
+                shutil.copy2(source, Path(folder)/source.name)
+        (Path(folder)/path.name).write_text(text)
+        result = subprocess.run(['noctalia', 'config', 'validate', folder], capture_output=True, text=True)
+    output = (result.stdout+result.stderr).strip()
+    if result.returncode != 0 or 'WARN' in output:
+        raise ValueError(f'Noctalia recusou {path.name}: {output}')
+
+
 def validate(path, text):
     """Reject a broken file before anything is written."""
     suffix = path.suffix
-    if path == HOME/UWSM_ENV:
+    if path.parent == HOME/'.config/noctalia' and suffix == '.toml':
+        tomllib.loads(text)
+        noctalia_validate(path, text)
+    elif path == HOME/UWSM_ENV:
         subprocess.run(['sh', '-n'], input=text, check=True, capture_output=True, text=True)
     elif suffix == '.toml':
         tomllib.loads(text)
@@ -253,6 +273,8 @@ def post_install():
         result = subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
         steps.append(f"{'OK' if result.returncode == 0 else 'WARN'}  {label}")
     run('theme files', [sys.executable, str(ROOT/'extras/theme/theme.py'), 'cached'])
+    # O rice-bar.toml (barra do Noctalia desligada) vale no Noctalia que já está rodando.
+    run('Noctalia config reload', ['noctalia', 'msg', 'config-reload'])
     palette = HOME/'.config/noctalia/palettes/RiceMinimal.json'
     if not palette.exists() and (STATE/'current/noctalia.json').exists():
         palette.parent.mkdir(parents=True, exist_ok=True)

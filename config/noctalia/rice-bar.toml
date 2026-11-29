@@ -1,0 +1,4 @@
+# lw: a barra do Noctalia fica desligada de vez; a barra da sessão é a Waybar (scripts/session.py).
+# O Noctalia lê todos os .toml desta pasta; este só muda esta chave.
+[bar.default]
+enabled = false

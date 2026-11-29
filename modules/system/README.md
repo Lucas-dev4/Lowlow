@@ -302,6 +302,20 @@ python3 scripts/install.py --apply
 
 A linha passa a `[ OK ]` ("GBM_BACKEND vem de ~/.config/uwsm/env"). Se você já tem um `GBM_BACKEND` seu no arquivo, o instalador não mexe nele.
 
+**A barra do Noctalia apareceu (ou a Waybar sumiu).** A barra do Noctalia fica desligada de vez pelo `~/.config/noctalia/rice-bar.toml` (`[bar.default] enabled = false`), que o instalador grava depois de validar a config inteira do Noctalia e guardar backup em `backups/install-*`. Não há barra de reserva: se a Waybar cair, o `scripts/session.py` a sobe de novo (espera 1 s, dobrando até 30 s se ela cair seguido). Para conferir:
+
+```sh
+noctalia msg config-get bar.default.enabled
+```
+
+Se der `true`, reinstale o arquivo e recarregue:
+
+```sh
+python3 scripts/install.py --apply
+```
+
+Para ter a barra do Noctalia de volta, apague o arquivo e recarregue (`rm ~/.config/noctalia/rice-bar.toml && noctalia msg config-reload`); o instalador o põe de novo no próximo `--apply`.
+
 **O doctor diz que um arquivo não bate com o repositório.** Alguém editou o arquivo instalado em vez do do projeto. Veja a diferença e reinstale:
 
 ```sh

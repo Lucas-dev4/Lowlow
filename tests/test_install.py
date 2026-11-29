@@ -93,6 +93,29 @@ class Install(unittest.TestCase):
             install.validate(env, 'if [ -d /x ]; then\n  export A=1\n')
         install.validate(env, install.NVIDIA_ENV)
 
+    def test_noctalia_bar_is_turned_off_by_its_own_file(self):
+        bar = self.home/'.config/noctalia/rice-bar.toml'
+        text = install.plan()[bar][0]
+        self.assertIn('[bar.default]\nenabled = false\n', text)
+        install.apply({bar: install.plan()[bar]}, backups=self.home/'backups')
+        self.assertNotIn(bar, install.plan())
+
+    def test_noctalia_warning_stops_the_write(self):
+        bar = self.home/'.config/noctalia/rice-bar.toml'
+        bar.parent.mkdir(parents=True)
+        (bar.parent/'config.toml').write_text('[bar.default]\nposition = "top"\n')
+        seen = []
+        def run(args, **kwargs):
+            seen.append(sorted(p.name for p in Path(args[-1]).iterdir()))
+            out = 'WARN  rice-bar.toml:2:1: bar.default.enabld: unknown setting\n\n✓ Config is valid (1 warning(s))'
+            return type('P', (), {'returncode': 0, 'stdout': out, 'stderr': ''})()
+        with patch.object(install.shutil, 'which', return_value='/usr/bin/noctalia'), patch.object(install.subprocess, 'run', side_effect=run):
+            with self.assertRaises(ValueError):
+                install.apply({bar: ('[bar.default]\nenabld = false\n', 0o644)}, backups=self.home/'backups')
+        self.assertEqual(seen, [['config.toml', 'rice-bar.toml']])  # a config inteira, numa pasta à parte
+        self.assertFalse(bar.exists())
+        self.assertFalse((self.home/'backups').exists())
+
     def test_hyprland_requires_are_added_once(self):
         hypr = self.home/'.config/hypr/hyprland.lua'
         hypr.parent.mkdir(parents=True)
@@ -167,6 +190,36 @@ class Install(unittest.TestCase):
         done = subprocess.run(['fish', '--no-config', '-c', f'source {config}; string join \\n $PATH'],
                               env=env, capture_output=True, text=True)
         self.assertIn(str(self.home/'.local/bin'), done.stdout.split(), done.stderr)
+
+    def test_session_restarts_waybar_when_it_exits(self):
+        starts, pauses, now = [], [], [0]
+        lives = [1, 1, 1, 100, 1]  # segundos no ar a cada vez; a quarta ficou de pé (zera a pausa)
+        def start():
+            starts.append(1)
+            class Child:
+                def wait(self):
+                    now[0] += lives[len(starts)-1]
+                    return 1
+            return Child()
+        with patch('sys.stderr'):
+            session.supervise(start, lambda: len(starts) >= len(lives), pause=pauses.append, clock=lambda: now[0])
+        self.assertEqual(len(starts), 5)
+        self.assertEqual(pauses, [1, 2, 4, 1])
+        # Quedas seguidas: a pausa dobra até 30 s e para aí.
+        pauses.clear()
+        count = []
+        class Quick:
+            def wait(self):
+                return 1
+        with patch('sys.stderr'):
+            session.supervise(lambda: count.append(1) or Quick(), lambda: len(count) > 7, pause=pauses.append, clock=lambda: 0)
+        self.assertEqual(pauses, [1, 2, 4, 8, 16, 30, 30])
+
+    def test_the_noctalia_bar_is_never_a_fallback(self):
+        for path in ('scripts/session.py', 'extras/theme/theme.py'):
+            text = (ROOT/path).read_text()
+            self.assertNotIn('bar-hide', text, path)
+            self.assertNotIn('bar-show', text, path)
 
     def test_greeter_suggests_the_current_user(self):
         import tomllib

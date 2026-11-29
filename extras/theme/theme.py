@@ -559,13 +559,6 @@ def reload_components():
                 pass
             except OSError as exc:
                 warnings.append(f'{app}: {exc}')
-    # Noctalia reload restores its configured bar; keep the supervisor's fallback hidden.
-    try:
-        command(['pgrep', '-u', str(os.getuid()), '-x', 'waybar'])
-    except subprocess.CalledProcessError:
-        pass
-    else:
-        command(['noctalia', 'msg', 'bar-hide'])
     return warnings
 
 def activate(palette, reload=True):
