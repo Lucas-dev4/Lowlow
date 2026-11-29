@@ -246,6 +246,8 @@ sudo pacman -S --needed networkmanager bluez-utils wireplumber libpulse brightne
 
 **Uma linha de atalho fica em `[FAIL]` com "… sem atalho".** Nenhum `.lua` de `~/.config/hypr` liga essa tecla, então nem o Noctalia nem o substituto respondem a ela. O `lw menu funcoes` só lê `hl.bind` (não entende `hl.unbind`).
 
+**A linha da NVIDIA diz "ainda vem do cachyos-hypr-noctalia".** As variáveis ainda não estão no `~/.config/uwsm/env`. Rode `python3 scripts/install.py --apply` (veja o README do [SISTEMA](../system/README.md#problemas-comuns)).
+
 **A linha da NVIDIA diz "entre de novo na sessão".** O `GBM_BACKEND` já está em `~/.config/uwsm/env`, mas o Hyprland que está rodando subiu antes disso. Vale no próximo login.
 
 ## Onde fica

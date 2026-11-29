@@ -70,6 +70,21 @@ THEME_KEYS = [
     ('.config/qt5ct/qt5ct.conf', [(r'^icon_theme=.*$', f'icon_theme={ICON_THEME}')]),
     ('.config/qt6ct/qt6ct.conf', [(r'^icon_theme=.*$', f'icon_theme={ICON_THEME}')]),
 ]
+# As variáveis da NVIDIA do /etc/profile.d/Hyprland.sh (pacote cachyos-hypr-noctalia), com o mesmo teste,
+# para a sessão não depender do pacote (docs/sem-noctalia.md, S2). O uwsm lê este arquivo com sh.
+UWSM_ENV = '.config/uwsm/env'
+NVIDIA_ENV = ('# lw: variáveis da NVIDIA, as mesmas do /etc/profile.d/Hyprland.sh (cachyos-hypr-noctalia).\n'
+              'if [ -d /sys/module/nvidia ] && [ ! -d /sys/module/i915 ] && [ ! -d /sys/module/amdgpu ]; then\n'
+              '    export GBM_BACKEND=nvidia-drm\n'
+              '    export EGL_PLATFORM=wayland\n'
+              'fi\n')
+
+
+def nvidia_env(text):
+    """O env do uwsm com o bloco da NVIDIA no fim; igual se já houver um GBM_BACKEND fora de comentário."""
+    if any('GBM_BACKEND' in line.split('#', 1)[0] for line in text.splitlines()):
+        return text
+    return (text.rstrip('\n')+'\n\n' if text.strip() else '')+NVIDIA_ENV
 
 
 def render(text):
@@ -163,6 +178,9 @@ def plan():
             for pattern, replacement in rules:
                 text = re.sub(pattern, lambda _: replacement, text, flags=re.M)
             files[path] = (text, path.stat().st_mode & 0o777)
+    env = HOME/UWSM_ENV
+    text, mode = files.get(env) or (read(env) or '', env.stat().st_mode & 0o777 if env.exists() else 0o644)
+    files[env] = (nvidia_env(text), mode)
     return {path: (text, mode) for path, (text, mode) in files.items()
             if read(path) != text or (path.stat().st_mode & 0o777) != mode}
 
@@ -170,7 +188,9 @@ def plan():
 def validate(path, text):
     """Reject a broken file before anything is written."""
     suffix = path.suffix
-    if suffix == '.toml':
+    if path == HOME/UWSM_ENV:
+        subprocess.run(['sh', '-n'], input=text, check=True, capture_output=True, text=True)
+    elif suffix == '.toml':
         tomllib.loads(text)
     elif suffix == '.json':
         json.loads(text)

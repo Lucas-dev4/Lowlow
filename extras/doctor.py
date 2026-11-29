@@ -203,6 +203,14 @@ def inspect(report=None):
     command('NetworkManager',['systemctl','is-active','NetworkManager'])
     command('Wayland portals',['systemctl','--user','is-active','xdg-desktop-portal.service','xdg-desktop-portal-hyprland.service'])
     command('UWSM graphical session',['systemctl','--user','is-active','graphical-session.target'])
+    try:
+        # GBM_BACKEND/EGL_PLATFORM: do ~/.config/uwsm/env, não do pacote cachyos-hypr-noctalia (docs/sem-noctalia.md, S2).
+        import menus
+        nvidia=menus.nvidia_row()
+        add({'ativo':'OK','desligado':'OK','noctalia':'WARN'}.get(nvidia['estado'],'FAIL'),'NVIDIA session environment',
+            nvidia['detalhe']+(' · '+nvidia['passo'] if nvidia['passo'] else ''))
+    except Exception as exc:
+        add('WARN','NVIDIA session environment',exc)
     command('Native screen locker',['noctalia','msg','config-get','lockscreen'])
     command('Kitty opacity',['kitty','+runpy','from kitty.config import load_config; o=load_config("'+str(Path.home()/'.config/kitty/kitty.conf')+'"); assert o.background_opacity == 0.85; print(o.background_opacity)'])
     command('Fish syntax',['fish','-n',Path.home()/'.config/fish/config.fish'])

@@ -68,9 +68,30 @@ class Install(unittest.TestCase):
         qt.parent.mkdir(parents=True)
         qt.write_text('[Appearance]\ncolor_scheme_path=/x/noctalia.conf\nicon_theme=breeze\nstyle=Fusion\n')
         changes = install.plan()
-        self.assertEqual(changes[env], ('export EDITOR=nvim\nexport XCURSOR_THEME="Adwaita"\nexport XCURSOR_SIZE=24\n', 0o600))
+        self.assertEqual(changes[env], ('export EDITOR=nvim\nexport XCURSOR_THEME="Adwaita"\nexport XCURSOR_SIZE=24\n\n'
+                                        + install.NVIDIA_ENV, 0o600))
         self.assertIn('icon_theme=Adwaita\nstyle=Fusion', changes[qt][0])
         self.assertNotIn(self.home/'.config/gtk-3.0/settings.ini', changes)  # absent files are not created
+
+    def test_uwsm_env_gets_the_nvidia_block_once_and_keeps_the_users_own(self):
+        env = self.home/'.config/uwsm/env'
+        self.assertEqual(install.plan()[env], (install.NVIDIA_ENV, 0o644))  # sem arquivo: só o bloco
+        env.parent.mkdir(parents=True)
+        env.write_text('export EDITOR=nvim\n# export GBM_BACKEND=nvidia-drm # comentado não conta\n')
+        text = install.plan()[env][0]
+        self.assertEqual(text, 'export EDITOR=nvim\n# export GBM_BACKEND=nvidia-drm # comentado não conta\n\n'+install.NVIDIA_ENV)
+        self.assertIn('[ -d /sys/module/nvidia ] && [ ! -d /sys/module/i915 ] && [ ! -d /sys/module/amdgpu ]', text)
+        install.apply(install.plan(), backups=self.home/'backups')
+        self.assertEqual((env.read_text().count('GBM_BACKEND=nvidia-drm'), env.read_text().count('EGL_PLATFORM=wayland')), (2, 1))
+        self.assertNotIn(env, install.plan())
+        env.write_text('export GBM_BACKEND=meu\n')
+        self.assertNotIn(env, install.plan())  # o GBM_BACKEND do usuário fica como está
+
+    def test_broken_uwsm_env_stops_before_any_write(self):
+        env = self.home/'.config/uwsm/env'
+        with self.assertRaises(Exception):
+            install.validate(env, 'if [ -d /x ]; then\n  export A=1\n')
+        install.validate(env, install.NVIDIA_ENV)
 
     def test_hyprland_requires_are_added_once(self):
         hypr = self.home/'.config/hypr/hyprland.lua'

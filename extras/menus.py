@@ -1183,4 +1183,5 @@ def nvidia_row():
     return row('nvidia', '—', 'Variáveis da NVIDIA na sessão', '~/.config/uwsm/env', 'S2', antes='cachyos-hypr-noctalia',
                sub=bool(mine), noc=package and not mine, off=not only_nvidia, offtext='não é só NVIDIA: não precisa',
                erro=f'GBM_BACKEND em {mine}, mas o Hyprland rodando não tem (entre de novo na sessão)' if mine and hyprland and not live else '',
-               falta='o Hyprland não tem GBM_BACKEND' if not live and hyprland else '', feito=f'GBM_BACKEND vem de {mine}')
+               falta='o Hyprland não tem GBM_BACKEND' if not live and hyprland else '', feito=f'GBM_BACKEND vem de {mine}',
+               passo='entre de novo na sessão' if mine else 'python3 scripts/install.py --apply e entre de novo na sessão')

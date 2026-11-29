@@ -1,6 +1,7 @@
 """JSON envelope and launcher behaviour of the GUI command layer."""
 # Testes dos subcomandos "lw ... --json" (o contrato entre a GUI e o Python).
 import json
+import importlib.util
 import os
 from pathlib import Path
 import signal
@@ -3045,6 +3046,24 @@ class Menus(unittest.TestCase):
         self.assertEqual(rows['brilho'], rows['brilho'] | {'estado': 'desligado', 'detalhe': 'sem backlight (monitor externo); só com ddcutil'})
         # O OSD dos MENUS ainda não existe (sessão S5): é a única linha que ainda prende o Noctalia.
         self.assertEqual((rows['osd']['estado'], info['pendentes'], info['pode_sair']), ('faltando', 1, False))
+
+    def test_funcoes_nvidia_follows_the_block_the_installer_writes(self):
+        spec = importlib.util.spec_from_file_location('lw_install_nvidia', ROOT/'scripts/install.py')
+        install = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(install)
+        _, rows = self.funcs(procs={'Hyprland': [800]}, env={'GBM_BACKEND': 'nvidia-drm'})
+        self.assertEqual((rows['nvidia']['estado'], rows['nvidia']['passo']),
+                         ('noctalia', 'python3 scripts/install.py --apply e entre de novo na sessão'))
+        (self.home/'.config/uwsm').mkdir(parents=True)
+        (self.home/'.config/uwsm/env').write_text('export TERM=xterm-kitty\n\n'+install.NVIDIA_ENV)
+        _, rows = self.funcs(procs={'Hyprland': [800]}, env={'GBM_BACKEND': 'nvidia-drm', 'EGL_PLATFORM': 'wayland'})
+        self.assertEqual((rows['nvidia']['estado'], rows['nvidia']['detalhe'], rows['nvidia']['passo']),
+                         ('ativo', 'GBM_BACKEND vem de ~/.config/uwsm/env', ''))
+        # Sem o pacote (S8): continua ativo, porque vem do arquivo do usuário.
+        _, rows = self.funcs(procs={'Hyprland': [800]}, env={'GBM_BACKEND': 'nvidia-drm'}, profile=False)
+        self.assertEqual(rows['nvidia']['estado'], 'ativo')
+        _, rows = self.funcs(procs={'Hyprland': [800]}, env={}, profile=False)
+        self.assertEqual((rows['nvidia']['estado'], rows['nvidia']['passo']), ('erro', 'entre de novo na sessão'))
 
     def test_funcoes_flags_a_substitute_that_is_there_but_broken(self):
         (self.home/'.config/hypr').mkdir(parents=True)

@@ -290,6 +290,18 @@ lw lock-restore
 
 **Gravar atalho em SHORTCUTS não pega a combinação com Super.** Enquanto grava, o LW entra num submapa vazio do Hyprland (`lw-record`) para a combinação chegar na janela. Se ele não estiver carregado, recarregue o Hyprland (`hyprctl reload`). Toda combinação precisa de Super. `Esc` cancela, e depois de 10 s ele cancela sozinho.
 
+**O doctor diz "NVIDIA session environment: ainda vem do cachyos-hypr-noctalia".** Numa máquina só com NVIDIA, o `GBM_BACKEND` e o `EGL_PLATFORM` vêm hoje do `/etc/profile.d/Hyprland.sh`, que sai junto com o Noctalia. O instalador põe o mesmo bloco (com o mesmo teste de placa) no fim do `~/.config/uwsm/env` e guarda um backup antes. Para ver o que muda e depois aplicar:
+
+```sh
+python3 scripts/install.py
+```
+
+```sh
+python3 scripts/install.py --apply
+```
+
+A linha passa a `[ OK ]` ("GBM_BACKEND vem de ~/.config/uwsm/env"). Se você já tem um `GBM_BACKEND` seu no arquivo, o instalador não mexe nele.
+
 **O doctor diz que um arquivo não bate com o repositório.** Alguém editou o arquivo instalado em vez do do projeto. Veja a diferença e reinstale:
 
 ```sh
