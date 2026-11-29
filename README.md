@@ -1,8 +1,8 @@
-# LW
+# LowLow
 
-Meu ambiente no CachyOS com Hyprland, com um app só para mandar em tudo: o **LW**.
-Ele tem sete seções: **SISTEMA** (wallpaper, cores, atalhos, bloqueio, backups), **MÚSICA** (player, rádio, biblioteca, downloads), **JOGOS** (biblioteca, backlog, horas jogadas, emuladores), **TERMINAL** (fonte, cores, prompt e saudação do kitty; animações, janelas e teclado do Hyprland), **DISPOSITIVOS** (impressora, áudio, monitores, controle, pendrive, Bluetooth e testes rápidos do hardware), **ENVIAR** (manda arquivos para uma pasta, o celular ou um servidor) e **IA** (conversa, prompts e modelos do ollama, local); as duas últimas ficam desligadas até você ligar.
-As cores de tudo (LW, terminal, barra, Neovim, tela de login) saem do wallpaper, e a fonte é JetBrains Mono em todo canto.
+Meu ambiente no CachyOS com Hyprland, com um app só pra mandar em tudo: o **LowLow**, ou `lw` pros íntimos (é o nome do comando).
+Ele tem sete seções: **SISTEMA** (wallpaper, cores, atalhos, bloqueio, backups), **MÚSICA** (player, rádio, biblioteca, downloads), **JOGOS** (biblioteca, backlog, horas jogadas, emuladores), **TERMINAL** (fonte, cores, prompt e saudação do kitty; animações, janelas e teclado do Hyprland), **DISPOSITIVOS** (impressora, áudio, monitores, controle, pendrive, Bluetooth e testes rápidos do hardware), **ENVIAR** (experimental: manda arquivos pra uma pasta, o celular ou um servidor) e **IA** (conversa, prompts e modelos do ollama, tudo local); as duas últimas vêm desligadas até você ligar.
+As cores de tudo (app, terminal, barra, Neovim, tela de login) saem do wallpaper, e a fonte é JetBrains Mono em todo canto.
 Por trás da janela tem o comando `lw`: cada botão do app é um `lw alguma-coisa --json`, então tudo também funciona pelo terminal.
 Nada aqui mexe em boot, partição, senha ou driver: é só configuração e código do usuário.
 
@@ -30,85 +30,66 @@ Nada aqui mexe em boot, partição, senha ou driver: é só configuração e có
 Os prints são gerados sem tela, com dados inventados (músicas, jogos e wallpapers de mentira). Para gerar de novo:
 
 ```sh
-python3 scripts/prints.py
+python3 ~/lowlow/scripts/prints.py
 ```
 
 ## Instalar
 
-Precisa de um CachyOS (ou Arch) com Hyprland já rodando. Primeiro o git e o Python:
+Precisa de um CachyOS (ou Arch) com Hyprland já rodando. Num terminal:
 
 ```sh
-sudo pacman -S --needed git python
+git clone https://github.com/Lucas-dev4/lowlow ~/lowlow && ~/lowlow/instalar.sh
 ```
 
-Clone o repositório:
+O `instalar.sh` faz, em ordem:
+
+1. confere se é CachyOS/Arch e se o Hyprland está instalado (e se recusa a rodar como root);
+2. mostra o mínimo que falta (git, python, lua, fish) e o `sudo pacman -S --needed …` exato, e só roda depois do seu `s`;
+3. roda o `scripts/install.py --apply`, que faz backup antes em `backups/install-*` e desfaz sozinho se algo falhar;
+4. garante o `lw` no PATH (o fish já resolve; pro bash/zsh vai uma linha no `~/.profile`, com backup);
+5. abre o `lw setup` pra você escolher os módulos e instalar o que cada um usa;
+6. lista o que fica pra fazer à mão (a tela de login, o cliamp).
+
+Pode rodar de novo quantas vezes quiser: o que já está feito ele pula. A pasta não precisa se chamar `lowlow`; o LowLow se acha pela própria localização.
+
+Quer só ver o que mudaria, sem mexer em nada?
 
 ```sh
-git clone https://github.com/Lucas-dev4/rice-minimal.git ~/Projetos/rice-minimal
+python3 ~/lowlow/scripts/install.py
 ```
 
-Entre na pasta:
+A tela de login (greeter) precisa de `sudo` e fica de fora; este comando instala o `greeter.toml` já com o seu usuário:
 
 ```sh
-cd ~/Projetos/rice-minimal
+python3 ~/lowlow/scripts/install.py --greeter | sudo install -m 644 /dev/stdin /var/lib/noctalia-greeter/greeter.toml
 ```
 
-Enquanto os módulos não chegam na `main`, use a branch deles:
-
-```sh
-git switch modulos
-```
-
-Escolha os módulos e instale os pacotes que faltam (só precisa do Python; ele mostra o `sudo pacman -S …` exato e só roda depois de você confirmar):
-
-```sh
-python3 extras/rice.py setup
-```
-
-Veja o que a instalação vai mudar, sem mexer em nada:
-
-```sh
-python3 scripts/install.py
-```
-
-Se estiver tudo certo, aplique (faz backup antes em `backups/install-*` e desfaz sozinho se algo falhar):
-
-```sh
-python3 scripts/install.py --apply
-```
-
-Depois disso o `lw` fica em `~/.local/bin`. Confira se está tudo no lugar:
-
-```sh
-lw doctor
-```
-
-A tela de login (greeter) precisa de `sudo` e fica de fora do instalador; `python3 scripts/install.py --greeter | sudo install -m 644 /dev/stdin /var/lib/noctalia-greeter/greeter.toml` instala o `greeter.toml` já com o seu usuário. O roteiro completo numa máquina limpa, com o que ainda é específico da minha, está em [docs/teste-vm.md](docs/teste-vm.md).
+O roteiro pra testar num PC limpo está em [docs/teste-pc-limpo.md](docs/teste-pc-limpo.md) (e o da VM, mais longo, em [docs/teste-vm.md](docs/teste-vm.md)).
 
 ## Testar
 
 Os testes de unidade não encostam na sessão, no som nem no seu `~/.config`:
 
 ```sh
-python3 -m unittest discover -s tests -q
+cd ~/lowlow && python3 -m unittest discover -s tests -q
 ```
 
 Teste da seção MÚSICA contra um cliamp de verdade, isolado num `HOME` temporário:
 
 ```sh
-scripts/music-check.sh
+~/lowlow/scripts/music-check.sh
 ```
 
 Conferir se os arquivos do projeto batem com a lista de integridade (os testes falham se ela estiver velha):
 
 ```sh
-python3 scripts/integrity.py --check
+python3 ~/lowlow/scripts/integrity.py --check
 ```
 
 Depois de editar um arquivo gerenciado, atualize a lista:
 
 ```sh
-python3 scripts/integrity.py
+python3 ~/lowlow/scripts/integrity.py
 ```
 
 > Os `scripts/test_*.py` mexem na sessão de verdade (Waybar, Noctalia). Só rode se souber o que está fazendo.
@@ -124,13 +105,13 @@ lw backups list
 Ver o que um backup restauraria, sem mexer em nada (troque `NOME` pelo nome da pasta):
 
 ```sh
-python3 scripts/restore.py backups/NOME
+python3 ~/lowlow/scripts/restore.py ~/lowlow/backups/NOME
 ```
 
 Restaurar de verdade (antes ele confere o backup inteiro e guarda o estado atual num backup de resgate):
 
 ```sh
-python3 scripts/restore.py backups/NOME --apply
+python3 ~/lowlow/scripts/restore.py ~/lowlow/backups/NOME --apply
 ```
 
 Voltar só a paleta anterior:
@@ -250,19 +231,19 @@ O jeito certo é editar o arquivo **do projeto** e reinstalar; editar direto o i
 Com o Neovim (no Fish, `vim` também abre ele; ele abre no modo inserção e salva sozinho; `Esc` e depois `:q` sai):
 
 ```sh
-nvim ~/Projetos/rice-minimal/config/yazi/yazi.toml
+nvim ~/lowlow/config/yazi/yazi.toml
 ```
 
 Com o nano, se preferir algo mais simples (`Ctrl+O` salva, `Ctrl+X` sai):
 
 ```sh
-nano ~/Projetos/rice-minimal/config/yazi/yazi.toml
+nano ~/lowlow/config/yazi/yazi.toml
 ```
 
 Depois de editar no projeto, aplique:
 
 ```sh
-python3 ~/Projetos/rice-minimal/scripts/install.py --apply
+python3 ~/lowlow/scripts/install.py --apply
 ```
 
 As opções do Nemo estão no dconf, não num arquivo de texto. Para ver como estão:
@@ -362,15 +343,20 @@ Um `[ WARN ]` costuma se resolver com `lw sync` (reaplica wallpaper, paleta, blo
 ## Estrutura
 
 ```
-gui/        o app LW: shell.qml, Theme.qml e as telas
+instalar.sh o instalador (confere, instala o mínimo, aplica, abre o lw setup)
+gui/        o app LowLow: shell.qml, Theme.qml e as telas
   screens/  SISTEMA     player/  MÚSICA     arcade/  JOGOS     terminal/  TERMINAL     devices/  DISPOSITIVOS     send/  ENVIAR     ai/  IA     components/
 extras/     o comando lw (rice.py, cli.py, cmd_*.py) e a lógica de cada parte
 modules/    um manifesto (module.toml) e um README por módulo
 config/     hypr, waybar, kitty, fish, nvim, yazi, nemo, cliamp, fastfetch, greeter
 scripts/    install.py, restore.py, integrity.py, session.py, prints.py, music-check.sh
 tests/      testes de unidade
-docs/       protótipos visuais, contrato de módulo, modelo de README, prints, teste na VM
+docs/       protótipos visuais, contrato de módulo, modelo de README, prints, testes em VM e PC limpo, próximas versões
 ```
+
+## O que vem depois
+
+O que ficou pra 1.1 (SERVIDOR no lugar do ENVIAR, progresso dos agentes na IA…) está em [docs/proximas.md](docs/proximas.md).
 
 ---
 
