@@ -34,16 +34,16 @@ Ele só usa a biblioteca padrão do Python, então tem que abrir mesmo sem nenhu
 | Tempo | Faça | Tem que acontecer |
 |---|---|---|
 | 0:00 | abrir | moldura `LW SETUP`; uma lista só: `[x] SISTEMA fixo` e, embaixo, as dependências dele (recuadas), depois `[x] MÚSICA` com as dele, e assim por diante; a primeira linha destacada na largura toda; no rodapé o mapa das teclas e `Marcados (N): …` com as obrigatórias que faltam |
-| 0:15 | `Espaço` em SISTEMA | aviso `SISTEMA é fixo`, nada muda |
-| 0:25 | `s` até JOGOS, `Espaço` | vira `[ ] JOGOS`, as dependências dele somem de `Marcados`, e aparece `vale na próxima abertura do LW`; `cat ~/.config/lw/config.toml` (noutro terminal) mostra `games = false` |
-| 0:40 | `Espaço` de novo | volta `[x] JOGOS`, com as obrigatórias que faltam marcadas de novo |
-| 0:50 | `w` até uma opcional que falta em SISTEMA (ex.: `wl-copy`), `Espaço` | ganha `[x]` e entra em `Marcados` |
+| 0:15 | `e` em SISTEMA | aviso `SISTEMA é fixo`, nada muda |
+| 0:25 | `s` até JOGOS, `e` | vira `[ ] JOGOS`, as dependências dele somem de `Marcados`, e aparece `vale na próxima abertura do LW`; `cat ~/.config/lw/config.toml` (noutro terminal) mostra `games = false` |
+| 0:40 | `e` de novo (ou `Espaço`: também marca) | volta `[x] JOGOS`, com as obrigatórias que faltam marcadas de novo |
+| 0:50 | `w` até uma opcional que falta em SISTEMA (ex.: `wl-copy`), `e` | ganha `[x]` e entra em `Marcados` |
 | 1:05 | `↑`/`↓` | andam igual a `w`/`s`; a lista rola se não couber |
 | 1:15 | `i` | tela `CONFIRMAR INSTALAÇÃO` com a lista dos pacotes de **todos** os módulos marcados, um `sudo pacman -S --needed …` (e um `paru`/`yay`, se houver AUR), e `Cancelar` selecionado |
 | 1:30 | `Enter` (em Cancelar) | volta com `instalação cancelada · nada foi instalado`; nada rodou |
 | 1:40 | `i`, `s`, `Enter` (Confirmar) | sai do curses; o pacman roda no terminal e pede a senha uma vez; ao fim, `Enter volta ao lw setup` |
 | 2:20 | `Enter` | de volta à TUI, `[ OK ] instalado`; o que foi instalado aparece como `OK` |
-| 2:30 | `s` até `cliamp` (em MÚSICA) | aparece como `falta` **sem caixa**, com o caminho manual; `Espaço` nele mostra esse caminho em vez de marcar |
+| 2:30 | `s` até `cliamp` (em MÚSICA) | aparece como `falta` **sem caixa**, com o caminho manual; `e` nele mostra esse caminho em vez de marcar |
 | 2:45 | `q` | sai sem erro, o terminal volta normal |
 
 Anote também:

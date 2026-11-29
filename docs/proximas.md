@@ -11,6 +11,26 @@ O que fica para depois do lançamento. Em cima, o plano da 1.1; embaixo, as deci
 - **`scripts/restore.py` em pt-BR.** Só o `install.py` e o `instalar.sh` foram traduzidos na sessão 12; o `restore.py` ainda fala inglês ("Run again with --apply to restore…").
 - **Branch padrão no GitHub.** O `git clone` do README pega a branch padrão: ela precisa ter o `instalar.sh` (hoje o trabalho está em `noite`/`modulos`).
 
+## 2026-11-29 (corrija o que quebrou na VM)
+
+O teste numa VM com CachyOS + Hyprland limpos achou 8 problemas; os 8 foram corrigidos com testes (commits `fix(lw)`/`feat(lw)` de 2026-11-29 na `modulos`).
+
+### Decidido sem confirmar
+
+- **A Waybar que "morria" na instalação: causa deduzida do código, não reproduzida.** O CachyOS limpo não abre Waybar: a barra é a do Noctalia, que o `install.py` desliga na hora (`rice-bar.toml` + `noctalia msg config-reload`). O supervisor (`session.py`) só subia no próximo login, pelo autostart. Agora o `install.py --apply` o sobe no fim (`systemctl --user start 'app-rice\x2dminimal@autostart.service'`; sem a unidade, abre o `session.py` à parte) e o `instalar.sh` repete no fim com `install.py --waybar`. **Confirmar na próxima VM** que a barra volta sem relogar.
+- **O `instalar.sh` só confere o `python3` antes do manifesto**, porque é ele que lê o `module.toml`; o resto (git, lua, fish incluídos) vem das obrigatórias de SISTEMA. Pede só as de SISTEMA: os outros módulos ficam para o `lw setup`.
+- **Pacote do manifesto que o `pacman -Si` não acha vai para o AUR** (o matugen e o waypaper no Arch puro), em vez de pôr `aur` à mão no manifesto. Sem `paru`/`yay`, o `instalar.sh` lista o que falta e segue com o resto.
+- **A troca de editor do `lw setup` saiu do `e` para o `t`**, porque o `e` passou a marcar a linha.
+- **Desligar um módulo desmarca as dependências dele**, menos as que outro módulo ligado também pede; religar marca de novo só as obrigatórias.
+- **A pasta de exemplo do VSCode ganhou `compile_flags.txt` e `LEIA-ME.txt`**, além do pedido (hello.c, hello.cpp, `.vscode/settings.json` e `tasks.json`). `Ctrl+Shift+B` compila o arquivo aberto com `-std=c17`/`-std=c++20 -Wall -Wextra -g` e roda.
+- **`xdg:NOME` sem a linha no `user-dirs.dirs` vira o nome em inglês** (`~/Music`, `~/Pictures`), como o `xdg-user-dirs` faz sem tradução; o `xdg-user-dir` responderia `$HOME`, que não serve de pasta de músicas.
+
+### Achado e não mexido
+
+- **O `default-wallpaper.png` não existe numa máquina nova:** o Waypaper novo aponta para `<Imagens>/Wallpapers/default-wallpaper.png` e a pasta é criada vazia, então o doctor continua com `FAIL` em "Wallpaper reference" até a pessoa pôr uma imagem (já estava em `docs/teste-vm.md`).
+- **A extensão clangd não foi testada de verdade**: os testes usam um `code` falso. Conferir na VM que o `code --install-extension llvm-vs-code-extensions.vscode-clangd` acha a extensão no Open VSX.
+- **O `lw setup` lê as dependências de todos os módulos de uma vez** (`lw modules batch`); numa máquina lenta a abertura pode demorar um pouco mais que antes (o `fc-list` e o `pacman -Qq` dos conflitos rodam por dependência).
+
 ## Noite de 2026-11-28 (sessão 13, PKGBUILD lowlow-git)
 
 ### Decidido sem confirmar
@@ -31,7 +51,7 @@ O que fica para depois do lançamento. Em cima, o plano da 1.1; embaixo, as deci
 ### Decidido sem confirmar
 
 - **Pastas de estado e arquivos instalados ficaram com `rice-minimal`** (ver 1.1). O nome sai de README, docs, mensagens, User-Agent (`lowlow-lw-music/1.0`) e dos caminhos do autor nas configs (`/home/lucas/lowlow`); o `install.py` reescreve o nome novo e o antigo para a pasta do clone, qualquer que seja.
-- **O "mínimo" do `instalar.sh` é git, python, lua (o `luac` confere as configs do Hyprland) e fish** (o `install.py` confere os `.fish` com ele). O resto é por módulo, no `lw setup`. O Hyprland não é instalado pelo `instalar.sh`: sem ele, para com o comando.
+- **O `instalar.sh` instala as obrigatórias de SISTEMA do manifesto** (desde 2026-11-29; antes era uma lista própria, git, python, lua e fish). O resto é por módulo, no `lw setup`. O Hyprland não é instalado pelo `instalar.sh`: sem ele, para com o comando.
 - **PATH**: o fish já põe `~/.local/bin`; para bash/zsh o `instalar.sh` acrescenta uma linha marcada ao `~/.profile` (uma vez só, backup em `backups/instalar-*`). Não mexo em `.bashrc`/`.zshrc`.
 - **O `lw setup` só abre com terminal** (entrada e saída num tty); sem, o `instalar.sh` só diz para rodar. `--sem-setup` pula; `-s`/`--sim` responde sim.
 - **Nomes internos que continuam**: `rice.py`, o apelido `rice`, `rice-integration.lua`, a paleta `RiceMinimal` do Noctalia, as abas do app escritas "LW".
@@ -85,7 +105,7 @@ O que fica para depois do lançamento. Em cima, o plano da 1.1; embaixo, as deci
 
 ### Decidido
 
-- **Teclas do `lw setup`:** painel dos módulos e mini painel das dependências (`Tab` troca); `Espaço` liga/desliga ou marca; `i` instala o que está marcado (as obrigatórias que faltam já vêm marcadas). Textos e mapa das teclas em pt-BR, diferente da TUI do `lw`, que é em inglês.
+- **Teclas do `lw setup`** (refeitas em 2026-11-29): uma lista só; `w`/`s` e setas andam, `e` (ou `Espaço`) marca, `t` troca o editor, `i` instala o marcado em lote. Textos e mapa das teclas em pt-BR, diferente da TUI do `lw`, que é em inglês.
 - **Instalada = o programa existe** (mesma checagem do `lw doctor`), não `pacman -Q`.
 
 ### Achado e não mexido
@@ -106,7 +126,6 @@ O que fica para depois do lançamento. Em cima, o plano da 1.1; embaixo, as deci
 ### Achado e não mexido
 
 - **Textos em inglês nos programas:** as linhas do `lw doctor` (`Waybar active`, `Kitty opacity`…), os menus da TUI do `lw` (`COLOR PALETTE`, `Restore previous palette`), as dicas de algumas telas (`move`, `apply`, `search`) e `wallpapers --help`. Os READMEs mostram como o programa imprime hoje.
-- **A sugestão do doctor** ainda diz `run rice sync` (`[ WARN ] Neovim colors`). Funciona (o `rice` é apelido), mas o nome atual é `lw sync`.
 
 ## Noite de 2026-11-26 (sessão 7C, Neovim com vim.pack e escolha de editor)
 

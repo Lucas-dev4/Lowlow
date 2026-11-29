@@ -256,7 +256,7 @@ Obrigatórias (valem também para o núcleo do LW):
 sudo pacman -S --needed quickshell hyprland noctalia matugen waypaper kitty fish lua python-pillow ttf-jetbrains-mono-nerd waybar
 ```
 
-E as do editor escolhido no `lw setup` (tecla `e`). Com Neovim, o padrão (o `git` baixa os plugins):
+E as do editor escolhido no `lw setup` (tecla `t`). Com Neovim, o padrão (o `git` baixa os plugins):
 
 ```sh
 sudo pacman -S --needed neovim git

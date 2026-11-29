@@ -1,5 +1,6 @@
 # Testes da TUI do "lw setup" (extras/setup_tui.py): tela de curses falsa, lw falso, nada é instalado.
-# Uma lista só (módulos e, embaixo, as dependências): w/s e setas andam, Espaço marca, i instala em lote.
+# Uma lista só (módulos e, embaixo, as dependências): w/s e setas andam, e (ou Espaço) marca, t troca o editor,
+# i instala em lote.
 import curses
 import os
 from pathlib import Path
@@ -15,7 +16,7 @@ import setup_tui  # noqa: E402
 import ui  # noqa: E402
 
 DOWN, UP, TAB, SPACE, ENTER = curses.KEY_DOWN, curses.KEY_UP, 9, ord(' '), 10
-W, S = ord('w'), ord('s')
+W, S, E, T = ord('w'), ord('s'), ord('e'), ord('t')
 
 
 class Screen:
@@ -130,17 +131,25 @@ class Tui(unittest.TestCase):
         self.assertIn('>           OK    gio', self.run_keys(UP))
         self.assertIn('> [x] SISTEMA', self.run_keys(S, W))
 
+    def test_e_marks_space_too_and_the_footer_shows_e(self):
+        self.assertIn('[x] falta cava', self.run_keys(*[S] * 6, E))
+        self.assertIn('[x] falta cava', self.run_keys(*[S] * 6, SPACE))
+        self.assertIn('e marca/desmarca', setup_tui.KEYS)
+        self.assertIn('t editor', setup_tui.KEYS)
+        self.assertNotIn('Espaço', setup_tui.KEYS)
+        self.assertFalse([c for c in self.lw.calls if c[0] == 'editor' and c[1] == 'set'])  # e não troca o editor
+
     def test_tab_does_nothing(self):
         self.run_keys(TAB, TAB)
         self.assertEqual((self.setup.row, self.setup.marks), (0, {'libpulse', 'matugen'}))
 
     def test_space_on_the_system_says_it_is_fixed(self):
-        text = self.run_keys(SPACE)
+        text = self.run_keys(E)
         self.assertIn('SISTEMA é fixo', text)
         self.assertFalse([c for c in self.lw.calls if c[1] in ('enable', 'disable')])
 
     def test_space_on_a_module_turns_it_off_and_unmarks_its_deps_and_back_marks_the_required(self):
-        text = self.run_keys(S, S, S, S, S, S, SPACE, W, W, W, SPACE)  # marca cava, depois desliga MÚSICA
+        text = self.run_keys(S, S, S, S, S, S, E, W, W, W, E)  # marca cava, depois desliga MÚSICA
         self.assertIn(('modules', 'disable', 'music'), self.lw.calls)
         self.assertIn('[ ] MÚSICA', text)
         self.assertEqual(self.setup.marks, {'matugen'})
@@ -149,17 +158,17 @@ class Tui(unittest.TestCase):
         self.assertEqual(self.setup.marks, {'matugen', 'libpulse'})  # só as obrigatórias voltam
 
     def test_space_on_a_dependency_marks_and_unmarks_it(self):
-        text = self.run_keys(*[S] * 6, SPACE)
+        text = self.run_keys(*[S] * 6, E)
         self.assertIn('[x] falta cava', text)
         self.assertEqual(self.setup.marks, {'cava', 'libpulse', 'matugen'})
-        self.run_keys(*[S] * 5, SPACE)
+        self.run_keys(*[S] * 5, E)
         self.assertEqual(self.setup.marks, {'matugen'})
 
     def test_what_has_no_package_is_installed_or_conflicts_is_not_marked(self):
-        self.assertIn('cliamp: ver o README', self.run_keys(*[S] * 4, SPACE))
-        self.assertIn('gio já está instalada', self.run_keys(W, SPACE))
+        self.assertIn('cliamp: ver o README', self.run_keys(*[S] * 4, E))
+        self.assertIn('gio já está instalada', self.run_keys(W, E))
         self.lw.deps['music'].append(dict(dep('qs', 'quickshell'), conflict='noctalia-qs instalado, que conflita com quickshell'))
-        text = self.run_keys(W, SPACE)
+        text = self.run_keys(W, E)
         self.assertIn('conflito qs · noctalia-qs instalado', text)
         self.assertNotIn('[ ] conflito', text)
         self.assertIn('qs: noctalia-qs instalado', text)
@@ -173,7 +182,7 @@ class Tui(unittest.TestCase):
             screens.append(this.screen.text())
             return answer
         with patch.object(setup_tui.Setup, 'confirm', seen):
-            self.run_keys(*[S] * 6, SPACE, ord('i'), S, ENTER)
+            self.run_keys(*[S] * 6, E, ord('i'), S, ENTER)
         self.assertIn('3 pacotes: cava libpulse matugen', screens[0])
         self.assertIn('sudo pacman -S --needed cava libpulse matugen', screens[0])
         self.assertIn('O sudo pede a sua senha', screens[0])
@@ -191,7 +200,7 @@ class Tui(unittest.TestCase):
         self.assertEqual(self.launched, [])
 
     def test_nothing_marked_installs_nothing(self):
-        text = self.run_keys(S, S, SPACE, S, S, S, SPACE, ord('i'))
+        text = self.run_keys(S, S, E, S, S, S, E, ord('i'))
         self.assertIn('nada marcado', text)
         self.assertEqual(self.launched, [])
 
@@ -201,19 +210,19 @@ class Tui(unittest.TestCase):
 
     def test_e_switches_the_editor_and_the_system_deps_follow(self):
         self.assertIn('EDITOR  (•) Neovim  ( ) VSCode', self.run_keys())
-        text = self.run_keys(ord('e'))
+        text = self.run_keys(T)
         self.assertIn(('editor', 'set', 'vscode'), self.lw.calls)
         self.assertIn('( ) Neovim  (•) VSCode', text)
         self.assertIn('editor: VSCode', text)
         self.assertIn('[x] falta code', text)
         self.assertEqual(self.setup.marks, {'code', 'libpulse'})  # o matugen saiu da lista: desmarcado
-        self.assertIn('(•) Neovim  ( ) VSCode', self.run_keys(ord('e')))
+        self.assertIn('(•) Neovim  ( ) VSCode', self.run_keys(T))
         self.assertEqual(self.lw.editor, 'neovim')
 
     def test_an_old_lw_without_editor_hides_the_line(self):
         self.lw.__class__ = type('Old', (FakeLw,), {'__call__': lambda self, *argv: {'ok': False, 'error': {'message': 'x'}}
                                                      if argv[0] == 'editor' else FakeLw.__call__(self, *argv)})
-        text = self.run_keys(ord('e'))
+        text = self.run_keys(T)
         self.assertNotIn('EDITOR', text)
         self.assertIn('este lw não tem a escolha de editor', text)
 

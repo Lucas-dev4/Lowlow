@@ -1,5 +1,5 @@
 {
-  "README.md": "07fafae660ea9dacefd653f110193fdee8da0da8092e451660c5c8391dc88701",
+  "README.md": "38f5f803088ebb08618a635840c6ed355c929df3f98cfef792116debeb8938d1",
   "config/autostart/rice-minimal.desktop": "ee6e325fff15b2f19157b2bcb5c092cc9fb205c528b0ac68d61a4ef0a997aa35",
   "config/cliamp/config.toml": "b7411892f51694364881d0e9be4c590bab6787108215ebbc504fb4b81d2e3f2e",
   "config/fastfetch/config.jsonc": "548e76a29ea67501f11c38dce97279fafee1cea0d1c734cfcd8dedc0bf308f03",
@@ -44,7 +44,7 @@
   "extras/radio.py": "42bcae0fcdf675aefb89f6fabf280fa13b2f1c21ffd5fb9483328abf9e27a261",
   "extras/rice.py": "ae6b602987afc76e8065d0092036e076315beece7bc9e6c6422ba20b81cc44d0",
   "extras/settings.py": "f5b5fae0c7c3f3eff9c97c383e0d95ad37b54ee09fff315d5dd5990f487c27e8",
-  "extras/setup_tui.py": "932e08e5fe0bbfc98826d166059e133e8799880238c6da8f30dc46b7e1005c02",
+  "extras/setup_tui.py": "ffa9b3bb6090a682de491e0ac2b7a11b5e4788e6bf06462d3064d0bb19396b85",
   "extras/shortcuts.py": "d021af6b63d126adea353adb354bb8fc8c707b7e1feea6c923b13865807be3ea",
   "extras/supers/README.md": "a975787641ddf4e881f7bb92dd35bb0282984241e776fa1ecc2fe5f6c4577b1d",
   "extras/supers/Supers": "e74f32916ff0ab8b4018b1b20a86873c3a2d033f81945f8c43d33cce7282fb67",

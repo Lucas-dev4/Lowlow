@@ -1,9 +1,9 @@
 """lw setup: escolher os módulos e instalar o que falta, para quem acabou de baixar o LW."""
 # setup_tui.py — a TUI do "lw setup", em curses, com as peças de ui.py (mesma moldura e destaque do "lw").
 # Uma tela só: uma lista com cada módulo e, embaixo dele, as dependências. w/s (ou as setas) andam,
-# Espaço marca/desmarca a linha: num módulo, liga ou desliga (SISTEMA é fixo) e marca ou desmarca as
+# e (ou Espaço) marca/desmarca a linha: num módulo, liga ou desliga (SISTEMA é fixo) e marca ou desmarca as
 # obrigatórias que faltam; numa dependência, marca ou desmarca o pacote. i instala tudo o que está marcado
-# de uma vez (um sudo pacman e um paru/yay), e com o editor troca entre Neovim e VSCode.
+# de uma vez (um sudo pacman e um paru/yay), e t troca o editor entre Neovim e VSCode.
 # Não tem lógica: tudo é "lw modules … --json" ou "lw editor … --json". Instalar só roda depois de
 # confirmar, fora do curses, para o sudo pedir a senha no terminal.
 import curses
@@ -14,7 +14,7 @@ import sys
 import ui
 
 RICE = Path(__file__).resolve().parent/'rice.py'
-KEYS = 'w/s ↑↓ mover  Espaço marca/desmarca  e editor  i instalar marcados  q sair'
+KEYS = 'w/s ↑↓ mover  e marca/desmarca  t editor  i instalar marcados  q sair'
 UP = (curses.KEY_UP, ord('w'), ord('W'), ord('k'))
 DOWN = (curses.KEY_DOWN, ord('s'), ord('S'), ord('j'))
 
@@ -139,7 +139,7 @@ class Setup:
     def install(self):
         """Tudo o que está marcado, de uma vez: mostra a lista e os comandos e só roda com Confirmar."""
         if not self.marks:
-            self.message = 'nada marcado · Espaço marca a linha selecionada'
+            self.message = 'nada marcado · e marca a linha selecionada'
             return
         result = self.run(*picks(['modules', 'batch'], self.marks))
         if not result.get('ok'):
@@ -225,11 +225,11 @@ class Setup:
             if key in UP + DOWN and self.lines:
                 self.row = (self.row + (-1 if key in UP else 1)) % len(self.lines)
                 self.message = ''
-            elif key == ord(' '):
+            elif key in (ord('e'), ord('E'), ord(' ')):
                 self.toggle()
             elif key in (ord('i'), ord('I')):
                 self.install()
-            elif key in (ord('e'), ord('E')):
+            elif key in (ord('t'), ord('T')):
                 self.toggle_editor()
             elif key == curses.KEY_RESIZE:
                 self.screen.erase()

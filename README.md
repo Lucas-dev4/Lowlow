@@ -274,8 +274,8 @@ lw setup
 ```
 
 - `w`/`s` (ou `↑`/`↓`) andam pela lista; a linha selecionada fica destacada na largura toda.
-- `Espaço` marca ou desmarca a linha: num módulo, liga ou desliga (SISTEMA é fixo) e marca as obrigatórias que faltam; numa dependência, marca o pacote. As obrigatórias dos módulos ligados já vêm marcadas.
-- `e` troca o editor entre Neovim (o padrão) e VSCode; as dependências de SISTEMA passam a ser as dele. A config do Neovim está em [config/nvim/README.md](config/nvim/README.md).
+- `e` (ou `Espaço`) marca ou desmarca a linha: num módulo, liga ou desliga (SISTEMA é fixo) e marca as obrigatórias que faltam; numa dependência, marca o pacote. As obrigatórias dos módulos ligados já vêm marcadas.
+- `t` troca o editor entre Neovim (o padrão) e VSCode; as dependências de SISTEMA passam a ser as dele. A config do Neovim está em [config/nvim/README.md](config/nvim/README.md).
 - `i` instala tudo o que está marcado, de todos os módulos, de uma vez: mostra a lista dos pacotes e os comandos exatos (um `sudo pacman -S --needed …` com tudo do repositório e um `paru`/`yay -S --needed …` com tudo do AUR; sem `paru` nem `yay`, só lista o que falta) e roda depois de uma confirmação. A senha é pedida no próprio terminal.
 - Com o VSCode, a instalação termina deixando ele pronto para C e C++: a extensão clangd (do Open VSX) e a pasta de exemplo `vscode/` nos seus Documentos.
 - `q` sai.
