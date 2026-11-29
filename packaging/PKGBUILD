@@ -1,0 +1,94 @@
+# PKGBUILD do lowlow-git — o LowLow (comando lw) a partir do branch padrão do GitHub.
+# O pacote põe a árvore em /usr/share/lowlow e o comando lowlow-instalar; cada usuário roda o
+# lowlow-instalar, que copia a árvore para ~/.local/share/lowlow (o LW grava backups/ na própria pasta)
+# e roda o instalar.sh de lá. As dependências seguem os manifestos (modules/*/module.toml), e o
+# tests/test_pacote.py confere: obrigatórias de SISTEMA em depends, o resto em optdepends, nada dos conflicts.
+# Maintainer: Lucas-dev4
+pkgname=lowlow-git
+pkgver=r0.0000000
+pkgrel=1
+pkgdesc='LowLow: ambiente Hyprland com o app de controle lw (sistema, música, jogos, terminal, dispositivos)'
+arch=('any')
+url='https://github.com/Lucas-dev4/lowlow'
+license=('unknown')
+# O mínimo do instalar.sh (python, git, lua, fish) e as obrigatórias do módulo SISTEMA.
+# quickshell: o noctalia-qs, que o manifesto lista como conflito, tem provides=quickshell e também serve.
+depends=(
+    'python'
+    'git'
+    'lua'
+    'fish'
+    'quickshell'
+    'hyprland'
+    'matugen'
+    'waypaper'
+    'kitty'
+    'python-pillow'
+    'ttf-jetbrains-mono-nerd'
+)
+makedepends=('git')
+# Por módulo. noctalia fica aqui porque quem usa o noctalia-shell (outro shell) não deve ganhar os dois.
+optdepends=(
+    'noctalia: SISTEMA — troca o wallpaper, bloqueia a tela e recebe o tema (não instale com o noctalia-shell)'
+    'neovim: SISTEMA — o editor neovim do lw setup (padrão)'
+    'code: SISTEMA — o editor vscode do lw setup'
+    'waybar: SISTEMA — a barra com as cores do tema'
+    'wireplumber: MÚSICA (obrigatório) — o volume do sistema; SISTEMA — a checagem de áudio do doctor'
+    'libpulse: MÚSICA (obrigatório) — aviso de volume e formato da saída; DISPOSITIVOS — saídas e microfones'
+    'wl-clipboard: SISTEMA, IA — copiar cor, comando e código'
+    'zenity: MÚSICA, JOGOS, TERMINAL, ENVIAR, IA — escolher arquivos'
+    'cava: MÚSICA — o visualizador'
+    'ffmpeg: MÚSICA — tags, formato da faixa e conversão dos downloads'
+    'yt-dlp: MÚSICA — busca e download na tela ONLINE'
+    'playerctl: MÚSICA — a capa da faixa'
+    'glib2: MÚSICA — manda para a lixeira o arquivo antigo ao gravar tags'
+    'wine: JOGOS — jogos de Windows sem Proton'
+    'umu-launcher: JOGOS — jogos de Windows com o Proton-GE'
+    'steam: JOGOS — os jogos da Steam'
+    'gamemode: JOGOS — a opção gamemode da ficha'
+    'mangohud: JOGOS — a opção mangohud da ficha'
+    'gamescope: JOGOS — as opções gamescope e fsr da ficha'
+    'retroarch: JOGOS — ROMs de NES, SNES, Mega Drive, Game Boy, N64, DS e PS1'
+    'dolphin-emu: JOGOS — ROMs de GameCube e Wii'
+    'ppsspp: JOGOS — ROMs de PSP'
+    'ryujinx: JOGOS — ROMs de Switch'
+    'pciutils: JOGOS, DISPOSITIVOS — a placa de vídeo'
+    'fastfetch: TERMINAL — a saudação fastfetch'
+    'pokemon-colorscripts-git: TERMINAL — a saudação pokémon aleatório'
+    'fortune-mod: TERMINAL — a frase da saudação frase + vaca'
+    'cowsay: TERMINAL — a vaca da saudação frase + vaca'
+    'cbonsai: TERMINAL — a saudação bonsai'
+    'cups: DISPOSITIVOS — a impressora'
+    'alsa-utils: DISPOSITIVOS — os sons do teste esquerda/direita'
+    'udisks2: DISPOSITIVOS — montar e ejetar o pendrive'
+    'bluez-utils: DISPOSITIVOS — a aba BLUETOOTH e o lw bt'
+    'sysbench: DISPOSITIVOS — os testes de CPU e RAM'
+    'fio: DISPOSITIVOS — o teste de disco'
+    'vkmark: DISPOSITIVOS — o teste de GPU'
+    'iperf3: DISPOSITIVOS — o teste de rede'
+    'smartmontools: DISPOSITIVOS — a saúde dos discos'
+    'btop: DISPOSITIVOS — o monitor completo da aba HARDWARE'
+    'nvidia-utils: DISPOSITIVOS — temperatura e uso da placa NVIDIA'
+    'kdeconnect: ENVIAR — o celular'
+    'rsync: ENVIAR — os destinos de servidor'
+    'ollama: IA — o servidor dos modelos (ou ollama-cuda, ollama-rocm)'
+)
+provides=('lowlow')
+conflicts=('lowlow')
+install=lowlow-git.install
+source=('lowlow::git+https://github.com/Lucas-dev4/lowlow.git'
+        'lowlow-instalar')
+sha256sums=('SKIP'
+            'SKIP')
+
+pkgver() {
+    cd lowlow
+    printf 'r%s.%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+package() {
+    # Só o que o git acompanha: sem backups/, referencias/ nem arquivos locais.
+    install -d "$pkgdir/usr/share/lowlow"
+    git -C lowlow -c tar.umask=0022 archive --format=tar HEAD | tar -x -C "$pkgdir/usr/share/lowlow"
+    install -Dm755 lowlow-instalar "$pkgdir/usr/bin/lowlow-instalar"
+}

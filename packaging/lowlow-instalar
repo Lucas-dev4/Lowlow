@@ -1,0 +1,32 @@
+#!/bin/sh
+# lowlow-instalar — leva o LowLow do pacote (/usr/share/lowlow) para a pasta do usuário e roda o instalar.sh.
+# O LW grava backups/ na própria pasta, por isso ele roda de ~/.local/share/lowlow e não de /usr/share.
+# Em cada rodada: apaga só os arquivos que ele mesmo copiou antes e que sumiram da versão nova (nunca backups/),
+# copia a árvore por cima e passa as opções adiante (lowlow-instalar --sim, --sem-setup, --ajuda).
+set -eu
+
+ORIGEM=${LOWLOW_ORIGEM:-/usr/share/lowlow}
+DESTINO=${XDG_DATA_HOME:-$HOME/.local/share}/lowlow
+LISTA=$DESTINO/.lowlow-arquivos
+
+[ "$(id -u)" != 0 ] || { echo 'lowlow-instalar: rode como o seu usuário, sem sudo.' >&2; exit 1; }
+[ -x "$ORIGEM/instalar.sh" ] || { echo "lowlow-instalar: não achei $ORIGEM/instalar.sh (o pacote lowlow-git está instalado?)" >&2; exit 1; }
+
+mkdir -p "$DESTINO"
+NOVA=$(mktemp "$DESTINO/.lowlow-arquivos.XXXXXX")
+trap 'rm -f "$NOVA"' EXIT
+(cd "$ORIGEM" && find . -type f -o -type l) | LC_ALL=C sort > "$NOVA"
+
+if [ -f "$LISTA" ]; then
+    LC_ALL=C comm -23 "$LISTA" "$NOVA" | while IFS= read -r arquivo; do
+        case $arquivo in ./backups/*|*/../*) continue ;; esac
+        rm -f -- "$DESTINO/$arquivo"
+    done
+fi
+
+cp -R --preserve=mode,timestamps --remove-destination "$ORIGEM/." "$DESTINO/"
+chmod -R u+w "$DESTINO"   # a cópia é do usuário, mesmo vinda de arquivos só de leitura
+mv -f "$NOVA" "$LISTA"
+trap - EXIT
+echo "LowLow copiado para $DESTINO"
+exec "$DESTINO/instalar.sh" "$@"

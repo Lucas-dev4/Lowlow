@@ -1,0 +1,11 @@
+# lowlow-git.install — o aviso do pacman depois de instalar ou atualizar o lowlow-git.
+post_install() {
+    echo '==> LowLow instalado em /usr/share/lowlow.'
+    echo '    Como o seu usuário (sem sudo), rode: lowlow-instalar'
+    echo '    Ele copia o LowLow para ~/.local/share/lowlow, faz backup das suas configs e põe o lw no PATH.'
+    echo '    O player da MÚSICA (cliamp) fica fora dos repositórios: veja modules/music/README.md.'
+}
+
+post_upgrade() {
+    echo '==> LowLow atualizado. Rode lowlow-instalar de novo (como o seu usuário) para levar a versão nova.'
+}
