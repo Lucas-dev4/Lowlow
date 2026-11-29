@@ -2,6 +2,8 @@
 
 Arrasta qualquer arquivo para a janela e ele vai para onde você escolheu: uma pasta (no computador ou num samba já montado), o celular pelo KDE Connect ou um servidor pelo rsync. O que o celular manda cai numa pasta sua.
 
+> **Experimental — vira SERVIDOR na 1.1.** As telas e os comandos podem mudar de nome e de jeito até lá.
+
 Vem desligado. Para ligar:
 
 ```sh

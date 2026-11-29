@@ -1,5 +1,5 @@
 {
-  "README.md": "28b91c6b36d2708a0bf3b209418c8e3e8564473e986e9753d9db3e4ddae2cc97",
+  "README.md": "8df7dd8c334359e589efb363ca744aa9d470ca6ac9722408f0861f4770a9a687",
   "config/autostart/rice-minimal.desktop": "c592575a7c2e736e66bd76410b9c52775b8190c7a69f9b9369efbf593d9477d4",
   "config/cliamp/config.toml": "b7411892f51694364881d0e9be4c590bab6787108215ebbc504fb4b81d2e3f2e",
   "config/fastfetch/config.jsonc": "548e76a29ea67501f11c38dce97279fafee1cea0d1c734cfcd8dedc0bf308f03",
@@ -131,7 +131,7 @@
   "modules/devices/module.toml": "4a09186eb185d8babf70b0cd12dbfc27e619f79dc225a77535f553301176347a",
   "modules/games/module.toml": "9e1587c87ef860ada8d9a435cc27a4f7e8a2bdcd4ea9460989b2e90b53b4dc70",
   "modules/music/module.toml": "594918f63e339a6858131a449c517f91fb4ac3714afebc8b0fe7ea4571cd94f2",
-  "modules/send/module.toml": "130a03f2a394ec067236cea743157befa303956f04f98c8a81b4e44a91746093",
+  "modules/send/module.toml": "61209bb0e2a20d4b3cc297044cc8e3a5944e4d8c6ac694471ee0cc3c0ef4ff60",
   "modules/system/module.toml": "29543c0c7830072b10de2e50f273c07b0abd93482d89ce50d897b76d8eb61dec",
   "modules/terminal/module.toml": "8e193ad1020a59ecd7e250b083c549461f3756397839fbd074ba1c7c351b01dc",
   "scripts/install.py": "60a9a9905af9ab5cb6101b00db3b99a638d15e7d0916e0db426f2a8c0f32b83c",

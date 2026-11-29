@@ -1,11 +1,13 @@
 # Manifesto do módulo ENVIAR (contrato em docs/modulos.md).
 # Arrasta qualquer arquivo e manda para uma pasta (local ou samba montado), o celular (KDE Connect)
 # ou um servidor (rsync); o que chega do celular cai numa pasta escolhida.
+# Experimental — vira SERVIDOR na 1.1. Por isso nasce desligado; a marca vai na description,
+# que o lw setup e o lw modules list mostram (o contrato não tem campo próprio para isso).
 id = "send"
 name = "ENVIAR"
-description = "Manda arquivos para uma pasta, o celular (KDE Connect) ou um servidor (rsync)."
+description = "Experimental — vira SERVIDOR na 1.1. Manda arquivos para uma pasta, o celular (KDE Connect) ou um servidor (rsync)."
 order = 60
-default = false                 # novo: só aparece para quem ligar (lw modules enable enviar)
+default = false                 # experimental: só aparece para quem ligar (lw modules enable enviar)
 required = false
 
 [gui]

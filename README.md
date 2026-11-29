@@ -168,7 +168,7 @@ O código do projeto nunca é restaurado por esses comandos: para isso use o git
 | [JOGOS](modules/games/README.md) | `Super+G` | biblioteca da Steam, Wine/Proton, Hydra e emuladores, backlog, horas e recomendações |
 | [TERMINAL](modules/terminal/README.md) | `lw terminal` | fonte, cores, prompt, fastfetch e saudação do kitty; animações, janelas e input do Hyprland, ao vivo e gravados com `w` |
 | [DISPOSITIVOS](modules/devices/README.md) | `lw devices` | impressora, áudio, monitores, controle e pendrive; Bluetooth; testes rápidos de CPU, GPU, RAM, disco e rede com histórico |
-| [ENVIAR](modules/send/README.md) | `lw enviar` | arrasta um arquivo e manda para uma pasta (local ou samba montado), o celular (KDE Connect) ou um servidor (rsync); o que o celular manda cai numa pasta escolhida |
+| [ENVIAR](modules/send/README.md) | `lw enviar` | **experimental — vira SERVIDOR na 1.1** · arrasta um arquivo e manda para uma pasta (local ou samba montado), o celular (KDE Connect) ou um servidor (rsync); o que o celular manda cai numa pasta escolhida |
 | [IA](modules/ai/README.md) | `lw ia` | conversa, prompts salvos e modelos do ollama, rodando na máquina; todo pedido passa por uma fila do lw, que a tela PROCESSOS mostra |
 
 Ligar ou desligar um módulo (vale na próxima abertura do LW):

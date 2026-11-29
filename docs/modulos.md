@@ -279,7 +279,7 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 
 ### ENVIAR: `modules/send/`
 
-- `order = 60`, `default = false` (novo; liga com `lw modules enable enviar`).
+- `order = 60`, `default = false` (experimental — vira SERVIDOR na 1.1; liga com `lw modules enable enviar`). A marca vai na `description`, porque o contrato não tem campo próprio.
 - **Tela** (`gui/send`): ENVIAR, como no protótipo `docs/prototipos/lw-servidor.html` (só essa tela dele): área de soltar, TRANSFERÊNCIAS, PARA ONDE, RECEBER e o comando de verdade.
 - **Comandos** (`cmd_send`): `send list|receive` e `send push DESTINO ARQUIVO…` (fluxo, uma linha JSON por andamento); `open = "enviar"`.
 - **Gancho**: `summary`, `sidebar` (ENVIAR), `context` (quantos enviando), `idleText`, `hints`, `screenLoaded`, `exited`, `act` (`sendFiles`, usado pelos prints).
