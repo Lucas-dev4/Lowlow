@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-AGENT = 'rice-minimal-lw-music/1.0'
+AGENT = 'lowlow-lw-music/1.0'
 TIMEOUT = 6
 
 

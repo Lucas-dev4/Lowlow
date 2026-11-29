@@ -3,7 +3,7 @@
 -- Additional bindings; original bindings remain in config.binds.
 -- Super+Ctrl+Alt+W Waypaper · +B reinicia a Waybar do rice · +S editor de atalhos · +N Neovim
 hl.bind("SUPER + CONTROL + ALT + W", hl.dsp.exec_cmd("waypaper"))
-hl.bind("SUPER + CONTROL + ALT + B", hl.dsp.exec_cmd("python3 /home/lucas/Projetos/rice-minimal/scripts/session.py"))
+hl.bind("SUPER + CONTROL + ALT + B", hl.dsp.exec_cmd("python3 /home/lucas/lowlow/scripts/session.py"))
 hl.bind("SUPER + CONTROL + ALT + S", hl.dsp.exec_cmd("kitty -e /home/lucas/.local/bin/supers"))
 hl.bind("SUPER + CONTROL + ALT + N", hl.dsp.exec_cmd("kitty -e nvim"))
 -- O LW: cada atalho abre a janela na sua seção (de novo na mesma seção fecha).

@@ -31,10 +31,10 @@
   // Módulo do LW (extras/lwbar.py): jogo em sessão ou música tocando.
   // Clique abre o LW; clique direito dá play/pause no cliamp.
   "custom/lw": {
-    "exec": "/usr/bin/python3 /home/lucas/Projetos/rice-minimal/extras/lwbar.py",
+    "exec": "/usr/bin/python3 /home/lucas/lowlow/extras/lwbar.py",
     "return-type": "json",
     "max-length": 48,
-    "on-click": "/usr/bin/python3 /home/lucas/Projetos/rice-minimal/extras/lwbar.py click",
+    "on-click": "/usr/bin/python3 /home/lucas/lowlow/extras/lwbar.py click",
     "on-click-right": "/home/lucas/.local/bin/cliamp toggle",
     "tooltip": true
   },

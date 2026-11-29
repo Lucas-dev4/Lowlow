@@ -112,7 +112,7 @@ def scan(root):
 
 
 # ---- online lookup -----------------------------------------------------------------
-AGENT = 'rice-minimal-lw-music/1.0'
+AGENT = 'lowlow-lw-music/1.0'
 
 
 def fold(text):

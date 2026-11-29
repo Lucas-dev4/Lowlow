@@ -311,7 +311,7 @@ echo drivetemp | sudo tee /etc/modules-load.d/drivetemp.conf
 **O btop abre lado a lado em vez de flutuar.** A regra da classe `lw-btop` está no `rice-integration.lua` do repositório; copie a config para o `~/.config` e recarregue o Hyprland:
 
 ```sh
-python3 ~/Projetos/rice-minimal/scripts/install.py --apply
+python3 ~/lowlow/scripts/install.py --apply
 ```
 
 ```sh

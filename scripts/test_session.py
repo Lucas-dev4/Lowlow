@@ -64,11 +64,11 @@ try:
             time.sleep(0.25)
         else:
             raise AssertionError('Fallback bar not restored')
-    subprocess.run(['kitty','--title','rice-minimal-super-test','--detach','-e',str(Path.home()/'.local/bin/supers')],
+    subprocess.run(['kitty','--title','lowlow-super-test','--detach','-e',str(Path.home()/'.local/bin/supers')],
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=10)
     time.sleep(3)
     clients = json.loads(run(['hyprctl','-j','clients']))
-    windows = [c for c in clients if c.get('initialTitle') == 'rice-minimal-super-test']
+    windows = [c for c in clients if c.get('initialTitle') == 'lowlow-super-test']
     assert windows, 'Super terminal did not open'
     for window in windows:
         # Only terminate Kitty processes created with our dedicated test title.

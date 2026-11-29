@@ -353,7 +353,7 @@ function ctls(box,O){ box.innerHTML=''; Object.entries(O).forEach(([id,o])=>{
 ctls($('#kctl'),K); ctls($('#ffc'),F);
 Object.keys(SCH).forEach(s=>$('#schemes').insertAdjacentHTML('beforeend',`<div class="row ctl${s===scheme?' sel':''}" data-s="${s}" style="grid-template-columns:1fr auto"><span>${s}${s==='wallpaper'?' <span style="color:var(--faint)">(adaptativo, atual)</span>':''}</span><span style="display:flex;gap:2px">${SCH[s].slice(3,9).map(c=>`<i style="width:9px;height:9px;background:${c};display:inline-block"></i>`).join('')}</span></div>`));
 $$('#schemes .row').forEach(r=>r.onclick=()=>{ scheme=r.dataset.s; $$('#schemes .row').forEach(x=>x.classList.toggle('sel',x===r)); mark('scheme'); render(); });
-const PRS=[['minimal','<A>❯</A> '],['caminho + git','<D>~/rice-minimal</D> <M>main*</M> <A>❯</A> '],['duas linhas','<D>┌ lucas@cachy</D> <B>~/rice-minimal</B> <M>main*</M>\n<D>└</D><A>❯</A> '],['ascii brackets','<D>[</D> <B>~/rice-minimal</B> <D>]</D> <A>$</A> '],['com tempo/status','<G>✓</G> <D>0.4s</D> <B>rice-minimal</B> <A>›</A> ']];
+const PRS=[['minimal','<A>❯</A> '],['caminho + git','<D>~/lowlow</D> <M>main*</M> <A>❯</A> '],['duas linhas','<D>┌ lucas@cachy</D> <B>~/lowlow</B> <M>main*</M>\n<D>└</D><A>❯</A> '],['ascii brackets','<D>[</D> <B>~/lowlow</B> <D>]</D> <A>$</A> '],['com tempo/status','<G>✓</G> <D>0.4s</D> <B>rice-minimal</B> <A>›</A> ']];
 PRS.forEach((p,i)=>$('#prom').insertAdjacentHTML('beforeend',`<div class="row ctl${i===0?' sel':''}" data-p="${i}" style="grid-template-columns:1fr"><span>${p[0]}</span></div>`));
 $$('#prom .row').forEach(r=>r.onclick=()=>{ P.sty=+r.dataset.p; $$('#prom .row').forEach(x=>x.classList.toggle('sel',x===r)); mark('prompt'); render(); });
 const ANSI=s=>SCH[s];

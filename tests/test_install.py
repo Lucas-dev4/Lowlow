@@ -48,9 +48,15 @@ class Install(unittest.TestCase):
         self.assertEqual(last[1], f'include {self.home}/.config/lw/terminal/kitty.conf')
 
     def test_checkout_path_is_not_rewritten_twice(self):
-        with patch.object(install, 'ROOT', Path('/home/lucas/Projetos/rice-minimal')):
-            self.assertEqual(install.render('/home/lucas/Projetos/rice-minimal/x /home/lucas/y'),
-                             f'/home/lucas/Projetos/rice-minimal/x {self.home}/y')
+        with patch.object(install, 'ROOT', Path('/home/lucas/lowlow')):
+            self.assertEqual(install.render('/home/lucas/lowlow/x /home/lucas/y'),
+                             f'/home/lucas/lowlow/x {self.home}/y')
+
+    def test_the_checkout_folder_name_does_not_matter(self):
+        # O repositório é achado pela própria localização; o nome antigo também é reescrito.
+        with patch.object(install, 'ROOT', Path('/srv/qualquer-nome')):
+            self.assertEqual(install.render('/home/lucas/lowlow/a /home/lucas/Projetos/rice-minimal/b'),
+                             '/srv/qualquer-nome/a /srv/qualquer-nome/b')
 
     def test_apply_is_idempotent_and_keeps_user_seeds(self):
         install.apply(install.plan(), backups=self.home/'backups')
@@ -231,7 +237,7 @@ class Install(unittest.TestCase):
         self.assertEqual(target, '.config/systemd/user/app-rice\\x2dminimal@autostart.service.d/lw-restart.conf')
         text = (ROOT/'config/systemd/lw-restart.conf').read_text()
         self.assertIn('[Service]\nRestart=on-failure\n', text)
-        self.assertIn('Exec=/usr/bin/python3 /home/lucas/Projetos/rice-minimal/scripts/session.py',
+        self.assertIn('Exec=/usr/bin/python3 /home/lucas/lowlow/scripts/session.py',
                       (ROOT/'config/autostart/rice-minimal.desktop').read_text())
 
     def test_the_noctalia_bar_is_never_a_fallback(self):

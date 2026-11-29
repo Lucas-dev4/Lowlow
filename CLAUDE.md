@@ -1,4 +1,4 @@
-# CLAUDE.md — rice-minimal / LW
+# CLAUDE.md — LowLow (comando lw)
 
 Responda em português do Brasil. Seja direto; se eu estiver errado, diga.
 

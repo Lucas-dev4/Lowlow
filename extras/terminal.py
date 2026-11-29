@@ -32,12 +32,12 @@ FONTS = ['JetBrainsMono Nerd Font Mono', 'Iosevka', 'Fira Code', 'Cascadia Code'
 # Prompts: (id, nome, peças). Cada peça é (texto, papel da cor); o papel vira a cor do esquema na
 # prévia e o set_color no fish. "rice" é o prompt do config.fish: escolhido, o LW não escreve nada.
 PROMPTS = [
-    ('rice', 'rice (atual)', [('~/rice-minimal', 'A'), (' > ', 'A')]),
+    ('rice', 'rice (atual)', [('~/lowlow', 'A'), (' > ', 'A')]),
     ('minimal', 'minimal', [('❯ ', 'A')]),
-    ('git', 'caminho + git', [('~/rice-minimal', 'D'), (' (main)', 'M'), (' ❯ ', 'A')]),
-    ('duas', 'duas linhas', [('┌ ', 'D'), ('lucas@cachy', 'D'), (' ~/rice-minimal', 'B'), (' (main)', 'M'), ('\n', ''), ('└', 'D'), ('❯ ', 'A')]),
-    ('ascii', 'ascii brackets', [('[ ', 'D'), ('~/rice-minimal', 'B'), (' ]', 'D'), (' $ ', 'A')]),
-    ('tempo', 'com tempo/status', [('✓', 'G'), (' 0.4s', 'D'), (' rice-minimal', 'B'), (' › ', 'A')]),
+    ('git', 'caminho + git', [('~/lowlow', 'D'), (' (main)', 'M'), (' ❯ ', 'A')]),
+    ('duas', 'duas linhas', [('┌ ', 'D'), ('lucas@cachy', 'D'), (' ~/lowlow', 'B'), (' (main)', 'M'), ('\n', ''), ('└', 'D'), ('❯ ', 'A')]),
+    ('ascii', 'ascii brackets', [('[ ', 'D'), ('~/lowlow', 'B'), (' ]', 'D'), (' $ ', 'A')]),
+    ('tempo', 'com tempo/status', [('✓', 'G'), (' 0.4s', 'D'), (' lowlow', 'B'), (' › ', 'A')]),
 ]
 # O fish de cada prompt; todos começam guardando o $status e chamando rice_theme_refresh.
 PROMPT_FISH = {

@@ -73,7 +73,7 @@ Item {
     function copy(text, label) {
         // wl-copy outlives this window; the clipboard would otherwise die with it.
         Quickshell.execDetached(["wl-copy", "--", text]);
-        Status.say("[ OK ] " + label + " copiado — cole num terminal em ~/Projetos/rice-minimal");
+        Status.say("[ OK ] " + label + " copiado — cole num terminal na pasta do LowLow");
     }
     // Move a seleção para cima/baixo.
     function move(step) {

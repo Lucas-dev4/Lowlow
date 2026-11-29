@@ -14,8 +14,8 @@ No terminal do Hyprland (kitty):
 
 ```sh
 sudo pacman -S --needed git python
-git clone <url do repositório> ~/Projetos/rice-minimal
-cd ~/Projetos/rice-minimal
+git clone https://github.com/Lucas-dev4/lowlow ~/lowlow
+cd ~/lowlow
 git switch modulos
 ```
 
@@ -116,7 +116,7 @@ Corrigido em 2026-11-28: `python3 scripts/install.py --greeter` imprime o `greet
 
 - **Corrigido em 2026-11-28:** o `scripts/session.py` agora grava cópias da config e do estilo com os caminhos do HOME e da pasta do repositório (o mesmo `render()` do `install.py`) em `$XDG_RUNTIME_DIR/lw-waybar/` e abre a Waybar com elas. Antes: `config/waybar/config.jsonc:34,37,38` e `config/waybar/style.css:1,52`: `/home/lucas/...` fixo, e ninguém trocava. O `install.py` não instala a Waybar (não está em `FILES`, `scripts/install.py:32`); o `scripts/session.py:34-35` abre a `waybar -c`/`-s` direto com os arquivos do repositório. Na VM, o módulo LW da barra (`lwbar.py`), o clique direito (cliamp) e as cores do tema (`@import` do `colors.css`) quebram. Este é certo, não só provável.
 - `config/waypaper/config.ini:2,4`: pasta `~/Imagens/Wallpapers` e `default-wallpaper.png`. O caminho é trocado pelo do usuário, mas o nome da pasta é o da instalação em português, e a imagem precisa existir. Sem ela, o doctor dá `FAIL` em "Wallpaper reference".
-- `config/autostart/rice-minimal.desktop:5`: o repositório precisa estar em `~/Projetos/rice-minimal` ou ser instalado pelo `install.py`, que troca o caminho.
+- `config/autostart/rice-minimal.desktop:5`: o caminho do autor (`/home/lucas/lowlow`) só vale depois do `install.py`, que troca pelo da pasta do clone, seja qual for o nome.
 - `scripts/install.py:135`: os `require("config.rice-…")` só entram se `~/.config/hypr/hyprland.lua` existir. Se o Hyprland da VM vier com `hyprland.conf` (sem Lua), nada do rice é carregado e o `install.py` não avisa. O doctor mostra `FAIL` em "Lua appearance include".
 - `config/greeter/greeter.toml:17`: a sessão `Hyprland (uwsm-managed)`, que precisa existir com esse nome.
 - `scripts/test_adaptive_session.py:96`: `/home/lucas/.config/kitty/kitty.conf` fixo (é teste de sessão real; não roda na suíte).

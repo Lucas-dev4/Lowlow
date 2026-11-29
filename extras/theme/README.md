@@ -126,13 +126,13 @@ python3 extras/theme/theme.py restore
 Existe um backup de antes da integração do tema (`backups/phase3-20261105-220201-094267`). Restaurar ele tira os includes de cor e volta os arquivos de config ao que eram. Primeiro, veja o que mudaria:
 
 ```sh
-python3 ~/Projetos/rice-minimal/scripts/restore.py ~/Projetos/rice-minimal/backups/phase3-20261105-220201-094267
+python3 ~/lowlow/scripts/restore.py ~/lowlow/backups/phase3-20261105-220201-094267
 ```
 
 Para restaurar de verdade:
 
 ```sh
-python3 ~/Projetos/rice-minimal/scripts/restore.py ~/Projetos/rice-minimal/backups/phase3-20261105-220201-094267 --apply
+python3 ~/lowlow/scripts/restore.py ~/lowlow/backups/phase3-20261105-220201-094267 --apply
 ```
 
 Depois, recarregue o Hyprland, os Kitty e a Waybar:

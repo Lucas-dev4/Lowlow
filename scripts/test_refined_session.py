@@ -62,7 +62,7 @@ def main():
             run(['grim','/tmp/rice-phase4-launcher-final.png'])
         finally:
             run(['noctalia','msg','panel-toggle','launcher'])
-        run(['notify-send','-a','Rice Minimal','-t','2000','Refined / Matugen','[ workspace ] | adaptive colors'])
+        run(['notify-send','-a','LowLow','-t','2000','Refined / Matugen','[ workspace ] | adaptive colors'])
         time.sleep(.3)
         run(['grim','/tmp/rice-phase4-notification-final.png'])
         time.sleep(1)

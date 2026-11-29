@@ -95,7 +95,8 @@ def render(text):
     # A placeholder keeps the checkout path from being rewritten twice.
     """Troca os caminhos do autor (/home/lucas/...) pelos do usuário e da pasta atuais."""
     marker = '\0ROOT\0'
-    return (text.replace('/home/lucas/Projetos/rice-minimal', marker)
+    # /home/lucas/lowlow é o clone do autor; o nome antigo (rice-minimal) continua aceito.
+    return (text.replace('/home/lucas/lowlow', marker).replace('/home/lucas/Projetos/rice-minimal', marker)
             .replace('/home/lucas', str(HOME)).replace(marker, str(ROOT)))
 
 

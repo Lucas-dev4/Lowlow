@@ -2,6 +2,6 @@
 Type=Application
 Name=Rice minimal Waybar
 Comment=Waybar do LW (o supervisor a sobe de novo se ela cair)
-Exec=/usr/bin/python3 /home/lucas/Projetos/rice-minimal/scripts/session.py
+Exec=/usr/bin/python3 /home/lucas/lowlow/scripts/session.py
 OnlyShowIn=Hyprland;
 Terminal=false

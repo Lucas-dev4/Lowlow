@@ -95,7 +95,7 @@ def main():
         RESULTS.append({'test':'login cached palette + shared wallpaper restore, no Matugen','passed':True})
         run(['kitty','+runpy', 'from kitty.config import load_config; o=load_config("/home/lucas/.config/kitty/kitty.conf"); assert o.background_opacity == 0.85; print(o.background, o.foreground, o.background_opacity)'])
         run(['fish','-n',Path.home()/'.config/fish/config.fish'])
-        run(['fish','-c','source ~/Projetos/rice-minimal/extras/theme/rice-adaptive.fish; test -n "$rice_prompt_color"; or exit 1; echo $rice_prompt_color'])
+        run(['fish','-c',f'source {ROOT}/extras/theme/rice-adaptive.fish; test -n "$rice_prompt_color"; or exit 1; echo $rice_prompt_color'])
         colors = theme.read_palette()['colors']
         script = f"assert(vim.api.nvim_get_hl(0, {{name='Normal'}}).fg == {int(colors['foreground'][1:],16)}); assert(vim.o.number); assert(vim.o.shiftwidth == 4)"
         run(['nvim','--headless','-c','lua '+script,'+qa'])

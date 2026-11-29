@@ -207,7 +207,7 @@ const APPS=[['kitty','terminal','','kitty'],['Firefox','navegador','','firefox']
  ['Neovim','editor','','kitty -e nvim'],['Steam','jogos','','steam'],['Discord','conversa','','discord'],['OBS Studio','gravar tela','','obs'],['Calculadora','contas','','gnome-calculator'],['Configurações do LW','LW · SISTEMA','◆','lw gui']];
 const LWC=[['lw setup','módulos e dependências','◆'],['lw doctor','verificar o sistema','◆'],['lw wallpaper list','trocar wallpaper','◆'],['lw profile set refined','perfil refined','◆'],
  ['lw music','abrir MÚSICA','◆'],['lw games','abrir JOGOS','◆'],['lw backups list','ver backups','◆'],['lw lock now','bloquear a tela','◆']];
-const FILES=['~/Projetos/rice-minimal/README.md','~/Projetos/rice-minimal/docs/modulos.md','~/Documentos/PUC/AED/lista3.c','~/Documentos/PUC/AED/arvore_avl.c','~/Imagens/Wallpapers/dunes.png','~/Downloads/centuries-demo.log'];
+const FILES=['~/lowlow/README.md','~/lowlow/docs/modulos.md','~/Documentos/PUC/AED/lista3.c','~/Documentos/PUC/AED/arvore_avl.c','~/Imagens/Wallpapers/dunes.png','~/Downloads/centuries-demo.log'];
 let items=[], sel=0;
 function hl(t,q){ if(!q) return t; const i=t.toLowerCase().indexOf(q.toLowerCase()); return i<0?t:t.slice(0,i)+'<mark>'+t.slice(i,i+q.length)+'</mark>'+t.slice(i+q.length); }
 function fz(t,q){ q=q.toLowerCase(); t=t.toLowerCase(); if(t.includes(q)) return 2; let j=0; for(const c of t){ if(c===q[j]) j++; if(j===q.length) return 1; } return 0; }

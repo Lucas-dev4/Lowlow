@@ -93,7 +93,7 @@ lw ai status --json
 O `data.agents` do status, um por agente de IA rodando (`cpu` em % de um núcleo, `ram` em bytes, `age` em segundos, `children` os processos que ele abriu, `start` o início do processo no relógio do kernel):
 
 ```json
-"agents": [{"id": "claude", "name": "Claude Code", "pid": 182692, "cwd": "/home/eu/Projetos/rice-minimal", "command": "claude -p --permission-mode --append-system-prompt", "age": 333, "cpu": 9.3, "ram": 314896384, "children": 2, "state": "ocupado", "start": 709768}]
+"agents": [{"id": "claude", "name": "Claude Code", "pid": 182692, "cwd": "/home/eu/lowlow", "command": "claude -p --permission-mode --append-system-prompt", "age": 333, "cpu": 9.3, "ram": 314896384, "children": 2, "state": "ocupado", "start": 709768}]
 ```
 
 Abrir um terminal na pasta do agente e encerrá-lo (`--start` confere que o pid ainda é o mesmo processo):
