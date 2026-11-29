@@ -7,7 +7,6 @@ O que fica para depois do lançamento. Em cima, o plano da 1.1; embaixo, as deci
 - **SERVIDOR no lugar do ENVIAR.** O ENVIAR (`modules/send/`) está marcado experimental. Na 1.1 vira SERVIDOR: visão geral, quem está conectado, serviços e logs (o resto da tela de servidor do protótipo), mais o "link pra baixar", que precisa de um servidor web. Mandar direto para `smb://` (com senha) também entra aqui.
 - **Progresso dos agentes da IA.** Hoje PROCESSOS só sabe se um agente (Claude Code, Codex, Gemini…) está "ocupado" ou "parado" pela CPU. Mostrar em que passo ele está, quanto falta e quanto gastou pede ler o que cada agente expõe (logs, sessão, API), um por um. Também: mostrar os agentes mesmo sem o ollama (hoje o portão do módulo esconde a tela).
 - **O nome LowLow nas pastas de estado.** Ficaram com o nome antigo, de propósito, para não perder nada do que já está gravado: `~/.local/state/rice-minimal/`, `~/.cache/rice-minimal/`, `~/.config/hypr/config/rice-minimal.lua`, `~/.config/autostart/rice-minimal.desktop` (vira a unidade `app-rice\x2dminimal@autostart`, de que o drop-in `lw-restart.conf` depende) e o lock `rice-minimal.lock`. Trocar pede uma migração no `install.py` (mover com backup, deixar um link do nome velho, tirar o `require` antigo do `hyprland.lua`) e testes dela.
-- **Licença.** Não existe `LICENSE`; o README diz "ainda não definida". Escolher (MIT, GPL…) e criar o arquivo.
 - **`scripts/restore.py` em pt-BR.** Só o `install.py` e o `instalar.sh` foram traduzidos na sessão 12; o `restore.py` ainda fala inglês ("Run again with --apply to restore…").
 - **Branch padrão no GitHub.** O `git clone` do README pega a branch padrão: ela precisa ter o `instalar.sh` (hoje o trabalho está em `noite`/`modulos`).
 
@@ -38,7 +37,6 @@ O teste numa VM com CachyOS + Hyprland limpos achou 8 problemas; os 8 foram corr
 - **O pacote não roda o LW de `/usr/share`.** O LW grava `backups/` na própria pasta; em vez de mexer no núcleo, o pacote traz o `lowlow-instalar`, que copia a árvore para `~/.local/share/lowlow` e roda o `instalar.sh` de lá. Não há `/usr/bin/lw`. Na 1.1, dá para levar os `backups/` para `~/.local/state` e rodar direto de `/usr/share`.
 - **`quickshell` é obrigatório e `noctalia` é opcional.** O `noctalia-qs` tem `provides=quickshell` (banco do pacman), então o conflito do manifesto não atrapalha; o `noctalia` não é fornecido pelo `noctalia-shell`, e obrigar o pacote poria dois shells na máquina.
 - **O editor (`neovim`/`code`, com `when`) e as obrigatórias dos outros módulos (wireplumber, libpulse da MÚSICA; ollama da IA) ficaram em `optdepends`**, porque o módulo pode estar desligado. O `git` entra em `depends` por causa do `instalar.sh`.
-- **`license=('unknown')`** até a licença existir (ver 1.1); o AUR não aceita assim, então publicar espera por ela.
 - **`pkgver=r0.0000000` no repositório**: o `pkgver()` calcula no build; o `.SRCINFO` se refaz na hora de publicar.
 
 ### Achado e não mexido
@@ -117,7 +115,6 @@ O teste numa VM com CachyOS + Hyprland limpos achou 8 problemas; os 8 foram corr
 
 ### Decidido sem confirmar
 
-- **Licença:** não existe `LICENSE` no repositório. O rodapé do README diz "ainda não definida; todos os direitos do autor". Escolher uma (MIT, GPL…) e criar o arquivo.
 - **Vídeo:** o README tem só o placeholder; trocar pela gravação.
 - **Waybar, aparência e terminal** (Neovim, Fish, bat, fzf, fastfetch) saíram do README principal e foram, sem cortes, para `docs/terminal.md`, linkado de lá. Não estavam na lista de seções pedidas e apagar seria perder documentação.
 - **Instalar** manda fazer `git switch modulos`, porque a `main` ainda está em `e234cfb` (antes dos módulos). Tirar a linha quando `modulos` entrar na `main`.

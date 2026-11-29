@@ -13,7 +13,7 @@ Roteiro curto para um CachyOS recém-instalado com a edição **Hyprland**. Leva
 Num kitty:
 
 ```sh
-git clone https://github.com/Lucas-dev4/lowlow ~/lowlow && ~/lowlow/instalar.sh
+git clone https://github.com/Lucas-dev4/Lowlow ~/lowlow && ~/lowlow/instalar.sh
 ```
 
 Tem que acontecer, em ordem:

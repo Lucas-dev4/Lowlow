@@ -38,7 +38,7 @@ python3 ~/lowlow/scripts/prints.py
 Precisa de um CachyOS (ou Arch) com Hyprland já rodando. Num terminal:
 
 ```sh
-git clone https://github.com/Lucas-dev4/lowlow ~/lowlow && ~/lowlow/instalar.sh
+git clone https://github.com/Lucas-dev4/Lowlow ~/lowlow && ~/lowlow/instalar.sh
 ```
 
 O `instalar.sh` faz, em ordem:
@@ -364,6 +364,6 @@ O que ficou pra 1.1 (SERVIDOR no lugar do ENVIAR, progresso dos agentes na IA…
 
 **Autor:** Lucas Cândido Pereira.
 
-**Licença:** ainda não definida. Até sair um arquivo `LICENSE`, todos os direitos são do autor; peça antes de reaproveitar.
+Licença MIT — veja [LICENSE](LICENSE).
 
 **Créditos:** [Hyprland](https://hypr.land), [Quickshell](https://quickshell.org), [Noctalia](https://github.com/noctalia-dev), [Matugen](https://github.com/InioX/matugen), [cliamp](https://github.com/bjarneo/cliamp) (MIT), [cava](https://github.com/karlstav/cava), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [radio-browser.info](https://www.radio-browser.info), [IGDB](https://www.igdb.com), [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), [Kitty](https://sw.kovidgoyal.net/kitty/), [Fish](https://fishshell.com), [Neovim](https://neovim.io) com vim.pack, pywal.nvim e which-key.nvim, [Yazi](https://yazi-rs.github.io), [Nemo](https://github.com/linuxmint/nemo), [Waybar](https://github.com/Alexays/Waybar), [Waypaper](https://github.com/anufrievroman/waypaper), [JetBrains Mono](https://www.jetbrains.com/lp/mono/) e o [CachyOS](https://cachyos.org).

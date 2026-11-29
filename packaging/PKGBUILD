@@ -9,8 +9,8 @@ pkgver=r0.0000000
 pkgrel=1
 pkgdesc='LowLow: ambiente Hyprland com o app de controle lw (sistema, música, jogos, terminal, dispositivos)'
 arch=('any')
-url='https://github.com/Lucas-dev4/lowlow'
-license=('unknown')
+url='https://github.com/Lucas-dev4/Lowlow'
+license=('MIT')
 # O mínimo do instalar.sh (python, git, lua, fish) e as obrigatórias do módulo SISTEMA.
 # quickshell: o noctalia-qs, que o manifesto lista como conflito, tem provides=quickshell e também serve.
 depends=(
@@ -78,7 +78,7 @@ optdepends=(
 provides=('lowlow')
 conflicts=('lowlow')
 install=lowlow-git.install
-source=('lowlow::git+https://github.com/Lucas-dev4/lowlow.git'
+source=('lowlow::git+https://github.com/Lucas-dev4/Lowlow.git'
         'lowlow-instalar')
 sha256sums=('SKIP'
             'SKIP')
@@ -93,4 +93,5 @@ package() {
     install -d "$pkgdir/usr/share/lowlow"
     git -C lowlow -c tar.umask=0022 archive --format=tar HEAD | tar -x -C "$pkgdir/usr/share/lowlow"
     install -Dm755 lowlow-instalar "$pkgdir/usr/bin/lowlow-instalar"
+    install -Dm644 lowlow/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }

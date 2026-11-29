@@ -39,10 +39,8 @@ Fora dos repositórios oficiais do Arch (core/extra/multilib), lido do banco loc
 
 ## Publicar no AUR (depois, à mão)
 
-1. O GitHub precisa ter `Lucas-dev4/lowlow` com o `instalar.sh` no branch padrão (o `makepkg` clona dele).
-2. Escolher a licença e trocar `license=('unknown')` pelo SPDX (ex.: `MIT`) com o `LICENSE` na raiz;
-   o AUR recusa pacote sem licença válida.
-3. Conta no aur.archlinux.org com a sua chave SSH, e então:
+1. O GitHub precisa ter `Lucas-dev4/Lowlow` com o `instalar.sh` no branch padrão (o `makepkg` clona dele).
+2. Conta no aur.archlinux.org com a sua chave SSH, e então:
 
        git clone ssh://aur@aur.archlinux.org/lowlow-git.git /tmp/aur-lowlow-git
        cp packaging/{PKGBUILD,lowlow-git.install,lowlow-instalar} /tmp/aur-lowlow-git/
@@ -50,6 +48,6 @@ Fora dos repositórios oficiais do Arch (core/extra/multilib), lido do banco loc
        git add PKGBUILD .SRCINFO lowlow-git.install lowlow-instalar
        git commit -m 'lowlow-git: primeira versão' && git push
 
-4. Conferir: `paru -S lowlow-git` num PC limpo, depois `lowlow-instalar` como o usuário.
+3. Conferir: `paru -S lowlow-git` num PC limpo, depois `lowlow-instalar` como o usuário.
 Atualizar o pacote só é preciso quando o PKGBUILD muda (dependências novas num manifesto): o `-git` pega o código
 novo sozinho a cada build.

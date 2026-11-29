@@ -10,7 +10,7 @@ REPO=$(cd "$AQUI/.." && pwd -P)
 TEMP=${1:-$(mktemp -d /tmp/lowlow-pkg.XXXXXX)}
 mkdir -p "$TEMP/receita" "$TEMP/build" "$TEMP/src" "$TEMP/pkg"
 cp "$AQUI/PKGBUILD" "$AQUI/lowlow-git.install" "$AQUI/lowlow-instalar" "$TEMP/receita/"
-sed -i "s|git+https://github.com/Lucas-dev4/lowlow.git|git+file://$REPO|" "$TEMP/receita/PKGBUILD"
+sed -i "s|git+https://github.com/Lucas-dev4/Lowlow.git|git+file://$REPO|" "$TEMP/receita/PKGBUILD"
 grep -q "git+file://$REPO" "$TEMP/receita/PKGBUILD" || { echo 'testar.sh: não troquei o source' >&2; exit 1; }
 
 cd "$TEMP/receita"

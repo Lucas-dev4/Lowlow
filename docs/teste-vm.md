@@ -14,7 +14,7 @@ No terminal do Hyprland (kitty):
 
 ```sh
 sudo pacman -S --needed git python
-git clone https://github.com/Lucas-dev4/lowlow ~/lowlow
+git clone https://github.com/Lucas-dev4/Lowlow ~/lowlow
 cd ~/lowlow
 git switch modulos
 ```

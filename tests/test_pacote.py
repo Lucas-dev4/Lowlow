@@ -26,8 +26,8 @@ PROVIDO = {'quickshell': 'noctalia-qs'}
 
 
 def arrays():
-    """depends, optdepends (só os nomes), conflicts e source do PKGBUILD, lidos pelo bash."""
-    script = ('source "$1"; for a in depends optdepends conflicts source; do '
+    """depends, optdepends (só os nomes), conflicts, source e license do PKGBUILD, lidos pelo bash."""
+    script = ('source "$1"; for a in depends optdepends conflicts source license; do '
               'declare -n v=$a; printf "%s\\n" "== $a" "${v[@]}"; done')
     saida = subprocess.run(['bash', '-c', script, '_', str(PKGBUILD)], capture_output=True, text=True,
                            check=True).stdout
@@ -74,7 +74,13 @@ class Pkgbuild(unittest.TestCase):
         self.assertFalse(conflitos & set(a['depends'] + a['optdepends'] + a['conflicts']))
 
     def test_source_e_o_github(self):
-        self.assertEqual(arrays()['source'][0], 'lowlow::git+https://github.com/Lucas-dev4/lowlow.git')
+        self.assertEqual(arrays()['source'][0], 'lowlow::git+https://github.com/Lucas-dev4/Lowlow.git')
+
+    def test_licenca_mit(self):
+        self.assertEqual(arrays()['license'], ['MIT'])
+        self.assertIn('Copyright (c) 2026 Lucas Cândido Pereira', (ROOT/'LICENSE').read_text())
+        self.assertIn('lowlow/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"', PKGBUILD.read_text())
+        self.assertIn('license = MIT', (ROOT/'packaging/.SRCINFO').read_text())
 
 
 
