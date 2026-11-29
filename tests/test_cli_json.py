@@ -1582,7 +1582,7 @@ class Devices(unittest.TestCase):
                                       'XDG_CACHE_HOME': str(self.home/'cache'), 'PATH': str(self.bin)})
         env.start()
         self.addCleanup(env.stop)
-        import devices, hardware, health
+        import devices, emulators, hardware, health
         self.devices, self.hardware, self.health = devices, hardware, health
         (self.home/'testprint').write_text('teste')
         (self.home/'sounds').mkdir()
@@ -1590,7 +1590,9 @@ class Devices(unittest.TestCase):
             (self.home/'sounds'/f'{side}.wav').write_text('')
         for target, value in ((devices, {'TESTPRINT': self.home/'testprint', 'SOUNDS': self.home/'sounds'}),
                               (hardware, {'PROC': self.home/'proc', 'SYS': self.home/'sys'}),
-                              (health, {'PROC': self.home/'proc', 'SYS': self.home/'sys'})):
+                              (health, {'PROC': self.home/'proc', 'SYS': self.home/'sys'}),
+                              # Controles: /proc/bus/input e /sys/class/input de mentira (vazios), não os da máquina.
+                              (emulators, {'ROOT': self.home/'root'})):
             for name, path in value.items():
                 p = patch.object(target, name, path)
                 p.start()
