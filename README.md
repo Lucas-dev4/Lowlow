@@ -27,7 +27,7 @@ Nada aqui mexe em boot, partição, senha ou driver: é só configuração e có
 | ![ENVIAR](docs/prints/enviar.png) | ![IA: chat](docs/prints/ia-chat.png) |
 | ENVIAR | IA · CHAT |
 
-Os prints são gerados sem tela, com dados inventados (músicas, jogos e wallpapers de mentira). Para gerar de novo:
+Os prints são do LW rodando de verdade, por cima do wallpaper; ENVIAR e TERMINAL · JANELAS ainda são da versão com dados inventados. O `scripts/prints.py` gera tudo sem tela, com dados de mentira (músicas, jogos e wallpapers):
 
 ```sh
 python3 ~/lowlow/scripts/prints.py
