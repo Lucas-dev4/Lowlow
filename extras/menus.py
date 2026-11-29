@@ -890,6 +890,8 @@ def stop():
 SYS_MODULE = Path('/sys/module')
 PROFILE_D = Path('/etc/profile.d/Hyprland.sh')
 BACKLIGHT = Path('/sys/class/backlight')
+# O hyprpolkitagent fica fora do PATH (/usr/lib/hyprpolkitagent/); o pacote é visto pela unidade do systemd.
+POLKIT_UNIT = Path('/usr/lib/systemd/user/hyprpolkitagent.service')
 PLAN = 'docs/sem-noctalia.md'
 GTK_QT = (('.config/gtk-3.0/gtk.css', 'noctalia.css'), ('.config/gtk-4.0/gtk.css', 'noctalia.css'),
           ('.config/qt5ct/qt5ct.conf', 'colors/noctalia.conf'), ('.config/qt6ct/qt6ct.conf', 'colors/noctalia.conf'))
@@ -1032,11 +1034,18 @@ def funcoes():
     # F1 polkit
     service = run('systemctl', '--user', 'is-active', 'hyprpolkitagent', timeout=3)[1].strip() or 'inactive'
     agent = service == 'active'
-    items.append(row('polkit', 'F1', 'Senha de administrador (polkit)', 'hyprpolkitagent', 'S3', sub=agent, noc=opt('shell', 'polkit_agent'),
+    noct_agent = opt('shell', 'polkit_agent')
+    installed = bool(which('hyprpolkitagent')) or POLKIT_UNIT.is_file()
+    # O polkit aceita um agente por sessão: o Noctalia solta o dele antes de o hyprpolkitagent subir.
+    noct_off = 'noctalia msg config-set shell.polkit_agent false'
+    items.append(row('polkit', 'F1', 'Senha de administrador (polkit)', 'hyprpolkitagent', 'S3', sub=agent, noc=noct_agent,
                      erro='hyprpolkitagent falhou (systemctl --user status hyprpolkitagent)' if service == 'failed' else
-                          'dois agentes de polkit: hyprpolkitagent e o Noctalia (polkit_agent = true)' if agent and opt('shell', 'polkit_agent') else '',
-                     falta='hyprpolkitagent não instalado' if not which('hyprpolkitagent') and not agent else f'hyprpolkitagent {service}',
-                     passo=pacman_step('hyprpolkitagent') or 'systemctl --user enable --now hyprpolkitagent'))
+                          'dois agentes de polkit: hyprpolkitagent e o Noctalia (polkit_agent = true)' if agent and noct_agent else '',
+                     falta=f'hyprpolkitagent {service}' if installed or agent else 'hyprpolkitagent não instalado',
+                     passo=('' if installed else 'sudo pacman -S --needed hyprpolkitagent') or
+                           (f'{noct_off} && systemctl --user restart hyprpolkitagent' if agent and noct_agent else
+                            'journalctl --user -u hyprpolkitagent -n 20, depois systemctl --user restart hyprpolkitagent' if service == 'failed' else
+                            (f'{noct_off} && ' if noct_agent else '') + 'systemctl --user enable --now hyprpolkitagent')))
     # F2 PIN do Bluetooth, F3 senha do Wi-Fi
     blueman = bool(procs('blueman-applet'))
     items.append(row('bluetooth-pin', 'F2', 'PIN do Bluetooth', 'blueman-applet', 'S7', sub=blueman, noc=on,

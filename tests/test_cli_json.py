@@ -2949,7 +2949,7 @@ class Menus(unittest.TestCase):
         with patch('menus.procs', side_effect=lambda name: table.get(name, [])), patch('menus.cmdlines', return_value=list(lines)), \
              patch('menus.environ_of', return_value=env or {}), patch('menus.ROOT', root), \
              patch('menus.SYS_MODULE', self.home/'sys'), patch('menus.PROFILE_D', self.home/'profile.sh'), \
-             patch('menus.BACKLIGHT', self.home/'backlight'):
+             patch('menus.BACKLIGHT', self.home/'backlight'), patch('menus.POLKIT_UNIT', self.home/'polkit.service'):
             info = self.data('menu', 'funcoes')
         return info, {i['id']: i for i in info['items']}
 
@@ -3087,6 +3087,36 @@ class Menus(unittest.TestCase):
         _, rows = self.funcs(service=(3, 'failed'))
         self.assertEqual((rows['polkit']['estado'], rows['polkit']['detalhe']),
                          ('erro', 'hyprpolkitagent falhou (systemctl --user status hyprpolkitagent)'))
+
+    def test_funcoes_polkit_goes_from_noctalia_to_hyprpolkitagent(self):
+        """S3: cada passo do polkit, na ordem que o polkit aceita (um agente por sessão)."""
+        (self.home/'polkit.service').write_text('[Service]\n')
+        noct_off = 'noctalia msg config-set shell.polkit_agent false'
+        today = dict(self.NOCTALIA_TODAY)
+        procs = {'noctalia': [1033], 'Hyprland': [800]}
+        # Instalado, serviço parado, Noctalia ainda agente: primeiro solta o do Noctalia, depois liga o serviço.
+        _, rows = self.funcs(procs=procs, noctalia=today)
+        self.assertEqual((rows['polkit']['estado'], rows['polkit']['detalhe'], rows['polkit']['passo']),
+                         ('noctalia', 'hyprpolkitagent inactive; o Noctalia ainda faz',
+                          f'{noct_off} && systemctl --user enable --now hyprpolkitagent'))
+        # Os dois ligados: erro, e o passo solta o do Noctalia e reinicia o serviço (o registro dele falhou).
+        _, rows = self.funcs(procs=procs, noctalia=today, service=(0, 'active'))
+        self.assertEqual((rows['polkit']['estado'], rows['polkit']['passo']),
+                         ('erro', f'{noct_off} && systemctl --user restart hyprpolkitagent'))
+        # Noctalia sem agente e serviço parado: ninguém pede a senha.
+        today['shell'] = 'polkit_agent = false\n'
+        _, rows = self.funcs(procs=procs, noctalia=today)
+        self.assertEqual((rows['polkit']['estado'], rows['polkit']['detalhe'], rows['polkit']['passo']),
+                         ('faltando', 'hyprpolkitagent inactive; o Noctalia não faz', 'systemctl --user enable --now hyprpolkitagent'))
+        # Pronto da S3: o serviço no ar e o Noctalia com polkit_agent = false.
+        _, rows = self.funcs(procs=procs, noctalia=today, service=(0, 'active'))
+        self.assertEqual((rows['polkit']['estado'], rows['polkit']['detalhe'], rows['polkit']['passo']),
+                         ('ativo', 'hyprpolkitagent faz', ''))
+        # Serviço que caiu: o passo manda ler o journal antes de reiniciar.
+        _, rows = self.funcs(procs=procs, noctalia=today, service=(3, 'failed'))
+        self.assertEqual((rows['polkit']['estado'], rows['polkit']['passo']),
+                         ('erro', 'journalctl --user -u hyprpolkitagent -n 20, depois systemctl --user restart hyprpolkitagent'))
+        self.assertFalse([c for c in self.ran() if 'config-set' in c or 'enable' in c or 'restart' in c])
 
     def test_the_module_off_refuses_its_commands(self):
         (self.home/'.config/lw/config.toml').write_text('')

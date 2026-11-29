@@ -207,6 +207,40 @@ lw menu run
 
 Para voltar: desfaça os passos 2 a 4 e rode `lw menu stop`.
 
+### Senha de administrador (polkit)
+
+Quem abre a janela de senha do `pkexec` e dos apps passa a ser o `hyprpolkitagent`. O polkit aceita um agente por sessão, então o do Noctalia sai antes de o novo subir. A linha "Senha de administrador (polkit)" da tela SEM NOCTALIA mostra o próximo passo.
+
+1. Instalar:
+
+```sh
+sudo pacman -S --needed hyprpolkitagent
+```
+
+2. Guardar a config atual do Noctalia (o `config-set` grava em `~/.local/state/noctalia/settings.toml`):
+
+```sh
+cp -a ~/.local/state/noctalia/settings.toml ~/.local/state/noctalia/settings.toml.antes-polkit
+```
+
+3. Tirar o agente do Noctalia e ligar o novo com a sessão:
+
+```sh
+noctalia msg config-set shell.polkit_agent false && systemctl --user enable --now hyprpolkitagent
+```
+
+4. Conferir: a linha fica `[ OK ]` e este comando abre a janela do `hyprpolkitagent`:
+
+```sh
+pkexec true
+```
+
+Para voltar:
+
+```sh
+systemctl --user disable --now hyprpolkitagent && noctalia msg config-set shell.polkit_agent true
+```
+
 ## Dependências
 
 Obrigatória, o Quickshell (já vem com o LW):
@@ -227,9 +261,10 @@ Opcionais (o que some sem cada uma):
 - `playerctl`: o que toca no cliamp.
 - `fd`: busca de arquivos rápida (sem ele, uma varredura com limite).
 - `wl-copy` (`wl-clipboard`): copiar o resultado das contas.
+- `hyprpolkitagent`: a janela de senha de administrador no lugar da do Noctalia (seção [Senha de administrador](#senha-de-administrador-polkit)).
 
 ```sh
-sudo pacman -S --needed networkmanager bluez-utils wireplumber libpulse brightnessctl hyprsunset playerctl fd wl-clipboard
+sudo pacman -S --needed networkmanager bluez-utils wireplumber libpulse brightnessctl hyprsunset playerctl fd wl-clipboard hyprpolkitagent
 ```
 
 ## Problemas comuns
@@ -245,6 +280,14 @@ sudo pacman -S --needed networkmanager bluez-utils wireplumber libpulse brightne
 **Os menus não abrem com o LW fechado.** O processo dos menus é outro: confira com `lw menu status` e suba com `lw menu run`.
 
 **Uma linha de atalho fica em `[FAIL]` com "… sem atalho".** Nenhum `.lua` de `~/.config/hypr` liga essa tecla, então nem o Noctalia nem o substituto respondem a ela. O `lw menu funcoes` só lê `hl.bind` (não entende `hl.unbind`).
+
+**A linha do polkit fica em `[FAIL]`, "dois agentes de polkit".** O serviço subiu com o Noctalia ainda agente, e o polkit recusa o segundo. Rode o passo que a linha mostra (`noctalia msg config-set shell.polkit_agent false && systemctl --user restart hyprpolkitagent`).
+
+**A linha do polkit diz "hyprpolkitagent falhou".** Leia `journalctl --user -u hyprpolkitagent -n 20`. Se for "already exists" (o Noctalia ainda segura o registro mesmo com `polkit_agent = false`), reinicie o Noctalia e depois o serviço:
+
+```sh
+pkill -x noctalia; setsid -f noctalia >/dev/null 2>&1; sleep 2; systemctl --user restart hyprpolkitagent
+```
 
 **A linha da NVIDIA diz "ainda vem do cachyos-hypr-noctalia".** As variáveis ainda não estão no `~/.config/uwsm/env`. Rode `python3 scripts/install.py --apply` (veja o README do [SISTEMA](../system/README.md#problemas-comuns)).
 
