@@ -14,20 +14,20 @@ Nada aqui mexe em boot, partição, senha ou driver: é só configuração e có
 
 | | |
 |---|---|
-| ![SISTEMA: wallpapers](docs/prints/sistema-wallpapers.png) | ![MÚSICA: tocando agora](docs/prints/musica-tocando.png) |
+| ![SISTEMA: wallpapers](docs/prints/modulos/sistema-wallpapers.png) | ![MÚSICA: tocando agora](docs/prints/modulos/musica-tocando.png) |
 | SISTEMA · WALLPAPERS | MÚSICA · TOCANDO |
-| ![MÚSICA: equalizador](docs/prints/musica-equalizador.png) | ![JOGOS: biblioteca](docs/prints/jogos-biblioteca.png) |
+| ![MÚSICA: equalizador](docs/prints/modulos/musica-equalizador.png) | ![JOGOS: biblioteca](docs/prints/modulos/jogos-biblioteca.png) |
 | MÚSICA · EQUALIZADOR | JOGOS · BIBLIOTECA |
-| ![JOGOS: backlog](docs/prints/jogos-backlog.png) | ![JOGOS: desempenho](docs/prints/jogos-desempenho.png) |
+| ![JOGOS: backlog](docs/prints/modulos/jogos-backlog.png) | ![JOGOS: desempenho](docs/prints/modulos/jogos-desempenho.png) |
 | JOGOS · BACKLOG | JOGOS · DESEMPENHO |
-| ![TERMINAL: kitty](docs/prints/terminal-kitty.png) | ![TERMINAL: janelas](docs/prints/terminal-janelas.png) |
-| TERMINAL · KITTY | TERMINAL · JANELAS |
-| ![DISPOSITIVOS](docs/prints/dispositivos.png) | ![DISPOSITIVOS: hardware](docs/prints/dispositivos-hardware.png) |
+| ![TERMINAL: kitty](docs/prints/modulos/terminal-terminal.png) | ![SISTEMA: atalhos](docs/prints/modulos/sistema-atalhos.png) |
+| TERMINAL · KITTY | SISTEMA · ATALHOS |
+| ![DISPOSITIVOS](docs/prints/modulos/dispositivos-dispositivos.png) | ![DISPOSITIVOS: hardware](docs/prints/modulos/dispositivos-hardware.png) |
 | DISPOSITIVOS | DISPOSITIVOS · HARDWARE |
-| ![ENVIAR](docs/prints/enviar.png) | ![IA: chat](docs/prints/ia-chat.png) |
-| ENVIAR | IA · CHAT |
+| ![JOGOS: emuladores](docs/prints/modulos/jogos-emuladores.png) | ![IA: chat](docs/prints/modulos/ia-chat.png) |
+| JOGOS · EMULADORES | IA · CHAT |
 
-Os prints são do LW rodando de verdade, por cima do wallpaper; ENVIAR e TERMINAL · JANELAS ainda são da versão com dados inventados. O `scripts/prints.py` gera tudo sem tela, com dados de mentira (músicas, jogos e wallpapers):
+Os prints são do LW rodando de verdade, por cima do wallpaper; ENVIAR e SISTEMA · ATALHOS ainda são da versão com dados inventados. O `scripts/prints.py` gera tudo sem tela, com dados de mentira (músicas, jogos e wallpapers):
 
 ```sh
 python3 ~/lowlow/scripts/prints.py
