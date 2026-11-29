@@ -8,7 +8,7 @@ Nada aqui mexe em boot, partição, senha ou driver: é só configuração e có
 
 ## Vídeo
 
-> 🎬 **Vídeo de demonstração em breve.** (espaço reservado: troque esta linha pelo link ou pelo GIF)
+https://github.com/user-attachments/assets/c55c99f5-20d6-496a-bf9a-05ee50a5702b
 
 ## Prints
 
