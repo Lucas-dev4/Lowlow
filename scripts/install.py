@@ -37,6 +37,7 @@ FILES = [
     ('config/fish/config.fish', '.config/fish/config.fish'),
     ('extras/theme/rice-adaptive.fish', '.config/fish/conf.d/rice-adaptive.fish'),
     ('config/fish/conf.d/zoxide.fish', '.config/fish/conf.d/zoxide.fish'),
+    ('config/fish/conf.d/lw-notify.fish', '.config/fish/conf.d/lw-notify.fish'),
     ('config/fish/functions/y.fish', '.config/fish/functions/y.fish'),
     ('config/fish/functions/vim.fish', '.config/fish/functions/vim.fish'),
     ('config/fish/functions/fastfetch.fish', '.config/fish/functions/fastfetch.fish'),
@@ -47,6 +48,7 @@ FILES = [
     ('config/nemo/actions/rice-neovim.nemo_action', '.local/share/nemo/actions/rice-neovim.nemo_action'),
     ('config/autostart/rice-minimal.desktop', '.config/autostart/rice-minimal.desktop'),
     ('config/noctalia/rice-bar.toml', '.config/noctalia/rice-bar.toml'),
+    ('config/noctalia/rice-notifications.toml', '.config/noctalia/rice-notifications.toml'),
     # O autostart XDG vira a unidade app-rice\x2dminimal@autostart.service; o drop-in a reinicia se cair.
     ('config/systemd/lw-restart.conf', '.config/systemd/user/app-rice\\x2dminimal@autostart.service.d/lw-restart.conf'),
 ]

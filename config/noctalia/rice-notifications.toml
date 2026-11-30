@@ -1,0 +1,27 @@
+# lw: toasts do Noctalia no estilo do LowLow (docs: services/notifications da v5.6.0).
+# O Noctalia lê todos os .toml desta pasta; o ~/.local/state/noctalia/settings.toml (tela de
+# Configurações) carrega por último e vence: se algo daqui não pegar, veja se a mesma chave está lá.
+[notification]
+position = "top_right"
+offset_x = 12
+offset_y = 36                    # a Waybar tem 28 px; o toast fica logo abaixo dela
+width = 320
+background_opacity = 0.78        # os toasts não têm transparency_mode; a transparência é esta
+border = true
+border_color = "outline_variant" # contorno discreto; o crítico mantém o vermelho de urgência
+border_width = 1.0
+colorize_icons = true            # ícones na cor do tema, sem logos coloridos
+filter_order = ["discord", "steam"]
+
+# Discord e Steam: só no histórico, sem toast.
+[notification.filter.discord]
+enabled = true
+match = "discord"
+show_toast = false
+save_history = true
+
+[notification.filter.steam]
+enabled = true
+match = "steam"
+show_toast = false
+save_history = true

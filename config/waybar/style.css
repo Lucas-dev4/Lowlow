@@ -33,6 +33,9 @@ window#waybar, window#waybar > box, .modules-left, .modules-center, .modules-rig
 #custom-lw { color: @rice_accent; }
 #custom-lw.paused { color: @rice_window; }
 #custom-lw.game { color: @rice_cpu; }
+/* Agenda: next Google Calendar event (~/.local/bin/lw-agenda). */
+#custom-agenda { color: @rice_accent; }
+#custom-agenda.vazio { color: @rice_window; }
 
 /* Geometry stays constant across states and profiles. */
 #workspaces { padding: 3px 4px; }
@@ -50,14 +53,14 @@ window#waybar, window#waybar > box, .modules-left, .modules-center, .modules-rig
 }
 #workspaces button.urgent { border-color: @rice_urgent; }
 @import url("/home/lucas/.local/state/rice-minimal/theme/current/profile.css");
-#window, #custom-lw, #custom-cpu, #custom-ram, #custom-gpu, #pulseaudio, #clock { padding-top: 1px; padding-bottom: 1px; }
+#window, #custom-lw, #custom-agenda, #custom-cpu, #custom-ram, #custom-gpu, #pulseaudio, #clock { padding-top: 1px; padding-bottom: 1px; }
 
 #workspaces button.active { font-weight: bold; }
 #workspaces button { text-shadow: 0 0 3px @rice_workspace_halo; }
 #custom-cpu, #custom-gpu { text-shadow: 0 0 3px @rice_cpu_halo; }
 #custom-ram { text-shadow: 0 0 3px @rice_memory_halo; }
 #pulseaudio { text-shadow: 0 0 3px @rice_volume_halo; }
-#clock { text-shadow: 0 0 3px @rice_clock_halo; }
+#clock, #custom-agenda { text-shadow: 0 0 3px @rice_clock_halo; }
 
 /* Tooltips: translucent dark background; the border is the wallpaper accent. */
 tooltip {

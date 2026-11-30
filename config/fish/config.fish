@@ -1,6 +1,9 @@
 # config.fish — Fish do rice. Mantém a configuração do CachyOS e troca só a saudação e o prompt.
 # Instalado em ~/.config/fish/config.fish. As cores vêm de rice_theme_refresh (rice-adaptive.fish).
 test -f /usr/share/cachyos-fish-config/cachyos-config.fish; and source /usr/share/cachyos-fish-config/cachyos-config.fish
+# O plugin "done" do CachyOS também avisa comando terminado ("Done in …", pelo kitten notify);
+# quem avisa aqui é o conf.d/lw-notify.fish, então o done sai para não vir toast duplicado.
+functions -q __done_ended; and functions -e __done_started __done_ended
 # lw e cliamp ficam em ~/.local/bin; o CachyOS já põe a pasta no PATH, mas fora dele ninguém põe.
 fish_add_path -P ~/.local/bin
 
