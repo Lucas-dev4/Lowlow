@@ -5,7 +5,11 @@
 position = "top_right"
 offset_x = 12
 offset_y = 36                    # a Waybar tem 28 px; o toast fica logo abaixo dela
-width = 320
+width = 360
+scale = 0.8                      # o ui_scale 1.2 do config.toml aumenta tudo; aqui volta ao tamanho do toast do LW
+show_app_name = false            # enxuto como o toast do LW (gui/toast.qml): título e texto, nada mais
+show_actions = false
+show_progress_bar = false
 background_opacity = 0.78        # os toasts não têm transparency_mode; a transparência é esta
 border = true
 border_color = "outline_variant" # contorno discreto; o crítico mantém o vermelho de urgência
@@ -25,3 +29,7 @@ enabled = true
 match = "steam"
 show_toast = false
 save_history = true
+
+# Sem som de notificação (os outros sons do Noctalia ficam como estão).
+[audio]
+enable_notification_sounds = false

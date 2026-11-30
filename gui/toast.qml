@@ -7,7 +7,7 @@
 //   LW_TOAST_KIND   "ok" (✓, some em 5 s) ou "erro" (✗, fica até o clique)
 //   LW_TOAST_SLOT   0, 1, 2…: a posição na pilha, para avisos ao mesmo tempo não se cobrirem
 //
-// Cores e fonte vêm do Theme.qml (paleta do wallpaper); um clique fecha.
+// Cores, fonte e tempo vêm do Theme.qml (paleta do wallpaper); um clique fecha.
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
@@ -43,7 +43,7 @@ ShellRoot {
 
         TextMetrics {
             id: measure
-            font.family: Theme.font
+            font.family: Theme.barFont
             font.pixelSize: Theme.fontSize
             text: root.message
         }
@@ -51,9 +51,9 @@ ShellRoot {
         Rectangle {
             anchors.fill: parent
             radius: 6
-            color: Qt.rgba(15 / 255, 15 / 255, 15 / 255, 0.78)
+            color: Theme.toastBg
             border.width: 1
-            border.color: root.failed ? Theme.red : Theme.accent
+            border.color: root.failed ? Theme.red : Theme.toastLine
 
             Text {
                 id: mark
@@ -61,7 +61,7 @@ ShellRoot {
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.failed ? "✗" : "✓"
                 color: root.failed ? Theme.red : Theme.accent
-                font.family: Theme.font
+                font.family: Theme.barFont
                 font.pixelSize: Theme.fontSize
                 font.bold: true
             }
@@ -77,7 +77,7 @@ ShellRoot {
                 textFormat: Text.PlainText
                 elide: Text.ElideRight
                 color: Theme.fg
-                font.family: Theme.font
+                font.family: Theme.barFont
                 font.pixelSize: Theme.fontSize
             }
 
@@ -92,7 +92,7 @@ ShellRoot {
     // Sem texto não há o que mostrar; o ✓ some sozinho, o ✗ espera o clique.
     Timer {
         running: true
-        interval: root.message === "" ? 0 : 5000
+        interval: root.message === "" ? 0 : Theme.toastTime
         onTriggered: if (root.message === "" || !root.failed) Qt.quit()
     }
 }
