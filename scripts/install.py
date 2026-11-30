@@ -305,9 +305,12 @@ def post_install():
     """Publish the palette and bring the running session up to date (best effort)."""
     steps = []
     def run(label, args):
-        """Roda um passo pós-instalação e anota OK/WARN."""
+        """Roda um passo pós-instalação e anota OK/AVISO (com o motivo: o hyprctl, por exemplo, escreve
+        o erro no stdout e sai com 7)."""
         result = subprocess.run(args, capture_output=True, text=True, cwd=ROOT)
-        steps.append(f"{'OK' if result.returncode == 0 else 'AVISO'}  {label}")
+        reason = (result.stdout+result.stderr).strip().splitlines()
+        steps.append(f"OK  {label}" if result.returncode == 0 else
+                     f"AVISO  {label}" + (f": {reason[0]}" if reason else f" (saiu com {result.returncode})"))
     run('arquivos do tema', [sys.executable, str(ROOT/'extras/theme/theme.py'), 'cached'])
     # O rice-bar.toml (barra do Noctalia desligada) vale no Noctalia que já está rodando.
     run('Noctalia relê a config', ['noctalia', 'msg', 'config-reload'])

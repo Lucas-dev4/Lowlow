@@ -82,6 +82,7 @@ Compara o tema que está na tela de login com o tema atual, envia na hora e liga
 | `s` / `a` | LOGIN | envia, liga/desliga o automático |
 | `Super+Ctrl+Alt+W` | qualquer lugar | Waypaper (outro jeito de trocar o wallpaper) |
 | `Super+Ctrl+Alt+S` | qualquer lugar | `supers`, os atalhos no terminal |
+| `Super+Ctrl+N` | qualquer lugar | liga/desliga o não perturbe das notificações (aviso de 2 s com o novo estado) |
 
 ## Comandos `lw`
 
@@ -252,7 +253,7 @@ Quem mostra as notificações (`lw setup`, tecla `n`): o **Noctalia** (o padrão
 
 ```sh
 lw notifications set lw --json      # grava [system] notifications e aplica na sessão
-lw notifications dnd toggle --json  # não perturbe (status | on | off | toggle), no servidor escolhido
+lw notifications dnd toggle --json  # não perturbe (status | on | off | toggle); --notify avisa o novo estado
 lw notifications get --json
 ```
 

@@ -278,7 +278,20 @@ Item {
     onSelectedChanged: fill()
     onVisibleIdsChanged: if (visibleIds.length && visibleIds.indexOf(currentId) < 0) currentId = visibleIds[0]
 
-    Process { id: submap; function exec(cmd) { command = cmd; running = true; } }
+    // O hyprctl sai com código ≠ 0 e escreve o erro no stdout (ex.: o submapa lw-record não carregou):
+    // sem o submapa, o Super dispararia os atalhos em vez de chegar aqui, então a gravação para e avisa.
+    Process {
+        id: submap
+        function exec(cmd) { command = cmd; running = true; }
+        stdout: StdioCollector { id: submapOut }
+        onExited: code => {
+            if (code !== 0 && root.recording)
+                root.stopRecording("[ FAIL ] hyprctl: " + (submapOut.text.trim().split("\n")[0] || "saiu com " + code)
+                                   + " — recarregue o Hyprland (hyprctl reload)", Theme.red);
+            else if (code !== 0)
+                Status.say("[ FAIL ] hyprctl: " + (submapOut.text.trim().split("\n")[0] || "saiu com " + code), Theme.red);
+        }
+    }
 
     // Esc is bound inside the submap and handled by Hyprland; notice when it left.
     Process {

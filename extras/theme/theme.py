@@ -38,10 +38,19 @@ GREETER_STAGE = Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}
 LOG_LIMIT = 256*1024
 TERMINAL_WORST_BACKGROUND = '#3a3a3a'  # dark terminal at 0.85 opacity over a white wallpaper
 
+class CommandError(subprocess.CalledProcessError):
+    """O CalledProcessError com a saída na mensagem: o hyprctl sai com 7 e escreve o erro no stdout."""
+    def __str__(self):
+        out = ((self.stdout or '')+(self.stderr or '')).strip()
+        return super().__str__().rstrip('.')+(': '+out.splitlines()[0] if out else '')
+
 def command(args, **kwargs):
-    """Roda um comando e devolve a saída; lança erro se falhar (limite de 30 s)."""
-    return subprocess.run([str(a) for a in args], check=True, capture_output=True,
-                          text=True, timeout=30, **kwargs).stdout.strip()
+    """Roda um comando e devolve a saída; lança erro (com o que ele disse) se falhar (limite de 30 s)."""
+    try:
+        return subprocess.run([str(a) for a in args], check=True, capture_output=True,
+                              text=True, timeout=30, **kwargs).stdout.strip()
+    except subprocess.CalledProcessError as exc:
+        raise CommandError(exc.returncode, exc.cmd, exc.stdout, exc.stderr) from None
 
 def waypaper_settings():
     """Seção [Settings] do config.ini do Waypaper."""

@@ -15,6 +15,8 @@ hl.bind("SUPER + N", hl.dsp.exec_cmd("/home/lucas/.local/bin/cliamp next"))
 hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("/home/lucas/.local/bin/cliamp prev"))
 hl.bind("SUPER + SHIFT + Space", hl.dsp.exec_cmd("/home/lucas/.local/bin/cliamp toggle"))
 hl.bind("SUPER + SHIFT + M", hl.dsp.exec_cmd("wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"))
+-- Não perturbe das notificações (no servidor escolhido no lw setup), com um aviso de 2 s do novo estado.
+hl.bind("SUPER + CONTROL + N", hl.dsp.exec_cmd("/home/lucas/.local/bin/lw notifications dnd toggle --notify"))
 -- Arquivos: Super+E abre o Nemo (no lugar do atalho do binds.lua) e Super+Shift+E o yazi num Kitty.
 hl.unbind("SUPER + E")
 hl.bind("SUPER + E", hl.dsp.exec_cmd("nemo"))

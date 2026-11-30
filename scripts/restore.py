@@ -111,12 +111,21 @@ def restore(backup, *, home=None, reload=True):
 
 
 def reload_session():
-    """Bring the running session up to date; never fails the restore."""
+    """Bring the running session up to date; never fails the restore, but says what did not reload."""
     commands = [['hyprctl', 'reload', 'config-only'], ['noctalia', 'msg', 'config-reload'],
                 [sys.executable, str(ROOT/'extras/theme/theme.py'), 'cached'],
                 [sys.executable, str(ROOT/'extras/rice.py'), 'sync', '--json']]
     for command in commands:
-        subprocess.run(command, capture_output=True, cwd=ROOT)
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, cwd=ROOT)
+        except OSError as exc:
+            print(f'aviso: {command[0]}: {exc}', file=sys.stderr)
+            continue
+        if result.returncode != 0:
+            # O hyprctl escreve o erro no stdout; os outros, no stderr.
+            reason = (result.stdout+result.stderr).strip().splitlines()
+            print(f'aviso: {" ".join(command[:3])}: ' + (reason[0] if reason else f'saiu com {result.returncode}'),
+                  file=sys.stderr)
 
 
 def main():

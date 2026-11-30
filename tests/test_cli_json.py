@@ -823,6 +823,9 @@ class Notifications(unittest.TestCase):
         self.assertEqual(self.receive(app='firefox',summary='oi',urgency=1)['show'],False)
         self.assertEqual(self.receive(app='agenda',summary='Prova',urgency=2)['show'],True)   # crítico passa
         self.assertEqual(self.call('notifications','dnd','off')[1]['data']['dnd'],False)
+        # O atalho (Super+Ctrl+N) avisa o novo estado por 2 s, crítico para passar pelo próprio não perturbe.
+        self.call('notifications','dnd','toggle','--notify')
+        self.assertEqual(self.ran[-1],('notify-send','-a','lw','-u','critical','-t','2000','não perturbe: ligado'))
 
     def test_history_keeps_the_last_50_and_skips_replacements(self):
         for n in range(55):
@@ -1660,6 +1663,14 @@ class Terminal(unittest.TestCase):
         # Desfazer esse w volta o 5 ao vivo, não só o arquivo.
         self.call('term','undo')
         self.assertEqual(self.calls()[-1],'hyprctl eval hl.config({ general = { gaps_in = 5 } })')
+
+    def test_reads_the_lua_config_formats_of_getoption(self):
+        # Hyprland 0.57 (config em Lua): gaps vêm como css ("3 3 3 3") e true/false como bool.
+        self.fake('hyprctl','case "$*" in *gaps_in*) echo \'{"option": "general:gaps_in", "css": "3 3 3 3", "set": true}\';; '
+                            '*dim_inactive*) echo \'{"option": "decoration:dim_inactive", "bool": true, "set": true}\';; '
+                            '*) exit 7;; esac\n')
+        data = self.call('term','state')['data']
+        self.assertEqual((self.control(data,'hypr.gaps_in')['value'],self.control(data,'hypr.dim_inactive')['value']),(3,True))
 
     def test_undo_of_the_first_save_removes_what_it_created(self):
         self.call('term','set','kitty.size','13')

@@ -239,9 +239,12 @@ def hypr_option(path):
         data = json.loads(out)
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
-    for kind in ('int', 'float', 'str'):
+    # O 0.57 (config em Lua) responde bool para true/false e css ("3 3 3 3") para os gaps: o LW usa um número.
+    for kind in ('int', 'float', 'bool', 'str'):
         if kind in data:
             return data[kind]
+    if isinstance(data.get('css'), str) and data['css'].split():
+        return data['css'].split()[0]
     return None
 
 

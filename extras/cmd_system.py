@@ -433,8 +433,9 @@ def register(actions,common):
     add(notes,'get',lambda args: notifications.get())
     add(notes,'set',lambda args: notifications.set_daemon(args.name)).add_argument('name',choices=list(notifications.CHOICES))
     add(notes,'apply',lambda args: notifications.apply())
-    add(notes,'dnd',lambda args: notifications.dnd(args.operation)).add_argument(
-        'operation',nargs='?',default='status',choices=['status','on','off','toggle'])
+    dnd=add(notes,'dnd',lambda args: notifications.dnd(args.operation,args.notify))
+    dnd.add_argument('operation',nargs='?',default='status',choices=['status','on','off','toggle'])
+    dnd.add_argument('--notify',action='store_true',help='avisa o novo estado (o atalho usa)')
     receive=add(notes,'receive',lambda args: notifications.receive(args.note,args.replaced))
     receive.add_argument('note')
     receive.add_argument('--replaced',action='store_true')

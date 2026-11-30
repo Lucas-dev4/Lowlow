@@ -153,6 +153,11 @@ default = true
 description = "Abre o LW em tela cheia; false: janela flutuante"
 
 [[shortcut]]
+keys = "SUPER + CONTROL + N"
+command = "lw notifications dnd toggle --notify"
+description = "Liga/desliga o não perturbe das notificações"
+
+[[shortcut]]
 keys = "SUPER + BackSpace"
 command = "lw gui"
 description = "LW em SISTEMA"

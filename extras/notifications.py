@@ -134,15 +134,20 @@ def dnd_status():
         return False
 
 
-def dnd(operation):
-    """status | on | off | toggle, no daemon escolhido."""
+def dnd(operation, notify=False):
+    """status | on | off | toggle, no daemon escolhido. notify: avisa o novo estado por 2 s (crítico,
+    para passar pelo próprio não perturbe; é o que o atalho Super+Ctrl+N usa)."""
     if operation != 'status':
         on = not dnd_status() if operation == 'toggle' else operation == 'on'
         if chosen() == 'noctalia':
             run('noctalia', 'msg', 'notification-dnd-set', 'on' if on else 'off')
         else:
             settings.write(dnd_path(), 'on\n' if on else 'off\n')
-    return {'dnd': dnd_status(), 'daemon': chosen()}
+    state = dnd_status()
+    if notify and shutil.which('notify-send'):
+        run('notify-send', '-a', 'lw', '-u', 'critical', '-t', '2000',
+            'não perturbe: ' + ('ligado' if state else 'desligado'))
+    return {'dnd': state, 'daemon': chosen()}
 
 
 # ---- uma notificação (modo LW) --------------------------------------------------------------------
