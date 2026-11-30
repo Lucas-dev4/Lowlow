@@ -11,6 +11,7 @@ import tempfile
 from theme import theme, profiles
 import backups
 import lockscreen
+import notifications
 import settings
 import shortcuts
 
@@ -427,6 +428,16 @@ def register(actions,common):
     # Com o VSCode: a extensão clangd e a pasta de exemplo de C/C++ (o lw modules batch --yes já chama).
     add(editor,'prepare',lambda args: __import__('editor').prepare()).set_defaults(
         show=lambda data: '\n'.join(data['lines']) or f'editor {data["editor"]}: nada a preparar')
+    # Notificações: quem mostra (lw setup), não perturbe e o que o gui/notifications.qml chama a cada uma.
+    notes=group('notifications')
+    add(notes,'get',lambda args: notifications.get())
+    add(notes,'set',lambda args: notifications.set_daemon(args.name)).add_argument('name',choices=list(notifications.CHOICES))
+    add(notes,'apply',lambda args: notifications.apply())
+    add(notes,'dnd',lambda args: notifications.dnd(args.operation)).add_argument(
+        'operation',nargs='?',default='status',choices=['status','on','off','toggle'])
+    receive=add(notes,'receive',lambda args: notifications.receive(args.note,args.replaced))
+    receive.add_argument('note')
+    receive.add_argument('--replaced',action='store_true')
     greeter=group('greeter')
     add(greeter,'status',lambda args: theme.greeter_status())
     add(greeter,'sync',lambda args: greeter_sync())

@@ -106,13 +106,13 @@ Singleton {
     readonly property color warn: yel
     readonly property color fail: red
 
-    // ---- toast do terminal (gui/toast.qml) ---------------------------------
-    // Fica junto da Waybar e dos toasts do Noctalia, então segue os dois: a fonte da barra
-    // (config/waybar/style.css), o fundo do tooltip e contorno discreto (vermelho só no erro).
+    // ---- notificações (gui/notifications.qml) -------------------------------
+    // Ficam junto da Waybar, então seguem a barra: a fonte dela (config/waybar/style.css), o fundo
+    // do tooltip e contorno discreto (vermelho só no crítico e no ✗).
     readonly property string barFont: "DejaVu Sans Mono"
     readonly property color toastBg: Qt.rgba(15 / 255, 15 / 255, 15 / 255, 0.78)
     readonly property color toastLine: line2
-    readonly property int toastTime: 5000     // o ✓ some sozinho; o ✗ espera o clique
+    readonly property int toastTime: 5000     // expire_timeout -1 (o padrão do servidor)
 
     // Cor de um status do doctor/log: OK verde, WARN amarelo, FAIL vermelho.
     function statusColor(status) {

@@ -23,7 +23,7 @@ screens = [
 
 [commands]
 handler = "cmd_system"
-names = ["status", "wallpaper", "palette", "profile", "greeter", "sync", "shortcuts", "backups", "lock", "editor"]
+names = ["status", "wallpaper", "palette", "profile", "greeter", "sync", "shortcuts", "backups", "lock", "editor", "notifications"]
 
 # O quickshell do extra. O noctalia-qs (fork que o noctalia-shell usa) também tem um qs, mas conflita
 # com o quickshell no pacman; com ele instalado, o LW não pede o quickshell.
@@ -139,6 +139,14 @@ description = "Editor do lw setup: neovim ou vscode; decide quais dependências 
 [config.wallpapers]
 default = "xdg:PICTURES/Wallpapers"
 description = "Pasta dos wallpapers que o install.py dá ao Waypaper quando ele ainda não tem uma (criada se faltar)"
+
+[config.notifications]
+default = "noctalia"
+description = "Quem mostra as notificações: noctalia (os toasts dele) ou lw (gui/notifications.qml, no estilo do LW)"
+
+[config.notifications_quiet]
+default = ["discord", "steam"]
+description = "Apps (pedaço do nome) cujas notificações vão só pro histórico, sem toast (modo lw)"
 
 [config.fullscreen]
 default = true

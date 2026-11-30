@@ -10,6 +10,7 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import threading
 import time
 from waybar_ipc import compatible_environment
 import install
@@ -18,6 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # Pausa antes de subir de novo: 1 s, dobrando a cada queda seguida, até 30 s.
 # Se a Waybar ficou no ar 60 s ou mais, a queda seguinte volta a esperar 1 s.
 RESTART_FIRST, RESTART_MAX, HEALTHY = 1, 30, 60
+# De quanto em quanto tempo o servidor de notificações escolhido no lw setup é conferido.
+NOTIFICATIONS_EVERY = 15
 
 def waybar_files(directory):
     """Config e estilo da Waybar com os caminhos deste usuário e desta pasta, gravados em directory."""
@@ -50,6 +53,17 @@ def supervise(start, stopping, pause=time.sleep, clock=time.monotonic, busy=lamb
         print(f'lw: a Waybar saiu (código {code}); sobe de novo em {delay} s', file=sys.stderr, flush=True)
         pause(delay)
         delay = min(delay * 2, RESTART_MAX)
+
+def keep_notifications(stopping, pause, every=NOTIFICATIONS_EVERY):
+    """Deixa as notificações com quem o lw setup escolheu (lw notifications apply): no modo LW sobe o
+    gui/notifications.qml e, se ele cair, sobe de novo na próxima volta."""
+    while not stopping():
+        try:
+            subprocess.run([sys.executable, str(ROOT/'extras/rice.py'), 'notifications', 'apply', '--json'],
+                           capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+        pause(every)
 
 def main():
     """Inicia a Waybar do rice uma única vez por sessão (trava em XDG_RUNTIME_DIR) e a mantém rodando."""
@@ -88,6 +102,7 @@ def main():
                     end = time.monotonic() + seconds
                     while not stopped and time.monotonic() < end:
                         time.sleep(0.5)
+                threading.Thread(target=keep_notifications, args=(lambda: bool(stopped), pause), daemon=True).start()
                 def busy():
                     return subprocess.run(['pgrep', '-u', str(os.getuid()), '-x', 'waybar'], capture_output=True).returncode == 0
                 supervise(start, lambda: bool(stopped), pause, busy=busy)

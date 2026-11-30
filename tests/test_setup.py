@@ -52,6 +52,7 @@ class FakeLw:
     def __init__(self):
         self.calls = []
         self.editor = 'neovim'
+        self.notes = 'noctalia'
         self.modules = [{'id': 'system', 'name': 'SISTEMA', 'description': 'A base.', 'enabled': True, 'required': True},
                         {'id': 'music', 'name': 'MÚSICA', 'description': 'Toca músicas.', 'enabled': True, 'required': False}]
         self.deps = {'system': [dep('kitty', 'kitty', found='/usr/bin/kitty'), dep('matugen', 'matugen')],
@@ -67,6 +68,12 @@ class FakeLw:
                                            'code' if self.editor == 'vscode' else 'neovim')]
             names = {'neovim': 'Neovim', 'vscode': 'VSCode'}
             return {'ok': True, 'data': {'editor': self.editor, 'name': names[self.editor],
+                                         'choices': [{'id': k, 'name': v} for k, v in names.items()]}}
+        if argv[0] == 'notifications':
+            if argv[1] == 'set':
+                self.notes = argv[2]
+            names = {'lw': 'LW', 'noctalia': 'Noctalia'}
+            return {'ok': True, 'data': {'daemon': self.notes, 'name': names[self.notes],
                                          'choices': [{'id': k, 'name': v} for k, v in names.items()]}}
         if argv[1] in ('enable', 'disable'):
             return {'ok': True, 'data': {'enabled': argv[1] == 'enable'}}
@@ -138,6 +145,14 @@ class Tui(unittest.TestCase):
         self.assertIn('t editor', setup_tui.KEYS)
         self.assertNotIn('Espaço', setup_tui.KEYS)
         self.assertFalse([c for c in self.lw.calls if c[0] == 'editor' and c[1] == 'set'])  # e não troca o editor
+
+    def test_n_switches_who_shows_the_notifications(self):
+        self.assertIn('NOTIFICAÇÕES  ( ) LW  (•) Noctalia', self.run_keys())
+        screen = self.run_keys(ord('n'))
+        self.assertIn(('notifications', 'set', 'lw'), self.lw.calls)
+        self.assertIn('NOTIFICAÇÕES  (•) LW  ( ) Noctalia', screen)
+        self.assertIn('[ OK ] notificações: LW', screen)
+        self.assertIn('n notificações', setup_tui.KEYS)
 
     def test_tab_does_nothing(self):
         self.run_keys(TAB, TAB)

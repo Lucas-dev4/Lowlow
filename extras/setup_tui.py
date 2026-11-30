@@ -3,8 +3,9 @@
 # Uma tela só: uma lista com cada módulo e, embaixo dele, as dependências. w/s (ou as setas) andam,
 # e (ou Espaço) marca/desmarca a linha: num módulo, liga ou desliga (SISTEMA é fixo) e marca ou desmarca as
 # obrigatórias que faltam; numa dependência, marca ou desmarca o pacote. i instala tudo o que está marcado
-# de uma vez (um sudo pacman e um paru/yay), e t troca o editor entre Neovim e VSCode.
-# Não tem lógica: tudo é "lw modules … --json" ou "lw editor … --json". Instalar só roda depois de
+# de uma vez (um sudo pacman e um paru/yay), t troca o editor entre Neovim e VSCode e n troca quem mostra
+# as notificações (o LW ou o Noctalia).
+# Não tem lógica: tudo é "lw modules|editor|notifications … --json". Instalar só roda depois de
 # confirmar, fora do curses, para o sudo pedir a senha no terminal.
 import curses
 import json
@@ -14,7 +15,7 @@ import sys
 import ui
 
 RICE = Path(__file__).resolve().parent/'rice.py'
-KEYS = 'w/s ↑↓ mover  e marca/desmarca  t editor  i instalar marcados  q sair'
+KEYS = 'w/s ↑↓ mover  e marca/desmarca  t editor  n notificações  i instalar marcados  q sair'
 UP = (curses.KEY_UP, ord('w'), ord('W'), ord('k'))
 DOWN = (curses.KEY_DOWN, ord('s'), ord('S'), ord('j'))
 
@@ -64,6 +65,8 @@ class Setup:
         result = self.run('editor', 'get')
         # Sem o lw editor (lw antigo), a linha EDITOR some e o resto segue.
         self.editor = result['data'] if result.get('ok') else None
+        result = self.run('notifications', 'get')
+        self.notes = result['data'] if result.get('ok') else None
 
     # Dados, sempre do lw.
     def load(self):
@@ -135,6 +138,20 @@ class Setup:
         self.editor = result['data']
         self.load()
         self.message = f'[ OK ] editor: {self.editor["name"]} · as dependências de SISTEMA mudaram'
+
+    def toggle_notes(self):
+        """Troca quem mostra as notificações; o lw notifications set já aplica na sessão."""
+        if not self.notes:
+            self.message = 'este lw não tem a escolha de notificações'
+            return
+        ids = [c['id'] for c in self.notes['choices']]
+        new = ids[(ids.index(self.notes['daemon']) + 1) % len(ids)] if self.notes['daemon'] in ids else ids[0]
+        result = self.run('notifications', 'set', new)
+        if not result.get('ok'):
+            self.message = '[ FAIL ] ' + result['error']['message']
+            return
+        self.notes = result['data']
+        self.message = f'[ OK ] notificações: {self.notes["name"]}'
 
     def install(self):
         """Tudo o que está marcado, de uma vez: mostra a lista e os comandos e só roda com Confirmar."""
@@ -208,9 +225,15 @@ class Setup:
                     ui.selected() if here else curses.A_BOLD if dep is None else 0)
         if len(self.lines) > visible:
             ui.text(self.screen, 2 + visible, 4, f'{self.offset + 1}–{min(len(self.lines), self.offset + visible)} de {len(self.lines)}')
+        choices = []
         if self.editor:
-            ui.text(self.screen, h - 6, 2, 'EDITOR  ' + '  '.join(('(•) ' if c['id'] == self.editor['editor'] else '( ) ') + c['name']
-                                                              for c in self.editor['choices']), curses.A_BOLD)
+            choices.append('EDITOR  ' + '  '.join(('(•) ' if c['id'] == self.editor['editor'] else '( ) ') + c['name']
+                                                  for c in self.editor['choices']))
+        if self.notes:
+            choices.append('NOTIFICAÇÕES  ' + '  '.join(('(•) ' if c['id'] == self.notes['daemon'] else '( ) ') + c['name']
+                                                        for c in self.notes['choices']))
+        if choices:
+            ui.text(self.screen, h - 6, 2, '      '.join(choices), curses.A_BOLD)
         ui.text(self.screen, h - 5, 2, f'Marcados ({len(self.marks)}): ' + (' '.join(sorted(self.marks)) or 'nada'))
         ui.text(self.screen, h - 4, 2, self.message)
         ui.text(self.screen, h - 2, 2, KEYS, curses.A_BOLD)
@@ -231,6 +254,8 @@ class Setup:
                 self.install()
             elif key in (ord('t'), ord('T')):
                 self.toggle_editor()
+            elif key in (ord('n'), ord('N')):
+                self.toggle_notes()
             elif key == curses.KEY_RESIZE:
                 self.screen.erase()
 

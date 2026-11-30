@@ -21,6 +21,7 @@ import cli
 import cmd_games
 import cmd_music
 import cmd_system
+import notifications
 import terminal
 from theme import theme
 
@@ -747,6 +748,89 @@ echo "${{0##*/}} $*" >> {log}
 test -f {folder}/exit-${{0##*/}} && read code < {folder}/exit-${{0##*/}} && exit $code
 exit 0
 """
+
+
+class Notifications(unittest.TestCase):
+    """lw notifications get|set|apply|dnd|receive: quem mostra, não perturbe, markup e histórico."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home = Path(temp.name)
+        env = patch.dict(os.environ,{'HOME':str(self.home),'XDG_CONFIG_HOME':str(self.home/'.config'),
+                                     'XDG_STATE_HOME':str(self.home/'state'),'XDG_DATA_HOME':str(self.home/'data')})
+        env.start()
+        self.addCleanup(env.stop)
+        # Nada de Noctalia nem Quickshell de verdade: run anota e responde; o daemon "sobe" no qs -d.
+        self.ran, self.pids = [], []
+        def run(*args, timeout=5):
+            self.ran.append(args)
+            if args[:2] == ('qs','-n'):
+                self.pids.append(4242)
+            out = ''
+            if args[:2] == ('qs','list'):
+                out = ''.join(f'Process ID: {p}\nConfig path: {notifications.DAEMON}\n' for p in self.pids)
+            return subprocess.CompletedProcess(args,0,out,'')
+        for target in (patch.object(notifications,'run',run), patch.object(notifications.shutil,'which',return_value='/usr/bin/x'),
+                       patch.object(notifications.time,'sleep'), patch.object(notifications.os,'kill',lambda pid,sig: self.pids.remove(pid))):
+            target.start()
+            self.addCleanup(target.stop)
+
+    def call(self, *argv):
+        out = StringIO()
+        with redirect_stdout(out), redirect_stderr(StringIO()):
+            code = cli.main([*argv,'--json'])
+        return code, json.loads(out.getvalue())
+
+    def receive(self, replaced=False, **note):
+        return self.call('notifications','receive',json.dumps(note),*(['--replaced'] if replaced else []))[1]['data']
+
+    def test_starts_with_noctalia_and_set_lw_hands_the_server_over(self):
+        data = self.call('notifications','get')[1]['data']
+        self.assertEqual((data['daemon'],[c['id'] for c in data['choices']],data['quiet']),('noctalia',['lw','noctalia'],['discord','steam']))
+        code, result = self.call('notifications','set','lw')
+        self.assertEqual((code,result['ok'],result['data']['changed'],result['data']['running']),(0,True,True,True))
+        self.assertEqual((self.home/'.config/lw/config.toml').read_text(),'[system]\nnotifications = "lw"\n')
+        self.assertIn('enable_daemon = false',(self.home/'.config/noctalia/rice-avisos.toml').read_text())
+        self.assertIn(('noctalia','msg','config-reload'),self.ran)
+        self.assertIn(('qs','-n','-d','-p',str(notifications.DAEMON)),self.ran)
+        # De novo: nada muda e nada recarrega.
+        self.ran.clear()
+        self.assertEqual(self.call('notifications','apply')[1]['data']['applied'],[])
+        self.assertNotIn(('noctalia','msg','config-reload'),self.ran)
+        # De volta ao Noctalia: o daemon do LW para e o Noctalia assume.
+        data = self.call('notifications','set','noctalia')[1]['data']
+        self.assertEqual((data['daemon'],self.pids),('noctalia',[]))
+        self.assertIn('enable_daemon = true',(self.home/'.config/noctalia/rice-avisos.toml').read_text())
+
+    def test_set_refuses_what_it_does_not_know(self):
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            cli.main(['notifications','set','dunst','--json'])
+        self.assertFalse((self.home/'.config').exists())
+
+    def test_body_keeps_only_bold_and_italic(self):
+        data = self.receive(app='firefox',summary='Download',urgency=1,
+                            body='<b>a.tar.gz</b> &amp; <a href="x">link</a> <u>u</u><br><i>2ª <img src="y">linha')
+        self.assertEqual(data['body'],'<b>a.tar.gz</b> &amp; link u<br><i>2ª linha</i>')
+        self.assertEqual(self.receive(app='x',summary='s',body='1 < 2 & 3')['body'],'1 &lt; 2 &amp; 3')
+        self.assertEqual(self.receive(app='x',summary='s',body='<script>alert(1)</script>')['body'],'alert(1)')
+
+    def test_terminal_marks_quiet_apps_and_dnd(self):
+        data = self.receive(app='terminal',summary='✗ make · 48 s (código 2)',urgency=2)
+        self.assertEqual((data['show'],data['mark'],data['title'],data['critical']),(True,'✗','make · 48 s (código 2)',True))
+        self.assertEqual(self.receive(app='Discord',summary='oi')['show'],False)
+        self.call('notifications','set','lw')
+        self.assertEqual(self.call('notifications','dnd','toggle')[1]['data']['dnd'],True)
+        self.assertEqual(self.receive(app='firefox',summary='oi',urgency=1)['show'],False)
+        self.assertEqual(self.receive(app='agenda',summary='Prova',urgency=2)['show'],True)   # crítico passa
+        self.assertEqual(self.call('notifications','dnd','off')[1]['data']['dnd'],False)
+
+    def test_history_keeps_the_last_50_and_skips_replacements(self):
+        for n in range(55):
+            self.receive(app='a',summary=f'n{n}',body=f'<b>{n}</b>',urgency=n % 3)
+        self.receive(replaced=True,app='a',summary='troca',body='x')
+        rows = [json.loads(l) for l in (self.home/'data/lw/notifications.jsonl').read_text().splitlines()]
+        self.assertEqual((len(rows),rows[0]['summary'],rows[-1]['summary'],rows[-1]['body'],rows[-1]['urgency']),
+                         (50,'n5','n54','54','low'))
 
 
 class ModuleInstall(unittest.TestCase):

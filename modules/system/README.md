@@ -248,6 +248,22 @@ Pasta de exemplo do VSCode: ~/Documentos/vscode (abra com: code ~/Documentos/vsc
 
 A config do Neovim está em [config/nvim/README.md](../../config/nvim/README.md).
 
+Quem mostra as notificações (`lw setup`, tecla `n`): o **Noctalia** (o padrão, com os toasts dele, ajustados em `config/noctalia/rice-notifications.toml`) ou o **LW**. No modo LW, o Noctalia larga o `org.freedesktop.Notifications` (`enable_daemon = false`, no `~/.config/noctalia/rice-avisos.toml`, que o comando grava) e o `gui/notifications.qml` recebe tudo: uma pilha só, logo abaixo da Waybar, com a fonte dela. Sem corpo, vira uma linha (`✓ sleep 11 · 11 s`); com corpo, um cartão `[app]  hora` / título / corpo / barra de tempo em blocos. Respeita o `expire_timeout` do app (-1 = 5 s, 0 = nunca; crítico sem tempo próprio fica até o clique) e o `replaces_id` (troca o toast em vez de empilhar). No corpo, só `<b>` e `<i>` passam; o resto do markup some. Clique: ação padrão do app; clique direito: fecha.
+
+```sh
+lw notifications set lw --json      # grava [system] notifications e aplica na sessão
+lw notifications dnd toggle --json  # não perturbe (status | on | off | toggle), no servidor escolhido
+lw notifications get --json
+```
+
+```json
+{"ok": true, "action": "notifications get", "data": {"daemon": "lw", "name": "LW",
+ "choices": [{"id": "lw", "name": "LW"}, {"id": "noctalia", "name": "Noctalia"}],
+ "running": true, "dnd": false, "quiet": ["discord", "steam"]}, "warnings": []}
+```
+
+O `scripts/session.py` roda `lw notifications apply` no login e a cada 15 s: no modo LW, se o daemon cair, ele volta sozinho. A tela não decide nada: cada notificação passa por `lw notifications receive`, que diz se mostra (apps de `notifications_quiet` vão só pro histórico; com não perturbe, só o crítico aparece), limpa o corpo e grava o histórico, as últimas 50, em `~/.local/share/lw/notifications.jsonl`. Para ver como ficam, `python3 scripts/avisos.py` manda um exemplo de cada tipo, tira print do canto e abre a imagem.
+
 ## Dependências
 
 Obrigatórias (valem também para o núcleo do LW):
@@ -291,6 +307,8 @@ lw modules deps sistema
 ## Problemas comuns
 
 **O `lw setup` não pede `quickshell` nem `noctalia`, e o doctor fala em conflito.** Você tem o `noctalia-shell` (ou o `noctalia-qs`) instalado. Ele é outro programa e usa um fork do Quickshell que conflita com o `quickshell` que o LW precisa. A troca é à mão: tire o `noctalia-shell` e instale `noctalia` e `quickshell` do repositório extra.
+
+**Nenhuma notificação aparece.** Veja quem está com o servidor (`busctl --user status org.freedesktop.Notifications | grep Comm`: `noctalia` ou `qs`) e se bate com a escolha (`lw notifications get`). Para acertar na hora, sem esperar o `session.py`: `lw notifications apply`. Com o não perturbe ligado, só os críticos aparecem: `lw notifications dnd off`.
 
 **Troquei o wallpaper e alguma coisa ficou com a cor velha.** Uma troca feita por fora (direto pelo Noctalia, por exemplo) pula o gancho do tema. Reaplique tudo:
 
@@ -358,10 +376,13 @@ python3 scripts/install.py
 [system]
 fullscreen = true     # o padrão; false abre a janela flutuante
 editor = "neovim"     # o padrão; "vscode" troca as dependências do editor (lw editor set)
+notifications = "noctalia"  # o padrão; "lw" põe o gui/notifications.qml no lugar (lw notifications set)
+notifications_quiet = ["discord", "steam"]  # o padrão: apps que vão só pro histórico (modo LW)
 wallpapers = "xdg:PICTURES/Wallpapers"  # o padrão: Wallpapers dentro da pasta de imagens (xdg-user-dir PICTURES)
 ```
 
 O `wallpapers` só vale quando o Waypaper ainda não tem pasta (`~/.config/waypaper/config.ini` sem `folder`): o `install.py` grava essa pasta nele e a cria se faltar. Depois, quem manda é o Waypaper.
 
+- Notificações (modo LW): histórico em `~/.local/share/lw/notifications.jsonl`, não perturbe em `~/.local/share/lw/notifications-dnd`
 - Estado: `~/.local/state/rice-minimal/theme/` (paletas, `actions.jsonl` do LOG, esquema escolhido) e `~/.local/state/rice-minimal/gui/` (favoritos e descrições de atalhos)
 - Miniaturas: `~/.cache/rice-minimal/thumbs` (pode apagar à vontade)
