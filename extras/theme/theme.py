@@ -353,13 +353,6 @@ def current_profile():
     except OSError:
         return 'minimal'
 
-def term_icon(color):
-    """Ícone ">_" do aviso de comando terminado (conf.d/lw-notify.fish): só traço, sem preenchimento."""
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" '
-            f'stroke="{color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-            '<rect x="2" y="4" width="20" height="16" rx="3"/><polyline points="7,9.5 10,12 7,14.5"/>'
-            '<line x1="12" y1="15" x2="17" y2="15"/></svg>\n')
-
 def render(palette):
     """Escreve o conteúdo de todos os arquivos de tema (Kitty, Waybar, Hyprland, fish, nvim, Noctalia...)."""
     c = palette['colors']
@@ -486,8 +479,7 @@ prepend_conds = [
     import lockscreen
     lock_theme = lockscreen.render(palette, current_profile())
     return {'lockscreen.toml':lock_theme, 'noctalia.json':json.dumps(noctalia,indent=2)+'\n', 'kitty.conf':kitty, 'colors.css':css, 'profile.css':profile_css, 'hyprland.lua':hypr, 'colors.fish':fish,
-            'colors-wal.vim':wal, 'cliamp.toml':cliamp, 'yazi-theme.toml':yazi, 'palette.json':json.dumps(palette,indent=2)+'\n',
-            'term-ok.svg':term_icon(c.get('bar_accent') or c['accent']), 'term-erro.svg':term_icon(c['red'])}
+            'colors-wal.vim':wal, 'cliamp.toml':cliamp, 'yazi-theme.toml':yazi, 'palette.json':json.dumps(palette,indent=2)+'\n'}
 
 def link(name, target):
     """Troca um link simbólico (current/previous) de forma atômica."""
@@ -547,14 +539,10 @@ def reload_components():
         temporary.write_text((STATE/'current/noctalia.json').read_text())
         os.replace(temporary, target)
         command(['noctalia', 'msg', 'config-reload'])
-    # Terminal apps that read a theme file: Neovim (pywal.nvim), cliamp and yazi; the lw-notify.fish icons.
+    # Terminal apps that read a theme file: Neovim (pywal.nvim), cliamp and yazi.
     for name, target in (('colors-wal.vim', Path.home()/'.cache/wal/colors-wal.vim'),
                          ('cliamp.toml', Path.home()/'.config/cliamp/themes/rice.toml'),
-                         ('yazi-theme.toml', Path.home()/'.config/yazi/theme.toml'),
-                         ('term-ok.svg', Path.home()/'.local/share/lw/icons/term-ok.svg'),
-                         ('term-erro.svg', Path.home()/'.local/share/lw/icons/term-erro.svg')):
-        if not (STATE/'current'/name).exists():   # geração antiga, de antes dos ícones
-            continue
+                         ('yazi-theme.toml', Path.home()/'.config/yazi/theme.toml')):
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name('.'+target.name+'.tmp')
         temporary.write_text((STATE/'current'/name).read_text())

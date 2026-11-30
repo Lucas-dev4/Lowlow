@@ -1,10 +1,11 @@
-# lw-notify.fish — avisa (notify-send) quando um comando demorado termina e o terminal não está em foco.
-# Passou de lw_notify_min segundos (padrão 10): ✓ normal se deu certo, ✗ crítico com o código de saída.
+# lw-notify.fish — avisa quando um comando demorado termina e o terminal não está em foco.
+# Passou de lw_notify_min segundos (padrão 10): "✓ comando · 2 min 14 s" (some em 5 s) ou
+# "✗ comando · 48 s (código 2)" (fica até o clique). O aviso é o toast do próprio LW
+# (gui/toast.qml, uma linha, sem ícone), não uma notificação do Noctalia: não vai pro histórico,
+# mas respeita o "não perturbe" dele.
 # Foco no kitty: pergunta ao próprio kitty pelo controle remoto (KITTY_LISTEN_ON) se esta janela/aba
 # está focada, o que funciona com várias janelas no mesmo processo. Fora do kitty: compara a janela
 # ativa do Hyprland com os processos pais deste fish.
-# Ícones: ~/.local/share/lw/icons/term-ok.svg e term-erro.svg, gerados pelo theme.py com as cores do
-# wallpaper (sem eles, vale o ícone genérico do tema de ícones).
 # Para desligar: set -U lw_notify_off 1. Para mudar o limite: set -U lw_notify_min 20.
 
 status is-interactive; or return
@@ -43,6 +44,28 @@ function __lw_notify_focused
     return 1
 end
 
+# Mostra um toast do LW. Avisos ao mesmo tempo se empilham: cada um pega a primeira vaga livre
+# (uma pasta em $XDG_RUNTIME_DIR/lw-toast, criada com mkdir, que é atômico) e a solta ao fechar.
+# A vaga guarda o pid de quem a ocupa; vaga de processo morto (aviso fechado à força) é liberada.
+function __lw_toast --argument-names kind text
+    set -l qml /home/lucas/lowlow/gui/toast.qml
+    command -q qs; and test -f $qml; or return 1
+    test "$(noctalia msg notification-dnd-status 2>/dev/null)" = on; and return 0
+    set -l dir (set -q XDG_RUNTIME_DIR; and echo $XDG_RUNTIME_DIR; or echo /tmp)/lw-toast
+    mkdir -p $dir
+    for vaga in $dir/slot-*
+        set -l dono (cat $vaga/pid 2>/dev/null)
+        test -n "$dono"; and not test -d /proc/$dono; and rm -rf $vaga
+    end
+    set -l slot 0
+    while not mkdir $dir/slot-$slot 2>/dev/null
+        set slot (math $slot + 1)
+        test $slot -ge 6; and set slot 0; and break   # tela cheia: reusa o topo
+    end
+    LW_TOAST_TEXT=$text LW_TOAST_KIND=$kind LW_TOAST_SLOT=$slot \
+        setsid -f sh -c 'echo $$ > "$2/pid"; qs -p "$1" >/dev/null 2>&1; rm -rf "$2"' sh $qml $dir/slot-$slot
+end
+
 function __lw_notify --on-event fish_postexec
     set -l code $status
     set -q lw_notify_off; and return
@@ -54,20 +77,12 @@ function __lw_notify --on-event fish_postexec
     set -l prog (string split -f1 ' ' -- $line)
     contains -- $prog sudo doas env time; and set prog (string split -f2 ' ' -- $line)
     contains -- (path basename -- $prog) $lw_notify_exclude; and return
-    command -q notify-send; or return
     __lw_notify_focused; and return
 
-    set -l body (string shorten -m 60 -- $line)" · "(__lw_notify_duration $CMD_DURATION)
-    set -l name (path basename -- $prog)
-    set -l icons ~/.local/share/lw/icons
+    set -l text (string shorten -m 40 -- $line)" · "(__lw_notify_duration $CMD_DURATION)
     if test $code -eq 0
-        set -l icon utilities-terminal
-        test -f $icons/term-ok.svg; and set icon $icons/term-ok.svg
-        notify-send -a terminal -u normal -i $icon "✓ $name terminou" "$body" &
+        __lw_toast ok $text
     else
-        set -l icon dialog-error
-        test -f $icons/term-erro.svg; and set icon $icons/term-erro.svg
-        notify-send -a terminal -u critical -i $icon "✗ $name falhou ($code)" "$body" &
+        __lw_toast erro "$text (código $code)"
     end
-    disown 2>/dev/null
 end
