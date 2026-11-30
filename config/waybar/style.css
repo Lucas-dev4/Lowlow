@@ -25,8 +25,8 @@ window#waybar, window#waybar > box, .modules-left, .modules-center, .modules-rig
 }
 #workspaces button.active { color: @rice_accent; }
 #window { color: @rice_window; }
-#cpu { color: @rice_cpu; }
-#memory { color: @rice_memory; }
+#custom-cpu, #custom-gpu { color: @rice_cpu; }
+#custom-ram { color: @rice_memory; }
 #pulseaudio { color: @rice_volume; }
 #clock { padding-right: 10px; color: @rice_clock; }
 /* LW: the game in session or what cliamp plays (extras/lwbar.py). */
@@ -50,11 +50,19 @@ window#waybar, window#waybar > box, .modules-left, .modules-center, .modules-rig
 }
 #workspaces button.urgent { border-color: @rice_urgent; }
 @import url("/home/lucas/.local/state/rice-minimal/theme/current/profile.css");
-#window, #custom-lw, #cpu, #memory, #pulseaudio, #clock { padding-top: 1px; padding-bottom: 1px; }
+#window, #custom-lw, #custom-cpu, #custom-ram, #custom-gpu, #pulseaudio, #clock { padding-top: 1px; padding-bottom: 1px; }
 
 #workspaces button.active { font-weight: bold; }
 #workspaces button { text-shadow: 0 0 3px @rice_workspace_halo; }
-#cpu { text-shadow: 0 0 3px @rice_cpu_halo; }
-#memory { text-shadow: 0 0 3px @rice_memory_halo; }
+#custom-cpu, #custom-gpu { text-shadow: 0 0 3px @rice_cpu_halo; }
+#custom-ram { text-shadow: 0 0 3px @rice_memory_halo; }
 #pulseaudio { text-shadow: 0 0 3px @rice_volume_halo; }
 #clock { text-shadow: 0 0 3px @rice_clock_halo; }
+
+/* Tooltips: translucent dark background; the border is the wallpaper accent. */
+tooltip {
+    background-color: rgba(15, 15, 15, 0.78);
+    border: 1px solid @rice_accent;
+    border-radius: 8px;
+}
+tooltip label { color: @rice_text; padding: 8px 12px; }

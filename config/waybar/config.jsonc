@@ -1,5 +1,5 @@
 // config.jsonc — a Waybar do rice (iniciada por scripts/session.py direto deste arquivo).
-// Esquerda: workspaces e título da janela. Direita: LW (jogo/música), CPU, RAM, volume e relógio.
+// Esquerda: workspaces e título da janela. Direita: LW (jogo/música), CPU, RAM, GPU, volume e relógio.
 // As cores ficam em style.css, que importa as cores do wallpaper geradas pelo theme.py.
 {
   "layer": "top",
@@ -12,8 +12,9 @@
   ],
   "modules-right": [
     "custom/lw",
-    "cpu",
-    "memory",
+    "custom/cpu",
+    "custom/ram",
+    "custom/gpu",
     "pulseaudio",
     "clock"
   ],
@@ -38,13 +39,25 @@
     "on-click-right": "/home/lucas/.local/bin/cliamp toggle",
     "tooltip": true
   },
-  "cpu": {
-    "format": "CPU {usage:02d}% <span alpha='40%'>|</span>",
-    "interval": 5
+  // CPU, RAM e GPU (extras/lw-sys.py, um processo contínuo por módulo): os nativos não mostram
+  // temperatura nem processos no tooltip. Sem NVIDIA o custom/gpu sai vazio e some.
+  "custom/cpu": {
+    "exec": "/usr/bin/python3 /home/lucas/lowlow/extras/lw-sys.py cpu 2",
+    "return-type": "json",
+    "format": "{} <span alpha='40%'>|</span>",
+    "on-click": "kitty --class lw-btop --title btop -e btop"
   },
-  "memory": {
-    "format": "RAM {used:0.1f}G <span alpha='40%'>|</span>",
-    "interval": 10
+  "custom/ram": {
+    "exec": "/usr/bin/python3 /home/lucas/lowlow/extras/lw-sys.py ram 2",
+    "return-type": "json",
+    "format": "{} <span alpha='40%'>|</span>",
+    "on-click": "kitty --class lw-btop --title btop -e btop"
+  },
+  "custom/gpu": {
+    "exec": "/usr/bin/python3 /home/lucas/lowlow/extras/lw-sys.py gpu 3",
+    "return-type": "json",
+    "format": "{} <span alpha='40%'>|</span>",
+    "on-click": "kitty --class lw-btop --title nvtop -e nvtop"
   },
   // Volume: clique muta, rodinha sobe/desce 2%.
   "pulseaudio": {
@@ -55,7 +68,8 @@
     "on-scroll-down": "wpctl set-volume @DEFAULT_AUDIO_SINK@ 2%-"
   },
   "clock": {
-    "format": "{:%H:%M}",
+    "locale": "pt_BR.utf8",
+    "format": "{:L%a %d/%m <span alpha='40%%'>|</span> %H:%M}",
     "tooltip-format": "{:%Y-%m-%d}",
     "interval": 30
   }
