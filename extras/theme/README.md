@@ -34,7 +34,7 @@ Numa troca de verdade, antes, abre o `gui/reveal`: uma camada por cima da tela (
 4. a cor entra como mancha d'água: primeiro a imagem em 6 cores, depois a imagem real;
 5. um zoom lento termina em 1 e a vinheta some; a camada some por cima do wallpaper, que já é a mesma imagem.
 
-O gancho espera até 1,5 s pela cobertura antes de trocar a imagem por baixo. Escolher de novo a imagem atual pula a animação. Para desligar:
+O gancho espera até 1,5 s pela cobertura antes de trocar a imagem por baixo. Escolher de novo a imagem atual não anima nem pede a imagem de novo ao Noctalia (que repetiria a transição dele). Se o Noctalia não responder em 2 s, a animação não roda, mas a troca acontece. Só imagem é aceita (PNG, JPG, WebP, BMP, GIF, TIFF): vídeo é recusado antes de a tela mudar, com erro claro. Para desligar a animação:
 
 ```sh
 touch ~/.local/state/rice-minimal/theme/reveal-off

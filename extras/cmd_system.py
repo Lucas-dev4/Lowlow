@@ -118,9 +118,9 @@ def wallpaper_thumbs():
 
 def wallpaper_apply(path):
     """Aplica um wallpaper e gera a paleta nova; avisa se a cor falhou ou se outro wallpaper ficou ativo."""
-    path=Path(path).expanduser()
-    if not path.is_file():
-        raise FileNotFoundError(f'Wallpaper não encontrado: {path}')
+    # Absoluto: o Waypaper guarda o caminho como recebe, e um nome relativo deixa de ser achado
+    # fora da pasta de onde o comando rodou. Vídeo e o que não for imagem param aqui, antes do Waypaper.
+    path=theme.image_file(path)
     uninterruptible()
     result=theme.apply_choice(path)
     effective=theme.current_wallpaper()

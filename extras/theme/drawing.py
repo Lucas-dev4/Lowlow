@@ -297,7 +297,7 @@ def compute(path, size):
             image.draft('RGB', (ew*2, eh*2))   # JPEG grande decodifica já reduzido (bem mais rápido)
             source = image.convert('RGB')
     except UnidentifiedImageError as exc:
-        raise ValueError(f'não é uma imagem: {path}') from exc
+        raise ValueError(f'Não é uma imagem: {path.name}. O desenho precisa de PNG, JPG, WebP, BMP, GIF ou TIFF; vídeo não é aceito.') from exc
     # O mesmo corte do Noctalia: cobre a tela inteira, centralizado, sem distorcer.
     fitted = ImageOps.fit(source, (ew, eh), Image.Resampling.BILINEAR)
     rgb = fitted.tobytes()

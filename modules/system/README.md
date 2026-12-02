@@ -16,7 +16,7 @@ Na barra lateral fica o ATUAL (wallpaper, cores e perfil de agora), que some qua
 
 ### WALLPAPERS
 
-A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato. Aplicar troca a imagem e gera as cores novas. Na troca, a imagem nova é desenhada na tela em uns 5 s (rascunho, tinta, hachura e cor), sem prender nada: os cliques passam. Para desligar a animação: `touch ~/.local/state/rice-minimal/theme/reveal-off`.
+A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato. Aplicar troca a imagem e gera as cores novas. Na troca, a imagem nova é desenhada na tela em uns 5 s (rascunho, tinta, hachura e cor), sem prender nada: os cliques passam. Para desligar a animação: `touch ~/.local/state/rice-minimal/theme/reveal-off`. Vídeo (`.mp4` e afins) é recusado com erro: o wallpaper precisa ser imagem.
 
 **Exemplo:** quero um wallpaper escuro e só os meus favoritos. Aperto `F` para filtrar os favoritos, ando com as setas, `Enter` aplica. Achei um bom fora dos favoritos? `f` marca.
 

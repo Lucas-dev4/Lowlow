@@ -159,6 +159,31 @@ class Wallpapers(Envelope):
     def test_apply_warns_on_kept_palette_and_other_image(self):
         self.assertEqual(len(self.apply('kept-last-palette',self.other)[0][1]['warnings']),2)
 
+    def test_apply_refuses_video_before_touching_waypaper(self):
+        video = self.folder/'clipe.mp4'
+        video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
+        with patch.object(theme,'apply_choice') as choice:
+            code, result = self.run_cli('wallpaper','apply',str(video),'--json')
+        self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
+        self.assertIn('Não é uma imagem: clipe.mp4',result['error']['message'])
+        self.assertIn('vídeo não é aceito',result['error']['message'])
+        choice.assert_not_called()
+
+    def test_apply_hands_waypaper_an_absolute_path(self):
+        here = os.getcwd()
+        os.chdir(self.folder)
+        self.addCleanup(os.chdir,here)
+        (code, result), choice, _ = self.apply_relative()
+        self.assertEqual(code,0)
+        choice.assert_called_once_with(self.image.resolve())
+        self.assertEqual(result['data']['requested'],str(self.image.resolve()))
+
+    def apply_relative(self):
+        with patch.object(theme,'apply_choice',return_value='cached') as choice, patch.object(theme,'current_wallpaper',return_value=self.image), \
+             patch.object(cmd_system.signal,'signal') as block:
+            outcome = self.run_cli('wallpaper','apply',self.image.name,'--json')
+        return outcome, choice, block
+
     def test_apply_missing_file_fails_before_touching_anything(self):
         with patch.object(theme,'apply_choice') as choice:
             code, result = self.run_cli('wallpaper','apply','/missing.png','--json')
@@ -210,6 +235,13 @@ class Drawing(Envelope):
         first = self.run_cli('wallpaper','drawing',str(self.image),'--json')[1]['data']['dir']
         os.utime(self.image,(1,1))
         self.assertNotEqual(self.run_cli('wallpaper','drawing',str(self.image),'--json')[1]['data']['dir'],first)
+
+    def test_video_is_refused_with_a_clear_error(self):
+        video = self.state/'clipe.mp4'
+        video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
+        code, result = self.run_cli('wallpaper','drawing',str(video),'--json')
+        self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
+        self.assertIn('Não é uma imagem: clipe.mp4',result['error']['message'])
 
     def test_invalid_and_missing_image_fail_in_envelope(self):
         broken = self.state/'quebrada.png'

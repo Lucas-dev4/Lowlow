@@ -87,7 +87,8 @@ class Adaptive(unittest.TestCase):
                 raise sync_error
         with patch.object(theme,'time') as clock, patch.object(theme,'selected_wallpaper',return_value=Path('/tmp/a.png')), \
              patch.object(theme,'set_wallpaper'), patch.object(theme,'regenerate',return_value=result), \
-             patch.object(theme,'reveal'), patch.object(theme,'command',side_effect=command):
+             patch.object(theme,'reveal'), patch.object(theme,'command',side_effect=command), \
+             patch.object(theme,'image_file',side_effect=Path), patch.object(theme,'on_screen',return_value=False):
             clock.time_ns.return_value = 0
             clock.sleep.side_effect = lambda seconds: calls.append('settle') if seconds == theme.GREETER_SETTLE else None
             return theme.wallpaper_hook(), calls
@@ -439,3 +440,78 @@ class Reveal(unittest.TestCase):
         self.assertTrue((folder/'shell.qml').is_file() and (folder/'drawing.js').is_file())
         self.assertFalse((folder/'reveal.frag').exists() or (folder/'reveal.frag.qsb').exists())
         self.assertIn('import "drawing.js" as Drawing',(folder/'shell.qml').read_text())
+
+
+class SameImageAndNonImages(unittest.TestCase):
+    """O gancho não reaplica a imagem que já está na tela e recusa o que não é imagem."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        from PIL import Image
+        self.image = self.root/'foto.png'
+        Image.new('RGB',(64,36),'blue').save(self.image)
+        # Um .mp4 de verdade começa com a caixa "ftyp"; o Pillow não abre.
+        self.video = self.root/'clipe.mp4'
+        self.video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
+        for patcher in (patch.object(theme,'STATE',self.root),
+                        patch.dict(os.environ,{'WAYLAND_DISPLAY':'wayland-1','XDG_RUNTIME_DIR':str(self.root)}),
+                        patch.object(theme,'monitor_size',return_value=(1920,1080)),
+                        patch.object(theme.time,'sleep')):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def noctalia(self, shown=None, slow=False):
+        """O "noctalia msg wallpaper-get" falso: mostra uma imagem ou demora mais que o limite."""
+        def run(args, **kwargs):
+            if slow:
+                raise subprocess.TimeoutExpired(args,kwargs.get('timeout'))
+            return subprocess.CompletedProcess(args,0,f'{shown}\n','')
+        return patch.object(theme.subprocess,'run',side_effect=run)
+
+    def hook(self, chosen, **noctalia):
+        with self.noctalia(**noctalia), patch.object(theme,'selected_wallpaper',return_value=chosen), \
+             patch.object(theme,'set_wallpaper') as setter, patch.object(theme,'regenerate',return_value='cached'), \
+             patch.object(theme.subprocess,'Popen') as popen, patch.object(theme,'log_action'):
+            result = theme.wallpaper_hook(wait=False)
+        return result, setter, popen
+
+    def test_same_image_neither_animates_nor_asks_noctalia_again(self):
+        result, setter, popen = self.hook(self.image,shown=self.image)
+        self.assertEqual(result,'cached')
+        setter.assert_not_called()
+        popen.assert_not_called()
+
+    def test_relative_path_from_its_folder_counts_as_the_same_image(self):
+        here = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir,here)
+        _, setter, popen = self.hook(Path('foto.png'),shown=self.image)
+        setter.assert_not_called()
+        popen.assert_not_called()
+
+    def test_slow_noctalia_skips_the_animation_but_still_applies(self):
+        _, setter, popen = self.hook(self.image,slow=True)
+        popen.assert_not_called()
+        setter.assert_called_once_with(self.image)
+
+    def test_other_image_animates_and_applies(self):
+        _, setter, popen = self.hook(self.image,shown=self.root/'outra.png')
+        popen.assert_called_once()
+        setter.assert_called_once_with(self.image)
+
+    def test_video_is_refused_before_the_screen_changes(self):
+        with self.assertRaisesRegex(ValueError,'Não é uma imagem: clipe.mp4'):
+            self.hook(self.video,shown=self.image)
+        with patch.object(theme,'set_wallpaper') as setter, patch.object(theme.subprocess,'Popen') as popen, \
+             patch.object(theme,'selected_wallpaper',return_value=self.video):
+            with self.assertRaises(ValueError):
+                theme.wallpaper_hook(wait=False)
+        setter.assert_not_called()
+        popen.assert_not_called()
+
+    def test_relative_waypaper_choice_is_found_from_anywhere(self):
+        config = self.root/'config.ini'
+        config.write_text(f'[Settings]\nfolder = {self.root}\nwallpaper = foto.png\n')
+        with patch.object(theme,'WAYPAPER',config):
+            self.assertEqual(theme.selected_wallpaper(),self.image)

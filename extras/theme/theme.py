@@ -60,9 +60,14 @@ def waypaper_settings():
 
 def selected_wallpaper():
     """O wallpaper escolhido no Waypaper (se o arquivo existir)."""
-    value = waypaper_settings().get('wallpaper', '')
+    settings = waypaper_settings()
+    value = settings.get('wallpaper', '')
     path = Path(value).expanduser() if value else None
-    return path if path and path.is_file() else None
+    # A relative name (saved by an old `lw wallpaper apply` run inside the folder) is looked up
+    # in the Waypaper folder too, so it is found from any working directory.
+    if path and not path.is_absolute() and not path.is_file() and settings.get('folder'):
+        path = Path(settings['folder']).expanduser()/path
+    return path.absolute() if path and path.is_file() else None
 
 def current_wallpaper():
     """O wallpaper que o Noctalia está mostrando agora (ou o do Waypaper como reserva)."""
@@ -73,6 +78,34 @@ def current_wallpaper():
     except (subprocess.SubprocessError, OSError):
         pass
     return selected_wallpaper()
+
+def image_file(path):
+    """Caminho absoluto de uma imagem de verdade; recusa o resto (vídeo, texto…) com erro claro.
+
+    Lê só o cabeçalho (Pillow). O Noctalia não mostra vídeo: aceitar um .mp4 deixava a tela preta."""
+    from PIL import Image, UnidentifiedImageError
+    path = Path(path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f'Wallpaper não encontrado: {path}')
+    try:
+        with Image.open(path):
+            pass
+    except (UnidentifiedImageError, OSError):
+        raise ValueError(f'Não é uma imagem: {path.name}. O wallpaper precisa ser PNG, JPG, WebP, BMP, GIF ou TIFF; vídeo não é aceito.') from None
+    return path
+
+def on_screen(path):
+    """True se o Noctalia já mostra esta imagem, False se mostra outra, None se não deu para saber.
+
+    O Noctalia demorando mais de 2 s ou não respondendo dá None: quem pergunta decide o que fazer
+    na dúvida (a animação não roda; a troca acontece)."""
+    try:
+        shown = subprocess.run(['noctalia','msg','wallpaper-get'], capture_output=True, text=True, timeout=2).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not shown:
+        return None
+    return Path(shown).expanduser().resolve() == Path(path).expanduser().resolve()
 
 def library():
     """Pasta de wallpapers configurada no Waypaper e se a busca é recursiva."""
@@ -676,9 +709,10 @@ def reveal(path):
         if (STATE/'reveal-off').exists() or not os.environ.get('WAYLAND_DISPLAY'):
             return
         target = Path(path).expanduser().resolve()
-        shown = subprocess.run(['noctalia','msg','wallpaper-get'], capture_output=True, text=True, timeout=2).stdout.strip()
-        if shown and Path(shown).expanduser().resolve() == target:
-            return  # duplicate Waypaper event or the same image again
+        # Only animate when Noctalia confirms another image is shown: the same image again
+        # (or a duplicate Waypaper event) and an unknown answer (slow or absent) skip it.
+        if on_screen(target) is not False:
+            return
         ready = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp'))/'rice-reveal.ready'
         ready.unlink(missing_ok=True)
         env = dict(os.environ, RICE_REVEAL_IMAGE=str(target), RICE_REVEAL_READY=str(ready))
@@ -710,8 +744,13 @@ def wallpaper_hook(path=None, wait=True):
         chosen = latest or (Path(path).expanduser() if path else None)
         if chosen is None:
             raise ValueError('O Waypaper não tem seleção legível')
+        # A video or any non-image (picked in the Waypaper window too) stops here, before the
+        # screen changes: Noctalia would show black.
+        chosen = image_file(chosen)
         reveal(chosen)
-        set_wallpaper(chosen)
+        # Asking Noctalia for the image it already shows replays its own transition: skip it.
+        if on_screen(chosen) is not True:
+            set_wallpaper(chosen)
         result = regenerate(chosen)
         # Duplicate Waypaper events land here as 'cached'; nothing new to send.
         if result != 'cached':
