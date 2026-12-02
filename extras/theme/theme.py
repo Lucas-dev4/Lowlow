@@ -667,10 +667,11 @@ def greeter_status():
 REVEAL = ROOT/'gui/reveal'
 
 def reveal(path):
-    # Builds the new wallpaper in ASCII on screen (gui/reveal) and waits, briefly, until the
-    # screen is covered so the swap underneath is unseen. Cosmetic: never fails the change.
-    # Touch STATE/reveal-off to disable it.
-    """Animação ASCII ao trocar de wallpaper (só enfeite; nunca impede a troca)."""
+    # Draws the new wallpaper on screen (gui/reveal: sketch, ink, hatching, color) and waits,
+    # briefly, until the screen is covered so the swap underneath is unseen. The strokes come
+    # from drawing.py (cached per image and monitor size); if that fails the layer still opens,
+    # with color only. Cosmetic: never fails the change. Touch STATE/reveal-off to disable it.
+    """Transição desenho ao trocar de wallpaper (só enfeite; nunca impede a troca)."""
     try:
         if (STATE/'reveal-off').exists() or not os.environ.get('WAYLAND_DISPLAY'):
             return
@@ -681,8 +682,14 @@ def reveal(path):
         ready = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp'))/'rice-reveal.ready'
         ready.unlink(missing_ok=True)
         env = dict(os.environ, RICE_REVEAL_IMAGE=str(target), RICE_REVEAL_READY=str(ready))
-        # The GUI runs on the software renderer and its children inherit it; the reveal is a
-        # GPU shader and draws nothing there, leaving only the black cover.
+        try:
+            from theme import drawing
+            drawn = drawing.prepare(target, monitor_size())
+            env.update(RICE_REVEAL_STROKES=drawn['strokes'], RICE_REVEAL_FLAT=drawn['flat'], RICE_REVEAL_MASK=drawn['mask'])
+        except Exception:
+            pass  # no strokes: the layer shows the color stages only
+        # The GUI runs on the software renderer and its children inherit it; the reveal needs the
+        # GPU (MultiEffect) and would only fade the picture in there.
         env.pop('QT_QUICK_BACKEND', None)
         subprocess.Popen(['qs','-n','-p',str(REVEAL)], env=env, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)

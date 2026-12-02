@@ -383,3 +383,59 @@ outline = "#888888"
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Reveal(unittest.TestCase):
+    """theme.reveal(): prepara o desenho e abre o gui/reveal, sem nunca fazer a troca falhar."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.image = self.root/'nova.png'
+        self.image.write_bytes(b'png')
+        for patcher in (patch.object(theme,'STATE',self.root),
+                        patch.dict(os.environ,{'WAYLAND_DISPLAY':'wayland-1','XDG_RUNTIME_DIR':str(self.root)}),
+                        patch.object(theme,'monitor_size',return_value=(1920,1080)),
+                        patch.object(theme.time,'sleep'),
+                        # O Noctalia diz que outra imagem está na tela.
+                        patch.object(theme.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'/outra.png\n',''))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def reveal(self, **prepare):
+        from theme import drawing
+        with patch.object(drawing,'prepare',**prepare) as made, patch.object(theme.subprocess,'Popen') as popen:
+            theme.reveal(self.image)
+        return made, popen
+
+    def test_cached_drawing_goes_to_the_layer(self):
+        files = {'strokes':'/c/strokes.json','flat':'/c/flat.png','mask':'/c/mask.png'}
+        made, popen = self.reveal(return_value=files)
+        made.assert_called_once_with(self.image.resolve(),(1920,1080))
+        env = popen.call_args.kwargs['env']
+        self.assertEqual((env['RICE_REVEAL_STROKES'],env['RICE_REVEAL_FLAT'],env['RICE_REVEAL_MASK']),tuple(files.values()))
+        self.assertEqual(env['RICE_REVEAL_IMAGE'],str(self.image.resolve()))
+
+    def test_failed_drawing_still_opens_with_color_only(self):
+        _, popen = self.reveal(side_effect=ValueError('não é uma imagem'))
+        popen.assert_called_once()
+        env = popen.call_args.kwargs['env']
+        self.assertFalse({'RICE_REVEAL_STROKES','RICE_REVEAL_FLAT','RICE_REVEAL_MASK'} & set(env))
+
+    def test_reveal_off_opens_nothing(self):
+        (self.root/'reveal-off').touch()
+        made, popen = self.reveal(return_value={})
+        made.assert_not_called()
+        popen.assert_not_called()
+
+    def test_same_image_opens_nothing(self):
+        with patch.object(theme.subprocess,'run',return_value=subprocess.CompletedProcess([],0,f'{self.image}\n','')):
+            made, popen = self.reveal(return_value={})
+        made.assert_not_called()
+        popen.assert_not_called()
+
+    def test_layer_files_exist_and_old_shader_is_gone(self):
+        folder = ROOT/'gui/reveal'
+        self.assertTrue((folder/'shell.qml').is_file() and (folder/'drawing.js').is_file())
+        self.assertFalse((folder/'reveal.frag').exists() or (folder/'reveal.frag.qsb').exists())
+        self.assertIn('import "drawing.js" as Drawing',(folder/'shell.qml').read_text())

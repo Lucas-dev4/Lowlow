@@ -26,15 +26,29 @@ Waypaper (janela), `wallpapers` ou o LW → a escolha é gravada no Waypaper →
 
 O gancho pega uma trava exclusiva (`flock`) que cobre aplicar, gerar e recarregar. Ele lê a última escolha do Waypaper depois de pegar a trava, então eventos repetidos na fila reaproveitam a paleta pela impressão digital (caminho real da imagem, tamanho, data de modificação e versão do algoritmo). Não tem polling, vigia nem serviço novo rodando.
 
-Numa troca de verdade, antes, abre o `gui/reveal`: uma camada por cima da tela (cliques passam, sem teclado) que monta a imagem nova com blocos de 4 px a partir do meio, se dissolve no wallpaper real e sai (uns 3,5 s, no máximo 9 s). O gancho espera até 1,5 s pela cobertura antes de trocar a imagem por baixo. Escolher de novo a imagem atual pula a animação. Para desligar:
+Numa troca de verdade, antes, abre o `gui/reveal`: uma camada por cima da tela (cliques passam, sem teclado) que desenha a imagem nova em uns 5 s (no máximo 9 s). Num papel escuro com grão:
+
+1. um rascunho claro e tremido aparece e depois some;
+2. 8 canetas passam a tinta ao mesmo tempo, finas nas pontas e grossas no meio, com a ponta luminosa;
+3. entra a hachura nas áreas escuras;
+4. a cor entra como mancha d'água: primeiro a imagem em 6 cores, depois a imagem real;
+5. um zoom lento termina em 1 e a vinheta some; a camada some por cima do wallpaper, que já é a mesma imagem.
+
+O gancho espera até 1,5 s pela cobertura antes de trocar a imagem por baixo. Escolher de novo a imagem atual pula a animação. Para desligar:
 
 ```sh
 touch ~/.local/state/rice-minimal/theme/reveal-off
 ```
 
-Uma falha na animação nunca faz falhar a troca.
+Uma falha na animação nunca faz falhar a troca. Se os traços não puderem ser calculados, a camada abre mesmo assim, só com a cor (uns 2,5 s). Sem GPU, mostra a imagem e some.
 
-Os traços do desenho (para a transição nova) saem do `extras/theme/drawing.py`: bordas da imagem cortada como o Noctalia corta, em 640 px, viram até 2600 traços em 8 canetas, mais hachura nas áreas escuras, a imagem em 6 cores (`flat.png`) e uma máscara de ruído (`mask.png`). Fica em `~/.cache/rice-minimal/drawing/<hash>/` (caminho real, tamanho, data, tamanho do monitor e versão do algoritmo); a pasta aparece inteira de uma vez. Para calcular à mão: `lw wallpaper drawing IMAGEM --json`.
+Os traços saem do `extras/theme/drawing.py`, calculados antes de a camada abrir. Ele pega as bordas da imagem cortada como o Noctalia corta, em 640 px, e as transforma em até 2600 traços divididos em 8 canetas. Também gera a hachura das áreas escuras, a imagem em 6 cores (`flat.png`) e uma máscara de ruído (`mask.png`), que decide por onde a mancha de cor entra. Tudo fica em `~/.cache/rice-minimal/drawing/<hash>/`. O hash usa o caminho real, o tamanho e a data da imagem, mais o tamanho do monitor e a versão do algoritmo. A pasta aparece inteira de uma vez. A primeira troca para uma imagem nova leva até ~0,5 s a mais por causa do cálculo; as seguintes vêm do cache. Para calcular à mão:
+
+```sh
+lw wallpaper drawing IMAGEM --json
+```
+
+A camada é o `gui/reveal/shell.qml`, com as fases, as cores e os tempos. O desenho aos poucos fica no `gui/reveal/drawing.js`: cada quadro pinta só o pedaço novo de cada traço.
 
 ## Onde fica o estado
 
