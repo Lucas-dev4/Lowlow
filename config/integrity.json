@@ -55,7 +55,7 @@
   "extras/supers/safe_io.py": "6de02087cdbd02319b24888b7df23f8e0da2ef9fc0be33258dceb92a487ab151",
   "extras/supers/test_safety.py": "769a612c497e872037ceae6fed3719fe6ae0851ce806463bdd91d5fa4e99a7ce",
   "extras/theme/README.md": "55406fbe50d1f65071d6e52325e41b488fd8ab36d07c2aa108c01d566729ebef",
-  "extras/theme/drawing.py": "30ba033002bc7a9c29de0dc168654a36bd56d3dece442896bac6a285e8e7b1ab",
+  "extras/theme/drawing.py": "0b752d7239aaa3285eb549815513d9f735c0fd1899bdd9c7d0bd89f8e8b1029f",
   "extras/theme/matugen.toml": "ff6c63855d8393a10a8ca9d1fbe4990ff0598db85c66ce7bd639952d2ff47c2c",
   "extras/theme/profiles.py": "bf5b7fe7e7747db55af88aaa6b8ad38a9304b442b750300533726778b5bc0316",
   "extras/theme/rice-adaptive-hypr.lua": "669ce8f91c7890f140b3662237e9a559ebfcf3df393b40a0bad1ee575f7da257",
