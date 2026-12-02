@@ -110,6 +110,18 @@ lw wallpaper list --json
 lw wallpaper apply ~/Imagens/Wallpapers/noite.png
 ```
 
+Traços da transição desenho: calcula uma vez por imagem e tamanho de monitor (em menos de 1 s) e guarda em `~/.cache/rice-minimal/drawing/<hash>/` (`strokes.json`, `flat.png`, `mask.png`); a segunda chamada vem do cache.
+
+```sh
+lw wallpaper drawing ~/Imagens/Wallpapers/noite.png --json
+```
+
+```json
+{"ok": true, "action": "wallpaper", "data": {"dir": "…/drawing/5732…", "strokes": "…/strokes.json",
+ "flat": "…/flat.png", "mask": "…/mask.png", "count": 378, "hatch": 408, "cached": false,
+ "size": [1920, 1080], "seconds": 0.191}, "warnings": []}
+```
+
 Paleta: ver, gerar de novo com outro estilo, voltar a anterior.
 
 ```sh

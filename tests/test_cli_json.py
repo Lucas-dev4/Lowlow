@@ -166,6 +166,60 @@ class Wallpapers(Envelope):
         choice.assert_not_called()
 
 
+class Drawing(Envelope):
+    def setUp(self):
+        super().setUp()
+        from PIL import Image, ImageDraw
+        from theme import drawing
+        self.cache = self.state/'drawing'
+        for patcher in (patch.object(drawing,'CACHE',self.cache), patch.object(theme,'monitor_size',return_value=(1920,1080))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        # Imagem sintética: degradê com formas claras e escuras (bordas fortes e áreas para hachura).
+        self.image = self.state/'desenho.png'
+        image = Image.linear_gradient('L').resize((1200,700)).convert('RGB')
+        draw = ImageDraw.Draw(image)
+        draw.ellipse((300,150,700,550),fill=(230,180,90))
+        draw.rectangle((800,100,1100,600),fill=(20,30,60))
+        draw.polygon([(0,700),(400,420),(900,700)],fill=(40,90,50))
+        image.save(self.image)
+
+    def test_strokes_inside_range_and_cache_reused(self):
+        code, result = self.run_cli('wallpaper','drawing',str(self.image),'--json')
+        self.assertEqual(code,0)
+        data = result['data']
+        self.assertFalse(data['cached'])
+        self.assertGreater(data['count'],0)
+        strokes = json.loads(Path(data['strokes']).read_text())
+        self.assertEqual(len(strokes['pens']),8)
+        points = [v for pen in strokes['pens'] for s in pen['strokes'] for v in s['points']]
+        points += [v for h in strokes['hatch'] for v in (h['x'],h['y'])]
+        self.assertTrue(all(isinstance(v,int) and 0 <= v <= 10000 for v in points))
+        self.assertEqual(sum(len(pen['strokes']) for pen in strokes['pens']),data['count'])
+        from PIL import Image
+        with Image.open(data['mask']) as mask:
+            self.assertEqual(mask.mode,'RGBA')
+        with Image.open(data['flat']) as flat:
+            self.assertEqual(flat.size,(240,135))
+        again = self.run_cli('wallpaper','drawing',str(self.image),'--json')[1]['data']
+        self.assertTrue(again['cached'])
+        self.assertEqual((again['dir'],again['count']),(data['dir'],data['count']))
+        self.assertEqual(len(list(self.cache.iterdir())),1)
+
+    def test_changed_image_gets_new_drawing(self):
+        first = self.run_cli('wallpaper','drawing',str(self.image),'--json')[1]['data']['dir']
+        os.utime(self.image,(1,1))
+        self.assertNotEqual(self.run_cli('wallpaper','drawing',str(self.image),'--json')[1]['data']['dir'],first)
+
+    def test_invalid_and_missing_image_fail_in_envelope(self):
+        broken = self.state/'quebrada.png'
+        broken.write_text('not an image')
+        code, result = self.run_cli('wallpaper','drawing',str(broken),'--json')
+        self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
+        self.assertEqual(self.run_cli('wallpaper','drawing','/missing.png','--json')[1]['error']['code'],'not_found')
+        self.assertEqual(list(self.cache.glob('*')) if self.cache.exists() else [],[])
+
+
 class Palette(Envelope):
     def setUp(self):
         super().setUp()

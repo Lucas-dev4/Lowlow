@@ -34,6 +34,8 @@ touch ~/.local/state/rice-minimal/theme/reveal-off
 
 Uma falha na animação nunca faz falhar a troca.
 
+Os traços do desenho (para a transição nova) saem do `extras/theme/drawing.py`: bordas da imagem cortada como o Noctalia corta, em 640 px, viram até 2600 traços em 8 canetas, mais hachura nas áreas escuras, a imagem em 6 cores (`flat.png`) e uma máscara de ruído (`mask.png`). Fica em `~/.cache/rice-minimal/drawing/<hash>/` (caminho real, tamanho, data, tamanho do monitor e versão do algoritmo); a pasta aparece inteira de uma vez. Para calcular à mão: `lw wallpaper drawing IMAGEM --json`.
+
 ## Onde fica o estado
 
 Em `~/.local/state/rice-minimal/theme/`:

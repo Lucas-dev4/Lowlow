@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import signal
 import tempfile
-from theme import theme, profiles
+from theme import drawing, theme, profiles
 import backups
 import lockscreen
 import notifications
@@ -412,6 +412,8 @@ def register(actions,common):
     add(wallpaper,'list',lambda args: wallpaper_list())
     wallpaper.add_parser('thumbs').set_defaults(run=lambda args: wallpaper_thumbs(),stream=True)
     add(wallpaper,'apply',lambda args: wallpaper_apply(args.path)).add_argument('path')
+    # Traços, cor em etapas e máscara da transição desenho (calcula uma vez; depois vem do cache).
+    add(wallpaper,'drawing',lambda args: drawing.prepare(args.path,theme.monitor_size())).add_argument('path')
     palette=group('palette')
     add(palette,'show',lambda args: palette_show())
     # O esquema escolhido aqui vale também para as próximas trocas de wallpaper.

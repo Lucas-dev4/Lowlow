@@ -1,0 +1,311 @@
+"""Traços do desenho de um wallpaper: calculados uma vez e guardados em cache."""
+# drawing.py — o que a transição "desenho" (gui/reveal) precisa de cada imagem.
+# A referência do algoritmo é a função trace() de docs/prototipos/lw-wallpaper-desenho.html.
+# Da imagem cortada como o Noctalia corta (cobrindo a tela), em 640 px de largura:
+#   bordas (luminância normalizada → blur leve → Sobel → afinamento → histerese) → traços
+#   rastreados vizinho a vizinho → alisados → sem rabiscos → 8 canetas em ordem de proximidade;
+#   hachura nas áreas escuras; a imagem em 6 cores (flat.png); a máscara de ruído (mask.png).
+# O gradiente é calculado em ponto flutuante (ImageChops.offset + ImageMath sobre imagens "F"):
+# o Kernel do Pillow só trabalha em 8 bits e perde as bordas fracas.
+# Saída em ~/.cache/rice-minimal/drawing/<hash>/; a pasta inteira aparece de uma vez (rename).
+# Coordenadas no strokes.json: inteiros de 0 a 10000 nos dois eixos; espessuras em px do monitor.
+import array
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import time
+
+VERSION = 1
+CACHE = Path(os.environ.get('XDG_CACHE_HOME', Path.home()/'.cache'))/'rice-minimal/drawing'
+WORK = 640          # largura de trabalho das bordas
+FLAT = 240          # largura da imagem em 6 cores
+MASK = 96           # largura da máscara de ruído
+PENS = 8
+LIMIT = 2600        # traços no máximo
+FILES = ('strokes.json', 'flat.png', 'mask.png')
+
+
+def key(path, size):
+    """Hash da imagem (caminho real, tamanho, data) + tamanho do monitor + versão do algoritmo."""
+    info = path.stat()
+    text = f'{path.resolve()}:{info.st_size}:{info.st_mtime_ns}:{size[0]}x{size[1]}:v{VERSION}'
+    return hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
+def noise(i):
+    """O mesmo ruído determinístico do protótipo (R)."""
+    x = math.sin(i*127.1+311.7)*43758.5453
+    return x-math.floor(x)
+
+
+def ink(r, g, b):
+    """Cor da tinta: o tom do pixel, clareado até o canal mais forte chegar perto de 215."""
+    k = max(1, 215/max(r, g, b, 1))
+    return min(255, int(r*k)), min(255, int(g*k)), min(255, int(b*k))
+
+
+def hexcolor(rgb):
+    return '#%02x%02x%02x' % rgb
+
+
+def floats(image):
+    """Os pixels de uma imagem "F" numa array de floats (rápido, sem getdata)."""
+    values = array.array('f')
+    values.frombytes(image.tobytes('raw', 'F'))
+    return values
+
+
+def edges(fitted):
+    """Bordas afinadas: devolve (luminância normalizada, magnitude, mapa de bordas 0/1, forte)."""
+    from PIL import Image, ImageChops, ImageMath
+    ew, eh = fitted.size
+    r, g, b = (c.convert('F') for c in fitted.split())
+    lum = ImageMath.lambda_eval(lambda d: (d['r']*.3+d['g']*.59+d['b']*.11)/255, r=r, g=g, b=b)
+    lo, hi = lum.getextrema()
+    span = max(.05, hi-lo)
+    norm = ImageMath.lambda_eval(lambda d: ((d['l']-lo)/span)**.55, l=lum)
+
+    def at(image, dx, dy):
+        """A imagem deslocada: o pixel (x, y) passa a ter o valor de (x+dx, y+dy)."""
+        return ImageChops.offset(image, -dx, -dy)
+    blur = ImageMath.lambda_eval(lambda d: (d['c']*4+d['w']+d['e']+d['n']+d['s'])/8,
+                                 c=norm, w=at(norm, -1, 0), e=at(norm, 1, 0), n=at(norm, 0, -1), s=at(norm, 0, 1))
+    n = {(dx, dy): at(blur, dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy}
+    gx = ImageMath.lambda_eval(lambda d: d['a']+2*d['b']+d['c']-d['e']-2*d['f']-d['h'],
+                               a=n[1, -1], b=n[1, 0], c=n[1, 1], e=n[-1, -1], f=n[-1, 0], h=n[-1, 1])
+    gy = ImageMath.lambda_eval(lambda d: d['a']+2*d['b']+d['c']-d['e']-2*d['f']-d['h'],
+                               a=n[-1, 1], b=n[0, 1], c=n[1, 1], e=n[-1, -1], f=n[0, -1], h=n[1, -1])
+    mag = ImageMath.lambda_eval(lambda d: (d['x']*d['x']+d['y']*d['y'])**.5, x=gx, y=gy)
+    values = floats(mag)
+    # Bordas da imagem (2 px) ficam de fora, como no protótipo (e o deslocamento dá a volta nelas).
+    for y in range(eh):
+        if y < 2 or y >= eh-2:
+            values[y*ew:(y+1)*ew] = array.array('f', bytes(4*ew))
+        else:
+            values[y*ew:y*ew+2] = values[(y+1)*ew-2:(y+1)*ew] = array.array('f', (0, 0))
+    mag = Image.frombytes('F', (ew, eh), values.tobytes())
+    sample = sorted(values[k] for k in range(0, len(values), 7))
+    strong = max(.08, sample[int(len(sample)*.88)])
+    weak = max(.04, sample[int(len(sample)*.68)])
+    # Afinamento: fica só o pixel que é o máximo na direção do gradiente (4 setores de 45°).
+    t = math.tan(math.pi/8)
+    thin = Image.new('F', (ew, eh), 0)
+    sectors = (
+        ((1, 0), lambda d: abs(d['y']) <= abs(d['x'])*t),
+        ((0, 1), lambda d: abs(d['x']) < abs(d['y'])*t),
+        ((1, 1), lambda d: (abs(d['y']) > abs(d['x'])*t)*(abs(d['x']) >= abs(d['y'])*t)*(d['x']*d['y'] > 0)),
+        ((-1, 1), lambda d: (abs(d['y']) > abs(d['x'])*t)*(abs(d['x']) >= abs(d['y'])*t)*(d['x']*d['y'] <= 0)),
+    )
+    for (a, b), inside in sectors:
+        sector = ImageMath.lambda_eval(inside, x=gx, y=gy)
+        peak = ImageMath.lambda_eval(lambda d: d['s']*(d['m'] >= d['p'])*(d['m'] >= d['q'])*(d['m'] >= weak),
+                                     s=sector, m=mag, p=at(mag, a, b), q=at(mag, -a, -b))
+        thin = ImageMath.lambda_eval(lambda d: d['t']+d['p'], t=thin, p=peak)
+    edge = bytearray(int(v > .5) for v in floats(thin))
+    for y in range(eh):
+        if y < 2 or y >= eh-2:
+            edge[y*ew:(y+1)*ew] = bytes(ew)
+        else:
+            edge[y*ew:y*ew+2] = b'\0\0'
+            edge[(y+1)*ew-2:(y+1)*ew] = b'\0\0'
+    return floats(norm), values, edge, strong
+
+
+def trace(edge, mag, strong, ew):
+    """Rastreia os traços a partir das bordas fortes, nos dois sentidos (listas x, y, x, y…)."""
+    dirs = ((1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1))
+    steps = [a+b*ew for a, b in dirs]
+    order = (0, 1, 7, 2, 6, 3, 5, 4)   # prefere seguir reto, depois curvas suaves
+
+    def walk(k, pts):
+        last = 0
+        while True:
+            for s in order:
+                di = (last+s) % 8
+                nk = k+steps[di]
+                if edge[nk] == 1:
+                    edge[nk] = 2
+                    k = nk
+                    pts.append(k)
+                    last = di
+                    break
+            else:
+                return
+    paths = []
+    for k in [k for k, v in enumerate(edge) if v]:
+        if edge[k] != 1 or mag[k] < strong:
+            continue
+        edge[k] = 2
+        ahead, back = [k], []
+        walk(k, ahead)
+        walk(k, back)
+        line = back[::-1]+ahead
+        if len(line) >= 12:
+            paths.append([c for p in line for c in (p % ew, p//ew)])
+    paths.sort(key=len, reverse=True)
+    return paths[:LIMIT]
+
+
+def smooth(p):
+    """3 passes de média (1-2-1) e um ponto a cada dois; o último ponto fica."""
+    q = [float(v) for v in p]
+    for _ in range(3):
+        t = q[:]
+        for j in range(2, len(q)-2):
+            t[j] = (q[j-2]+2*q[j]+q[j+2])/4
+        q = t
+    out = [v for j in range(0, len(q), 4) for v in (q[j], q[j+1])]
+    if (len(q)-2) % 4:
+        out += q[-2:]
+    return out
+
+
+def pens(strokes, big):
+    """Divide os traços em 8 canetas; cada uma vai sempre para o traço mais perto da ponta atual."""
+    pool = [strokes[i::PENS] for i in range(PENS)]
+    result = []
+    for rest in pool:
+        if not rest:
+            result.append([])
+            continue
+        current = rest.pop(0)
+        chosen = [current]
+        # Traço curto pesa até 3x na distância: os longos são preferidos.
+        weight = [1+(1-min(1, s['len']/big))*2 for s in rest]
+        while rest:
+            ex, ey = current['sp'][-2], current['sp'][-1]
+            best, bi, flip = 1e30, 0, False
+            for i, s in enumerate(rest):
+                sp, w = s['sp'], weight[i]
+                a = ((sp[0]-ex)**2+(sp[1]-ey)**2)*w
+                if a < best:
+                    best, bi, flip = a, i, False
+                b = ((sp[-2]-ex)**2+(sp[-1]-ey)**2)*w
+                if b < best:
+                    best, bi, flip = b, i, True
+            current = rest.pop(bi)
+            weight.pop(bi)
+            if flip:
+                sp = current['sp']
+                current['sp'] = [c for j in range(len(sp)-2, -1, -2) for c in (sp[j], sp[j+1])]
+            chosen.append(current)
+        result.append(chosen)
+    return result
+
+
+def hatching(norm, rgb, ew, eh, sx, sy):
+    """Hachura nas áreas escuras: riscos curtos a -45°, cruzados onde é mais escuro."""
+    out, st = [], 9
+    for y in range(st, eh-st, st):
+        for x0 in range(st, ew-st, st):
+            jx = round((noise(x0*3+y)-.5)*st)
+            jy = round((noise(x0+y*5)-.5)*st)
+            k = (y+jy)*ew+x0+jx
+            v = norm[k]
+            if v > .4 or v < .07 or noise(k+9) < .35:
+                continue
+            color = hexcolor(ink(*rgb[k*3:k*3+3]))
+            alpha = round(.1+(.4-v)*.45, 3)
+            length = st*(.7+noise(k+2)*.6)*sx
+            angle = -math.pi/4+(noise(k+5)-.5)*.35
+            px, py = (x0+jx)*sx, (y+jy)*sy
+            out.append((x0+y+noise(k+3)*40, px, py, angle, length, color, alpha))
+            if v < .16 and noise(k+11) < .5:
+                out.append((x0+y+50+noise(k+4)*40, px, py, angle+math.pi/2, length*.7, color, alpha))
+    out.sort(key=lambda h: h[0])
+    return out
+
+
+def compute(path, size):
+    """Calcula traços, hachura, imagem em 6 cores e máscara para uma imagem e um monitor."""
+    from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
+    W, H = size
+    ew, eh = WORK, max(8, round(WORK*H/W))
+    try:
+        with Image.open(path) as image:
+            image.draft('RGB', (ew*2, eh*2))
+            source = image.convert('RGB')
+    except UnidentifiedImageError as exc:
+        raise ValueError(f'não é uma imagem: {path}') from exc
+    fitted = ImageOps.fit(source, (ew, eh), Image.Resampling.BILINEAR)
+    rgb = fitted.tobytes()
+    norm, mag, edge, strong = edges(fitted)
+    sx, sy = W/ew, H/eh
+    lw, big = max(1.1, W/1250), W*.22
+    strokes = []
+    for raw in trace(edge, mag, strong, ew):
+        p = smooth(raw)
+        sp = [v*(sx if j % 2 == 0 else sy) for j, v in enumerate(p)]
+        length = sum(math.hypot(sp[j]-sp[j-2], sp[j+1]-sp[j-1]) for j in range(2, len(sp), 2))
+        chord = math.hypot(sp[-2]-sp[0], sp[-1]-sp[1])
+        if length < big*.35 and length/max(1, chord) > 2.1:
+            continue   # rabisco: curto e enrolado
+        m = (len(p) >> 2) << 1
+        o = (round(p[m+1])*ew+round(p[m]))*3
+        strokes.append({'sp': sp, 'len': length, 'w': round(lw*(.7+min(1, length/big)*1.2), 2),
+                        'color': hexcolor(ink(*rgb[o:o+3]))})
+    nx, ny = 10000/W, 10000/H
+    data = {'version': VERSION, 'size': [W, H], 'pens': [], 'hatch': []}
+    for chosen in pens(strokes, big):
+        data['pens'].append({'length': round(sum(s['len'] for s in chosen)),
+                             'strokes': [{'points': [round(v*(nx if j % 2 == 0 else ny)) for j, v in enumerate(s['sp'])],
+                                          'color': s['color'], 'width': s['w']} for s in chosen]})
+    data['hatch'] = [{'x': round(px*nx), 'y': round(py*ny), 'angle': round(a, 3), 'length': round(l, 1), 'color': c, 'alpha': al}
+                     for _, px, py, a, l, c, al in hatching(norm, rgb, ew, eh, sx, sy)]
+    fh = max(4, round(FLAT*H/W))
+    flat = ImageOps.fit(source, (FLAT, fh), Image.Resampling.BILINEAR)
+    flat = flat.quantize(6, method=Image.Quantize.MEDIANCUT, kmeans=4).convert('RGB').filter(ImageFilter.GaussianBlur(1))
+    return data, flat, mask(max(4, round(MASK*H/W))), len(strokes)
+
+
+def mask(mh):
+    """Ruído no canal alfa, mais forte no centro: o MultiEffect revela o centro primeiro."""
+    from PIL import Image
+    v = [0.0]*(MASK*mh)
+    for j in range(mh):
+        for i in range(MASK):
+            nz = (.5+.22*math.sin(i*.21+j*.13)+.15*math.sin(i*.07-j*.19+1.3)+.08*noise(i*7+j*3))
+            dc = math.hypot(i/MASK-.5, (j/mh-.5)*.56)*1.3
+            v[j*MASK+i] = nz*.55+dc*.45
+    lo, hi = min(v), max(v)
+    alpha = Image.frombytes('L', (MASK, mh), bytes(round(255*(hi-x)/(hi-lo)) for x in v))
+    image = Image.new('RGBA', (MASK, mh), (255, 255, 255, 255))
+    image.putalpha(alpha)
+    return image
+
+
+def prepare(path, size=None):
+    """Garante o desenho da imagem em cache e devolve os caminhos, a contagem e o tempo gasto."""
+    started = time.monotonic()
+    path = Path(path).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(f'imagem não encontrada: {path}')
+    if size is None:
+        from theme import theme
+        size = theme.monitor_size()
+    folder = CACHE/key(path, size)
+    cached = all((folder/name).is_file() for name in FILES)
+    if not cached:
+        data, flat, mask_image, _ = compute(path, size)
+        CACHE.mkdir(parents=True, exist_ok=True)
+        temporary = Path(tempfile.mkdtemp(dir=CACHE, prefix='.tmp-'))
+        try:
+            (temporary/'strokes.json').write_text(json.dumps(data, separators=(',', ':')))
+            flat.save(temporary/'flat.png')
+            mask_image.save(temporary/'mask.png')
+            if folder.exists():
+                shutil.rmtree(folder)   # incompleta (de uma versão anterior que caiu no meio)
+            os.rename(temporary, folder)
+        finally:
+            if temporary.exists():
+                shutil.rmtree(temporary)
+    data = json.loads((folder/'strokes.json').read_text())
+    count = sum(len(p['strokes']) for p in data['pens'])
+    hatch = len(data['hatch'])
+    return {'dir': str(folder), **{name.split('.')[0]: str(folder/name) for name in FILES},
+            'count': count, 'hatch': hatch, 'cached': cached, 'size': list(size),
+            'seconds': round(time.monotonic()-started, 3)}
