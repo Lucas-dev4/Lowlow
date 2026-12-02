@@ -90,14 +90,17 @@ Fish e Neovim que já estavam abertos antes da instalação precisam carregar a 
 
 ### Terminal mais vivo
 
-O texto do terminal é a exceção à paleta discreta: as cores ANSI do Kitty, o realce do Fish e o `LS_COLORS`/`EZA_COLORS` mantêm o tom de cada cor mas sobem a saturação, e a luminosidade só até onde um contraste de 4,5:1 precisa. Tons perto do vermelho são desviados para um comando nunca parecer erro, e imagens quase cinza ganham um destaque mais suave. As barras e o Noctalia continuam discretos.
+O texto do terminal é a exceção à paleta discreta: as cores ANSI do Kitty, o realce do Fish e o `LS_COLORS`/`EZA_COLORS` mantêm o tom de cada cor mas sobem a saturação, e a luminosidade só até onde um contraste de 4,5:1 precisa. Tons perto do vermelho são desviados para um comando nunca parecer erro, e o destaque fica mais suave quanto menos colorida for a imagem: saturação 0,30 até 5% de pixels coloridos, 0,70 a partir de 20%, numa curva contínua entre os dois (uma foto quase cinza dá um cáqui apagado, não um laranja vivo). As barras e o Noctalia continuam discretos.
 
 ### Destaque escolhível
 
-O destaque (terminal, LW, Waybar, Noctalia) vem de um tom da imagem, não da escolha do Matugen. No **auto** (o padrão) é o tom com mais área colorida. Isso erra quando o que chama atenção é pequeno, como um quimono verde forte num fundo marrom. Por isso a prévia oferece até 4 tons candidatos, a pelo menos 40° um do outro:
+O destaque (terminal, LW, Waybar, Noctalia) vem de um tom da imagem, não da escolha do Matugen. No **auto** (o padrão) é o tom com mais área colorida. Isso erra quando o que chama atenção é pequeno, como um quimono verde forte num fundo marrom. Por isso a prévia oferece até 4 tons candidatos, nesta ordem:
 
 - `grupo`: os maiores grupos de cor (o primeiro é sempre o do auto);
-- `vistoso`: o tom dos pixels vivos **e** claros ao mesmo tempo (o que salta aos olhos), com o tom médio desses pixels.
+- `vivo`: o tom dos pixels vivos **e** claros ao mesmo tempo (as luzes, o que salta aos olhos), com o tom médio desses pixels pesado pelo brilho. Aparece sempre que estiver a 12° ou mais do auto (luzes douradas num fundo laranja);
+- `suave`: uma segunda passada só com a saturação baixa (12% a 25%), que pega cores apagadas de uma foto quase cinza, como um jeans azul.
+
+Fora o vivo, cada candidato fica a pelo menos 40° de todos os outros.
 
 Na tela WALLPAPERS, os chips em DESTAQUE, no painel da prévia, escolhem entre `auto` e os candidatos; cada um mostra a cor que o terminal receberia. A escolha fica guardada por wallpaper em `~/.local/state/rice-minimal/theme/accents.json` e vale no próximo apply (escolher para a imagem que já está na tela e aplicar de novo regenera sem animar). Pelo terminal:
 

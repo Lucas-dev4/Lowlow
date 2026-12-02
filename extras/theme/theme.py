@@ -195,83 +195,112 @@ def vivid(color, saturation=.7, lightness=.72):
             return candidate
         lightness += .01
 
-# Candidatos a destaque (image_candidates): um pixel "vistoso" é vivo e claro ao mesmo tempo
-# (croma e brilho em 0–255); o quimono verde de um fundo marrom passa, a pincelada laranja escura não.
-VISTOSO_CROMA = 90
-VISTOSO_BRILHO = 140
-CANDIDATE_GAP = 4         # faixas de 10°: candidatos ficam a pelo menos 40° um do outro
-CANDIDATE_SHARE = .10     # um grupo de cor precisa de 10% do peso colorido para entrar
-VISTOSO_MINIMO = .005     # e o vistoso, de 0,5% dos pixels
+# Candidatos a destaque (image_candidates), em 0–255 do HSV:
+# - "grupo": os maiores grupos de cor por área (saturação > 64, como o image_hue);
+# - "vivo": pixels vivos e claros ao mesmo tempo (as luzes, o quimono verde num fundo marrom),
+#   com o tom médio pesado pelo brilho²;
+# - "suave": uma segunda passada só com a saturação baixa (12% a 25%), que pega o jeans azul
+#   de uma foto quase cinza.
+# O vivo só precisa de 12° do auto; os outros ficam a 40° de todos os já escolhidos.
+VIVO_CROMA = 90
+VIVO_BRILHO = 140
+VIVO_MINIMO = .005        # o vivo precisa de 0,5% dos pixels
+VIVO_DISTANCIA = 12       # e de 12° de distância do auto
+SUAVE_SATURACAO = (31, 64)
+CANDIDATE_GAP = 4         # faixas de 10°: grupos e suaves ficam a pelo menos 40° dos outros
+CANDIDATE_SHARE = .10     # um grupo (ou suave) precisa de 10% do peso da sua passada para entrar
 CANDIDATE_LIMIT = 4
 
 def hue_bins(path):
-    """Histograma de tons em 36 faixas de 10°: (por área colorida, vistosos, soma ponderada dos tons
-    vistosos, fração colorida, fração de vistosos)."""
+    """Histogramas de tons em 36 faixas de 10° (área colorida, vivos, suaves), mais as somas dos
+    tons dos vivos e dos suaves (para o tom médio) e as frações de pixels coloridos e vivos."""
     from PIL import Image
     with Image.open(path) as image:
         image = image.convert('RGB')
         image.thumbnail((160, 160))
         data = image.convert('HSV').tobytes()
-    bins = [0]*36
-    vistoso = [0]*36
-    vistoso_hues = [0]*36
-    colorful = vistosos = 0
+    bins, vivo, vivo_hues, suave, suave_hues = [0]*36, [0]*36, [0]*36, [0]*36, [0]*36
+    colorful = vivos = 0
+    low, high = SUAVE_SATURACAO
     for hue, saturation, value in zip(data[0::3], data[1::3], data[2::3]):
         if saturation > 64 and value > 51:
             colorful += 1
             bins[hue*36//256] += saturation*value
-        chroma = saturation*value//255
-        if chroma > VISTOSO_CROMA and value > VISTOSO_BRILHO:
-            vistosos += 1
-            vistoso[hue*36//256] += chroma
-            vistoso_hues[hue*36//256] += chroma*hue*360/256
+        elif low <= saturation <= high and value > 51:
+            suave[hue*36//256] += saturation*value
+            suave_hues[hue*36//256] += saturation*value*hue*360/256
+        if saturation*value//255 > VIVO_CROMA and value > VIVO_BRILHO:
+            vivos += 1
+            vivo[hue*36//256] += value*value
+            vivo_hues[hue*36//256] += value*value*hue*360/256
     total = max(1, len(data)//3)
-    return bins, vistoso, vistoso_hues, colorful/total, vistosos/total
+    return dict(bins=bins, vivo=vivo, vivo_hues=vivo_hues, suave=suave, suave_hues=suave_hues,
+                colorful=colorful/total, vivos=vivos/total)
 
 def smooth(bins, i):
     """Peso de uma faixa somado às duas vizinhas (uma janela de 30°)."""
     return bins[i-1]+bins[i]+bins[(i+1)%36]
 
+def mean_hue(weights, hue_sums, i):
+    """Tom médio dos pixels na janela de 30° da faixa i (o centro da faixa erra até 15°)."""
+    # Uma vizinha do outro lado de 0°/360° entra com a volta somada (355° vira -5°).
+    if not smooth(weights, i):
+        return i*10+5
+    hues = sum(hue_sums[j%36]+weights[j%36]*(360 if j >= 36 else -360 if j < 0 else 0) for j in (i-1, i, i+1))
+    return round(hues/smooth(weights, i))%360
+
+def hue_distance(a, b):
+    """Distância entre dois tons em graus, dando a volta no círculo."""
+    return min(abs(a-b)%360, 360-abs(a-b)%360)
+
 def image_hue(path):
     # Matugen picks its most suitable color, not the most present one, which can be
     # the opposite of what the image looks like. Weight each pixel by how colorful it is.
     """Tonalidade dominante da imagem, dando mais peso aos pixels mais coloridos."""
-    bins, _, _, colorful, _ = hue_bins(path)
-    top = max(range(36), key=lambda i: smooth(bins, i))
-    return {'hue':top*10+5, 'colorful':round(colorful, 3)}
+    found = hue_bins(path)
+    top = max(range(36), key=lambda i: smooth(found['bins'], i))
+    return {'hue':top*10+5, 'colorful':round(found['colorful'], 3)}
 
 def image_candidates(path):
-    """Até 4 tons bem separados para o destaque: o do "auto" (image_hue), o mais vistoso e os outros grupos grandes."""
-    bins, vistoso, vistoso_hues, _, vistosos = hue_bins(path)
-    total = sum(bins)
-    if not total:
+    """Até 4 tons para o destaque, nesta ordem: o do auto (image_hue), o vivo, os grupos e os suaves."""
+    found = hue_bins(path)
+    bins, vivo, suave = found['bins'], found['vivo'], found['suave']
+    total, total_suave = sum(bins), sum(suave)
+    if not (total or total_suave):
         return []
+    picked = []   # (tom, tipo, fatia)
+    def far(hue, kinds, gap):
+        """True se o tom está a pelo menos gap graus dos já escolhidos destes tipos."""
+        return all(hue_distance(hue, h) >= gap for h, kind, _ in picked if kind in kinds)
     order = sorted(range(36), key=lambda i: -smooth(bins, i))   # estável: o primeiro é o do image_hue
-    picked = []
-    def far(i):
-        """True se a faixa i está longe o bastante de todas as já escolhidas."""
-        return all(min(abs(i-j), 36-abs(i-j)) >= CANDIDATE_GAP for j, _ in picked)
-    picked.append((order[0], 'grupo'))
-    if vistosos >= VISTOSO_MINIMO:
-        top = max(range(36), key=lambda i: smooth(vistoso, i))
-        if far(top):
-            picked.append((top, 'vistoso'))
-    for i in order[1:]:
-        if len(picked) >= CANDIDATE_LIMIT:
-            break
-        if smooth(bins, i)/total >= CANDIDATE_SHARE and far(i):
-            picked.append((i, 'grupo'))
-    def exact(i):
-        """Tom médio dos pixels vistosos na janela de 30° da faixa i (o centro da faixa erra até 15°)."""
-        weight = smooth(vistoso, i)
-        if not weight:
-            return i*10+5
-        # Uma vizinha do outro lado de 0°/360° entra com a volta somada (355° vira -5°).
-        hues = sum(vistoso_hues[j%36]+vistoso[j%36]*(360 if j >= 36 else -360 if j < 0 else 0)
-                   for j in (i-1, i, i+1))
-        return round(hues/weight)%360
-    return [{'hue':exact(i) if kind == 'vistoso' else i*10+5, 'kind':kind, 'share':round(smooth(bins, i)/total, 2)}
-            for i, kind in picked]
+    if total:
+        picked.append((order[0]*10+5, 'grupo', smooth(bins, order[0])/total))
+    if found['vivos'] >= VIVO_MINIMO:
+        top = max(range(36), key=lambda i: smooth(vivo, i))
+        hue = mean_hue(vivo, found['vivo_hues'], top)
+        if far(hue, ('grupo',), VIVO_DISTANCIA):
+            picked.append((hue, 'vivo', smooth(bins, top)/total if total else 0))
+    for i in order[1:] if total else []:
+        if smooth(bins, i)/total >= CANDIDATE_SHARE and far(i*10+5, ('grupo', 'vivo'), CANDIDATE_GAP*10):
+            picked.append((i*10+5, 'grupo', smooth(bins, i)/total))
+    for i in sorted(range(36), key=lambda i: -smooth(suave, i)) if total_suave else []:
+        if smooth(suave, i)/total_suave < CANDIDATE_SHARE:
+            break   # em ordem decrescente: daqui para frente nenhuma tem peso
+        hue = mean_hue(suave, found['suave_hues'], i)
+        if far(hue, ('grupo', 'vivo', 'suave'), CANDIDATE_GAP*10):
+            picked.append((hue, 'suave', smooth(suave, i)/total_suave))
+    return [{'hue':hue, 'kind':kind, 'share':round(share, 2)} for hue, kind, share in picked[:CANDIDATE_LIMIT]]
+
+# Saturação do destaque conforme a fração de pixels coloridos: suave numa imagem quase cinza,
+# vivo numa colorida, numa curva contínua entre os dois (sem degrau).
+ACCENT_SUAVE = (.05, .30)   # até 5% de pixels coloridos: saturação 0,30
+ACCENT_VIVO = (.20, .70)    # a partir de 20%: saturação 0,70
+
+def accent_saturation(colorful):
+    """Saturação do destaque para uma imagem com essa fração de pixels coloridos."""
+    (x0, y0), (x1, y1) = ACCENT_SUAVE, ACCENT_VIVO
+    t = min(1, max(0, (colorful-x0)/(x1-x0)))
+    return y0+(y1-y0)*t*t*(3-2*t)
 
 def terminal_accent(palette):
     """A cor de destaque viva (terminal, LW, Waybar, Noctalia) a partir da tonalidade do wallpaper."""
@@ -286,7 +315,7 @@ def terminal_accent(palette):
     elif hue < 25:
         hue = 25
     # A nearly gray image has no real hue to amplify.
-    saturation = .4 if info.get('colorful', 1) < .08 else .7
+    saturation = accent_saturation(info.get('colorful', 1))
     return vivid(hexcolor(colorsys.hls_to_rgb(hue/360, .6, .6)), saturation)
 
 def terminal_colors(palette):
@@ -470,16 +499,17 @@ def set_accent_choice(path, hue):
 def fingerprint(path):
     """Identidade de wallpaper+esquema+intensidade+destaque: se não mudou, a paleta em cache é reaproveitada."""
     stat = path.stat()
-    # Discreta (o visual antigo) keeps the old tags, so palettes made before stay cached.
+    # Discreta + auto keeps the shortest tag (neutral-v5), like before intensity and choices existed.
     parts = [scheme()]
     if intensity() != 'discreta':
         parts.append(intensity())
     choice = accent_choice(path)
     if choice is not None:
         parts.append(f'hue{choice}')
-    tag = '-'.join(parts)+'-v4'
-    if tag == SCHEMES[0]+'-v4':
-        tag = 'neutral-v4'
+    # v5: destaque suave em imagem pouco colorida e candidatos vivo/suave (gera de novo uma vez).
+    tag = '-'.join(parts)+'-v5'
+    if tag == SCHEMES[0]+'-v5':
+        tag = 'neutral-v5'
     return hashlib.sha256(f'{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{tag}'.encode()).hexdigest()
 
 def generate(path):

@@ -251,8 +251,8 @@ outline = "#888888"
         hues = [c['hue'] for c in found]
         for i,a in enumerate(hues):
             for b in hues[i+1:]:
-                self.assertGreaterEqual(min(abs(a-b),360-abs(a-b)),30)
-        vivid = [c for c in found if c['kind'] == 'vistoso']
+                self.assertGreaterEqual(theme.hue_distance(a,b),theme.VIVO_DISTANCIA)
+        vivid = [c for c in found if c['kind'] == 'vivo']
         self.assertEqual(len(vivid),1)
         self.assertLess(abs(vivid[0]['hue']-95),12)
         self.assertTrue(any(abs(h-225) < 15 for h in hues))
@@ -272,9 +272,60 @@ outline = "#888888"
         for image in (kimono, wolves):
             self.assertEqual(theme.image_hue(image)['hue'],25)
             self.assertEqual(theme.image_candidates(image)[0]['hue'],25)
-        vivid = [c for c in theme.image_candidates(kimono) if c['kind'] == 'vistoso']
+        vivid = [c for c in theme.image_candidates(kimono) if c['kind'] == 'vivo']
         self.assertEqual(len(vivid),1)
         self.assertTrue(60 <= vivid[0]['hue'] <= 150,vivid)
+
+    def test_vivid_light_close_to_auto_is_still_offered(self):
+        # Luzes douradas num fundo laranja escuro: o vivo fica a ~20° do auto e não some pelos 40°.
+        from PIL import Image
+        image = self.state/'luzes.png'
+        picture = Image.new('RGB',(200,100),(130,60,25))        # laranja escuro (colorido, não vivo)
+        picture.paste((255,210,60),(20,20,40,40))               # luzes douradas pequenas (2%)
+        picture.save(image)
+        found = theme.image_candidates(image)
+        auto = theme.image_hue(image)['hue']
+        vivid = [c for c in found if c['kind'] == 'vivo']
+        self.assertEqual(len(vivid),1,found)
+        self.assertGreaterEqual(theme.hue_distance(vivid[0]['hue'],auto),theme.VIVO_DISTANCIA)
+        self.assertLess(theme.hue_distance(vivid[0]['hue'],auto),40)
+        self.assertLess(abs(vivid[0]['hue']-46),6)
+
+    def test_soft_pass_finds_faint_colors_in_a_nearly_gray_image(self):
+        # Foto quase cinza: um pouco de cáqui (colorido) e um azul apagado (jeans) que só a passada suave vê.
+        from PIL import Image
+        image = self.state/'cinza.png'
+        picture = Image.new('RGB',(200,100),(120,120,120))
+        picture.paste((150,128,95),(0,0,200,10))                # cáqui: 10% da imagem
+        picture.paste((100,110,130),(0,40,200,70))              # jeans: saturação ~23%
+        picture.save(image)
+        hue = theme.image_hue(image)
+        self.assertLessEqual(theme.hue_distance(hue['hue'],36),15)   # o auto é o centro de uma faixa de 10°
+        self.assertLess(theme.accent_saturation(hue['colorful']),.45)
+        soft = [c for c in theme.image_candidates(image) if c['kind'] == 'suave']
+        self.assertEqual(len(soft),1)
+        self.assertLess(theme.hue_distance(soft[0]['hue'],220),5)
+
+    def test_accent_goes_from_soft_to_vivid_without_a_step(self):
+        values = [theme.accent_saturation(x/1000) for x in range(0,401)]
+        self.assertEqual((values[0],values[-1]),(theme.ACCENT_SUAVE[1],theme.ACCENT_VIVO[1]))
+        self.assertEqual(values,sorted(values))
+        self.assertLess(max(b-a for a,b in zip(values,values[1:])),.01)
+        self.assertLess(theme.accent_saturation(.088),.45)
+
+    def test_real_wallpapers_soft_and_golden(self):
+        # xek3ll: quase cinza (8,8% colorido) → auto suave + o jeans azul; vmjegm: as luzes douradas.
+        folder = Path.home()/'Imagens/Wallpapers'
+        gray, lights = folder/'wallhaven-xek3ll.jpg', folder/'wallhaven-vmjegm_1920x1080.png'
+        if not (gray.is_file() and lights.is_file()):
+            self.skipTest('wallpapers wallhaven-xek3ll e wallhaven-vmjegm não estão em ~/Imagens/Wallpapers')
+        hue = theme.image_hue(gray)
+        accent = theme.terminal_accent({'colors':theme.FALLBACK,'terminal':hue})
+        self.assertLessEqual(theme.colorsys.rgb_to_hls(*theme.rgb(accent))[2],.46,accent)
+        soft = [c for c in theme.image_candidates(gray) if c['kind'] == 'suave']
+        self.assertTrue(any(215 <= c['hue'] <= 245 for c in soft),soft)
+        vivid = [c for c in theme.image_candidates(lights) if c['kind'] == 'vivo']
+        self.assertTrue(any(35 <= c['hue'] <= 50 for c in vivid),vivid)
 
     def test_gray_image_is_reported_as_colorless(self):
         from PIL import Image

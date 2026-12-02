@@ -349,7 +349,7 @@ class Preview(Envelope):
         self.assertIsNone(data['accent_choice'])
         self.assertGreaterEqual(len(data['accents']),1)
         self.assertEqual(data['accents'][0]['hue'],theme.image_hue(self.image)['hue'])
-        self.assertTrue(all(a['color'].startswith('#') and a['kind'] in ('grupo','vistoso') for a in data['accents']))
+        self.assertTrue(all(a['color'].startswith('#') and a['kind'] in ('grupo','vivo','suave') for a in data['accents']))
         auto = data['terminal']['accent']
         code, result = self.run_cli('wallpaper','accent',str(self.image),'--hue','150','--json')
         self.assertEqual((code,result['data']['choice']),(0,150))
@@ -436,8 +436,8 @@ class Palette(Envelope):
         image = self.state/'a.png'
         image.write_bytes(b'x')
         stat = image.stat()
-        old = hashlib.sha256(f'{image.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:neutral-v4'.encode()).hexdigest()
-        # A discreta é o visual de antes da intensidade existir: as paletas dela continuam em cache.
+        old = hashlib.sha256(f'{image.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:neutral-v5'.encode()).hexdigest()
+        # Discreta + auto + neutral: a tag mais curta (a de antes da intensidade, com a versão do algoritmo).
         theme.set_intensity('discreta')
         self.assertEqual(theme.fingerprint(image),old)
         theme.set_scheme('scheme-expressive')
