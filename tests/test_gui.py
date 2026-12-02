@@ -749,5 +749,40 @@ class Sections(Window):
         self.assertEqual(self.state()['section'], 'system')
 
 
+
+class Wallpapers(Window):
+    """WALLPAPERS: o painel pede lw wallpaper preview para a seleção; andar na grade cancela a anterior."""
+    def test_moving_cancels_the_old_preview_and_draws_the_new_one(self):
+        from PIL import Image
+        sys.path.insert(0, str(ROOT/'tests'))
+        from test_cli_json import FAKE_MATUGEN
+        # Matugen lento: dá tempo de andar na grade com a primeira prévia ainda rodando.
+        self.program('matugen', FAKE_MATUGEN.replace('print(json.dumps(', 'import time; time.sleep(1.5)\nprint(json.dumps('))
+        self.program('hyprctl', '#!/bin/sh\necho "[]"\n')
+        folder = self.home/'Imagens'
+        folder.mkdir()
+        Image.new('RGB', (320, 180), (60, 30, 90)).save(folder/'a.png')
+        Image.new('RGB', (320, 180), (30, 90, 60)).save(folder/'b.png')
+        (self.home/'.config/waypaper').mkdir()
+        (self.home/'.config/waypaper/config.ini').write_text(f'[Settings]\nfolder = {folder}\n')
+        modules = json.loads(self.lw('modules', 'list'))['data']
+        screens = next(m for m in modules if m['id'] == 'system')['screens']
+        index = next(i for i, s in enumerate(screens) if s['file'] == 'WallpaperScreen.qml')
+        self.open('system')
+        self.ipc('open', str(index))
+        self.until(lambda: self.state().get('screen') == 'WALLPAPERS')
+        calls = self.bin/'calls'
+        self.until(lambda: calls.exists())             # a prévia de a.png começou
+        self.ipc('key', 'Right')
+        previews = self.home/'.cache/rice-minimal/preview'
+        self.until(lambda: previews.exists() and any(previews.glob('*.json')), limit=30)
+        time.sleep(2)
+        # Só a de b.png terminou: a de a.png foi interrompida antes de gravar.
+        saved = [json.loads(p.read_text()) for p in previews.glob('*.json')]
+        self.assertEqual([Path(s['wallpaper']).name for s in saved], ['b.png'])
+        log = (self.home/'log').read_text().splitlines()
+        self.assertEqual([l for l in log if 'WallpaperScreen.qml' in l], [])
+
+
 if __name__ == '__main__':
     unittest.main()

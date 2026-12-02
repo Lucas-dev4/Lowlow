@@ -51,6 +51,11 @@ Singleton {
     readonly property int tFast: motion ? 140 : 0
     readonly property int tMed: motion ? 240 : 0
     readonly property int ease: Easing.OutCubic
+    // Ao andar na grade de WALLPAPERS, espera isto antes de pedir a prévia (o Matugen não roda
+    // a cada tecla). Não é animação: vale mesmo sem movimento.
+    readonly property int previewDelay: 300
+    // A amostra anterior esmaecida enquanto a nova é calculada.
+    readonly property real waitOpacity: 0.35
 
     // ---- palette -----------------------------------------------------------
     property var dark: ({})
@@ -113,6 +118,9 @@ Singleton {
     readonly property color toastBg: Qt.rgba(15 / 255, 15 / 255, 15 / 255, 0.78)
     readonly property color toastLine: line2
     readonly property int toastTime: 5000     // expire_timeout -1 (o padrão do servidor)
+
+    // Contorno das amostras de cor da prévia: visível em qualquer paleta, clara ou escura.
+    readonly property color swatchLine: Qt.rgba(1, 1, 1, 0.07)
 
     // Cor de um status do doctor/log: OK verde, WARN amarelo, FAIL vermelho.
     function statusColor(status) {

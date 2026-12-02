@@ -18,6 +18,8 @@ Na barra lateral fica o ATUAL (wallpaper, cores e perfil de agora), que some qua
 
 A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato. Aplicar troca a imagem e gera as cores novas. Na troca, a imagem nova é desenhada na tela em uns 5 s (rascunho, tinta, hachura e cor), sem prender nada: os cliques passam. Para desligar a animação: `touch ~/.local/state/rice-minimal/theme/reveal-off`. Vídeo (`.mp4` e afins) é recusado com erro: o wallpaper precisa ser imagem.
 
+O painel à direita mostra, para a imagem selecionada, a PALETA QUE VAI SAIR (7 amostras e o destaque de agora → o novo, ou "é a paleta que já está na tela") e as CORES DO TERMINAL, com uma mini Waybar e um mini terminal pintados com elas. Ao andar na grade, a prévia é pedida 300 ms depois de parar (`lw wallpaper preview`), cancelando a que ainda estava rodando; enquanto calcula, aparece "calculando…" e a amostra anterior fica esmaecida. Nada é aplicado.
+
 **Exemplo:** quero um wallpaper escuro e só os meus favoritos. Aperto `F` para filtrar os favoritos, ando com as setas, `Enter` aplica. Achei um bom fora dos favoritos? `f` marca.
 
 ### ATALHOS
@@ -71,7 +73,7 @@ Compara o tema que está na tela de login com o tema atual, envia na hora e liga
 | `1`…`8` | SISTEMA | escolhe a tela |
 | `Ctrl+J` | no LW | esconde sem fechar |
 | `q` / `Esc` | no LW | fecha |
-| setas, `Enter` | WALLPAPERS | anda, aplica |
+| setas, `Enter` | WALLPAPERS | anda (e mostra a prévia), aplica |
 | `f` / `F` / `/` | WALLPAPERS | favorita, filtra favoritos, busca |
 | `r` / `Enter` / `Del` / `/` | ATALHOS | grava combinação, edita, apaga, busca |
 | `←`/`→`, `Enter`, `r` | PERFIS | escolhe, aplica, volta o anterior |
