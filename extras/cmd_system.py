@@ -17,6 +17,8 @@ import shortcuts
 
 THUMBS = Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'rice-minimal/thumbs'
 THUMB_SIZE = 400
+# Prévia da paleta (lw wallpaper preview): a paleta que o Matugen geraria, uma por impressão digital.
+PREVIEWS = Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'rice-minimal/preview'
 
 
 def status():
@@ -131,6 +133,66 @@ def wallpaper_apply(path):
         warnings.append(f'O wallpaper ativo é {effective}, não a imagem pedida')
     return {'requested':str(path),'effective':str(effective) if effective else None,'result':result,
             'generation':(theme.STATE/'current').resolve().name},warnings
+
+
+def preview_palette(path):
+    """A paleta que o Matugen geraria para a imagem, sem publicar nada (com cache).
+
+    Devolve (paleta, veio_do_cache). O cache é por theme.fingerprint() (imagem + esquema), em
+    PREVIEWS/<fingerprint>.json, escrito de forma atômica. Nunca escreve no estado do tema."""
+    target=PREVIEWS/(theme.fingerprint(path)+'.json')
+    try:
+        return json.loads(target.read_text()),True
+    except (OSError,ValueError):
+        pass
+    palette=theme.generate(path)   # Matugen em --dry-run: só lê a imagem e o esquema escolhido
+    PREVIEWS.mkdir(parents=True,exist_ok=True)
+    handle,temporary=tempfile.mkstemp(dir=PREVIEWS,suffix='.tmp')
+    try:
+        with os.fdopen(handle,'w') as out:
+            json.dump(palette,out)
+        os.replace(temporary,target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return palette,False
+
+
+def wallpaper_preview(path):
+    """O que aplicar a imagem faria com as cores, sem aplicar: a tela WALLPAPERS mostra isto.
+
+    Paleta (7 amostras, as mesmas cores que o LW e o Noctalia recebem), as 7 cores do terminal,
+    as cores da Waybar, o destaque de agora e o novo, e se é a paleta que já está na tela.
+    Também deixa o desenho da transição em cache; se ele falhar, a prévia sai igual, com aviso."""
+    import time
+    started=time.monotonic()
+    path=theme.image_file(path)
+    palette,cached=preview_palette(path)
+    colors=palette['colors']
+    terminal=theme.terminal_colors(palette)
+    published=theme.read_palette()
+    try:
+        current_accent=theme.terminal_colors(published)['accent']
+    except (KeyError,ValueError):
+        current_accent=None
+    warnings=[]
+    try:
+        drawing_data=drawing.prepare(path,theme.monitor_size())
+    except Exception as exc:
+        drawing_data=None
+        warnings.append(f'O desenho da transição não pôde ser calculado: {exc}')
+    # As mesmas derivações do render(): fundo, superfície e contorno do Noctalia, texto, destaque
+    # do Matugen, o primário (o destaque vivo do terminal) e o terciário.
+    swatches=[('fundo',colors['background']),('superfície',theme.mix(colors['background'],colors['foreground'],.07)),
+              ('contorno',colors['muted']),('texto',colors['foreground']),('destaque',colors['accent']),
+              ('primário',terminal['accent']),('terciário',terminal['cyan'])]
+    return {'wallpaper':str(path),
+            'same':published.get('fingerprint')==palette.get('fingerprint'),
+            'swatches':[{'name':n,'color':c} for n,c in swatches],
+            'terminal':{k:terminal[k] for k in ('red','green','yellow','blue','magenta','cyan','accent')},
+            'bar':{k[4:]:v for k,v in colors.items() if k.startswith('bar_')},
+            'accent':{'current':current_accent,'new':terminal['accent']},
+            'colors':colors,'generator':palette.get('generator'),
+            'drawing':drawing_data,'cached':cached,'seconds':round(time.monotonic()-started,3)},warnings
 
 
 def thumb_of(wallpaper):
@@ -412,6 +474,8 @@ def register(actions,common):
     add(wallpaper,'list',lambda args: wallpaper_list())
     wallpaper.add_parser('thumbs').set_defaults(run=lambda args: wallpaper_thumbs(),stream=True)
     add(wallpaper,'apply',lambda args: wallpaper_apply(args.path)).add_argument('path')
+    # O que aplicar a imagem faria com as cores, sem aplicar (prepara também o desenho).
+    add(wallpaper,'preview',lambda args: wallpaper_preview(args.path)).add_argument('path')
     # Traços, cor em etapas e máscara da transição desenho (calcula uma vez; depois vem do cache).
     add(wallpaper,'drawing',lambda args: drawing.prepare(args.path,theme.monitor_size())).add_argument('path')
     palette=group('palette')

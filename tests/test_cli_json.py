@@ -252,6 +252,98 @@ class Drawing(Envelope):
         self.assertEqual(list(self.cache.glob('*')) if self.cache.exists() else [],[])
 
 
+# O Matugen falso: responde no formato do 4.2 e conta as chamadas (prévia sem o Matugen real).
+FAKE_MATUGEN = """#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+calls = Path(__file__).with_name('calls')
+calls.write_text(str(int(calls.read_text() or 0) + 1) if calls.exists() else '1')
+colors = {'background': '#141218', 'on_surface': '#e6e0e9', 'primary': '#d0bcff', 'outline': '#948f99',
+          'error': '#f2b8b5', 'secondary': '#ccc2dc', 'tertiary': '#efb8c8'}
+print(json.dumps({'colors': {k: {'dark': {'color': v}} for k, v in colors.items()}}))
+"""
+
+
+class Preview(Envelope):
+    """lw wallpaper preview: a paleta que sairia, do cache na segunda vez, sem tocar no estado."""
+    def setUp(self):
+        super().setUp()
+        from PIL import Image, ImageDraw
+        from theme import drawing
+        self.cache = self.state/'cache'
+        self.bin = self.state/'bin'
+        self.bin.mkdir()
+        (self.bin/'matugen').write_text(FAKE_MATUGEN)
+        (self.bin/'hyprctl').write_text('#!/bin/sh\necho "[]"\n')
+        for tool in ('matugen','hyprctl'):
+            (self.bin/tool).chmod(0o755)
+        for patcher in (patch.object(cmd_system,'PREVIEWS',self.cache/'preview'), patch.object(drawing,'CACHE',self.cache/'drawing'),
+                        patch.object(theme,'monitor_size',return_value=(1920,1080)),
+                        patch.dict(os.environ,{'PATH':f"{self.bin}:{os.environ['PATH']}"})):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.image = self.state/'roxo.png'
+        image = Image.new('RGB',(960,540),(60,30,90))
+        ImageDraw.Draw(image).ellipse((300,100,700,450),fill=(200,120,220))
+        image.save(self.image)
+
+    def calls(self):
+        return int((self.bin/'calls').read_text()) if (self.bin/'calls').exists() else 0
+
+    def files(self):
+        return sorted((str(p),p.stat().st_mtime_ns) for p in self.state.rglob('*') if p.is_file() and self.cache not in p.parents and self.bin not in p.parents)
+
+    def test_colors_come_from_matugen_and_the_cache_is_reused(self):
+        before = self.files()
+        code, result = self.run_cli('wallpaper','preview',str(self.image),'--json')
+        self.assertEqual((code,result['warnings']),(0,[]))
+        data = result['data']
+        self.assertFalse(data['cached'])
+        self.assertEqual(self.calls(),1)
+        self.assertEqual([s['name'] for s in data['swatches']],['fundo','superfície','contorno','texto','destaque','primário','terciário'])
+        self.assertEqual(data['swatches'][0]['color'],theme.subdued('#141218'))
+        self.assertEqual(list(data['terminal']),['red','green','yellow','blue','magenta','cyan','accent'])
+        self.assertEqual(data['accent']['new'],data['terminal']['accent'])
+        self.assertTrue(all(c.startswith('#') and len(c) == 7 for c in data['terminal'].values()))
+        self.assertTrue({'clock','cpu','memory','volume','workspace'} <= set(data['bar']))
+        self.assertFalse(data['same'])
+        self.assertGreater(data['drawing']['count'],0)
+        again = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertTrue(again['cached'])
+        self.assertEqual(self.calls(),1)
+        self.assertEqual((again['swatches'],again['terminal']),(data['swatches'],data['terminal']))
+        # Nada no estado do tema mudou (só o cache).
+        self.assertEqual(self.files(),before)
+        self.assertEqual(list((self.cache/'preview').glob('*.tmp')),[])
+
+    def test_the_palette_already_on_screen_is_reported(self):
+        self.run_cli('wallpaper','preview',str(self.image),'--json')
+        # Publica a mesma paleta que a prévia calculou (o que aplicar a imagem faria).
+        (self.state/'palette-a'/'palette.json').write_text(next((self.cache/'preview').glob('*.json')).read_text())
+        data = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertTrue(data['same'])
+        self.assertEqual(data['accent']['current'],data['accent']['new'])
+
+    def test_broken_drawing_becomes_a_warning(self):
+        from theme import drawing
+        with patch.object(drawing,'compute',side_effect=RuntimeError('sem memória')):
+            code, result = self.run_cli('wallpaper','preview',str(self.image),'--json')
+        self.assertEqual(code,0)
+        self.assertIsNone(result['data']['drawing'])
+        self.assertEqual(len(result['warnings']),1)
+        self.assertIn('sem memória',result['warnings'][0])
+        self.assertTrue(result['data']['swatches'])
+
+    def test_video_and_matugen_failure_fail_in_the_envelope(self):
+        video = self.state/'clipe.mp4'
+        video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
+        self.assertEqual(self.run_cli('wallpaper','preview',str(video),'--json')[1]['error']['code'],'invalid')
+        (self.bin/'matugen').write_text('#!/bin/sh\necho "imagem ruim" >&2\nexit 1\n')
+        code, result = self.run_cli('wallpaper','preview',str(self.image),'--json')
+        self.assertEqual((code,result['ok']),(1,False))
+        self.assertFalse((self.cache/'preview').exists() and any((self.cache/'preview').iterdir()))
+
+
 class Palette(Envelope):
     def setUp(self):
         super().setUp()

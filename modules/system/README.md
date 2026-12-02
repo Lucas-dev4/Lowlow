@@ -110,6 +110,20 @@ lw wallpaper list --json
 lw wallpaper apply ~/Imagens/Wallpapers/noite.png
 ```
 
+Prévia: o que aplicar a imagem faria com as cores, sem aplicar nada. Devolve as 7 amostras da paleta (as mesmas que o LW e o Noctalia recebem), as 7 cores do terminal, as cores de cada módulo da Waybar, o destaque de agora e o novo e se é a paleta que já está na tela (`same`). O Matugen roda uma vez por imagem e esquema; depois vem de `~/.cache/rice-minimal/preview/`. Também deixa o desenho da transição pronto. Se ele falhar, a prévia sai igual, com um aviso.
+
+```sh
+lw wallpaper preview ~/Imagens/Wallpapers/noite.png --json
+```
+
+```json
+{"ok": true, "action": "wallpaper", "data": {"same": false, "cached": false, "seconds": 0.39,
+ "swatches": [{"name": "fundo", "color": "#141314"}, …, {"name": "terciário", "color": "#86eae0"}],
+ "terminal": {"red": "#fc7e7e", "green": "#b1ea86", …, "accent": "#cf9bd4"},
+ "bar": {"clock": "#cf9bd4", "cpu": "#b1ea86", …}, "accent": {"current": "#eaaf86", "new": "#cf9bd4"},
+ "drawing": {"count": 338, "cached": true, …}}, "warnings": []}
+```
+
 Traços da transição desenho: calcula uma vez por imagem e tamanho de monitor (em menos de 1 s) e guarda em `~/.cache/rice-minimal/drawing/<hash>/` (`strokes.json`, `flat.png`, `mask.png`); a segunda chamada vem do cache.
 
 ```sh
