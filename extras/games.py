@@ -310,7 +310,7 @@ EMU_SYSTEMS = {
     '3ds': ('azahar', None, {'.3ds', '.cci', '.cia', '.cxi', '.3dsx'}),
     'gamecube': ('dolphin', None, {'.iso', '.gcm', '.rvz', '.ciso', '.gcz'}),
     'wii': ('dolphin', None, {'.iso', '.wbfs', '.rvz', '.wad', '.gcz'}),
-    'switch': ('ryujinx', None, {'.nsp', '.xci', '.nro'}),
+    'switch': ('eden', None, {'.nsp', '.xci', '.nro'}),
 }
 SYSTEM_NAMES = {'nes': 'NES', 'snes': 'SNES', 'megadrive': 'Mega Drive', 'gba': 'Game Boy', 'n64': 'Nintendo 64',
                 'nds': 'Nintendo DS', 'ps1': 'PlayStation', 'ps2': 'PlayStation 2', 'psp': 'PSP', '3ds': 'Nintendo 3DS',
@@ -326,7 +326,7 @@ def appimage(name, cfg):
 
 
 def emulator_command(emulator, core, rom, cfg):
-    """O comando que abre a ROM no emulador certo (RetroArch, PCSX2, Azahar, PPSSPP, Dolphin, shadPS4, Ryujinx)."""
+    """O comando que abre a ROM no emulador certo (RetroArch, PCSX2, Azahar, PPSSPP, Dolphin, shadPS4, Eden)."""
     q = shlex.quote(str(rom))
     if emulator == 'retroarch':
         return f"{cfg['retroarch']} -f -L {shlex.quote(str(Path(cfg['cores_dir'])/f'{core}_libretro.so'))} {q}"
@@ -340,7 +340,8 @@ def emulator_command(emulator, core, rom, cfg):
         return f'dolphin-emu -b -e {q}'
     if emulator == 'shadps4':
         return f"{shlex.quote(appimage('shadps4', cfg) or 'shadps4')} -f true -g {q}"
-    return f'ryujinx {q}'
+    # Eden (Switch): -f sempre; o "fullscreen" do qt-config.ini é o estado da janela, que ele regrava ao sair.
+    return f"{shlex.quote(appimage('eden', cfg) or 'eden')} -f -g {q}"
 
 
 def rom_title(stem):
@@ -734,7 +735,7 @@ def lw_session(data, gid):
 
 
 def hidden_in(entry, session):
-    """True se é um processo meu, de ambiente ilegível, dentro dessa sessão. O Ryujinx se marca como
+    """True se é um processo meu, de ambiente ilegível, dentro dessa sessão. O Ryujinx (e emuladores como ele) se marca como
     não-dumpable, e aí nem o dono lê o LW_GAME_ID dele."""
     try:
         return is_mine(entry) and stat_of(entry)[0] == session[0]

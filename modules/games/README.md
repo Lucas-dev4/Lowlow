@@ -40,7 +40,7 @@ Horas jogadas, zerados, 100%, sessões, horas no mês e média por semana; as ú
 
 ### EMULADORES
 
-Ajustes rápidos de PCSX2, Dolphin, PPSSPP, RetroArch, Ryujinx, shadPS4 e Azahar, gravados na configuração de cada um (com backup): resolução, tela cheia, vsync e FPS na tela. O painel CONTROLE mostra o controle conectado, a bateria e se ele tem mapeamento.
+Ajustes rápidos de PCSX2, Dolphin, PPSSPP, RetroArch, Eden, shadPS4 e Azahar, gravados na configuração de cada um (com backup): resolução, tela cheia, vsync e FPS na tela. O painel CONTROLE mostra o controle conectado, a bateria e se ele tem mapeamento.
 
 **Exemplo:** meu controle genérico não funciona nos jogos. Aperto `t` para ver se os botões chegam; se chegam, `m` mapeia passo a passo (aperte o botão pedido, `s` pula, `Esc` cancela) e grava em `~/.local/share/lw/controllers.txt`. Vale a partir do próximo jogo.
 
@@ -192,10 +192,10 @@ lw emu pads --json
 Nenhuma é obrigatória: sem elas a biblioteca abre, e só some o que está ao lado.
 
 ```sh
-sudo pacman -S --needed wine umu-launcher steam gamemode mangohud gamescope retroarch dolphin-emu ppsspp ryujinx pciutils zenity
+sudo pacman -S --needed wine umu-launcher steam gamemode mangohud gamescope retroarch dolphin-emu ppsspp pciutils zenity
 ```
 
-`wine` (instalar e rodar sem Proton), `umu-launcher` (Proton-GE), `steam`, `gamemode`/`mangohud`/`gamescope` (opções da ficha), `retroarch` (NES a PS1), `dolphin-emu` (GameCube e Wii), `ppsspp` (PSP), `ryujinx` (Switch), `pciutils` (placa de vídeo no `lw compat`), `zenity` (escolher arquivos).
+`wine` (instalar e rodar sem Proton), `umu-launcher` (Proton-GE), `steam`, `gamemode`/`mangohud`/`gamescope` (opções da ficha), `retroarch` (NES a PS1), `dolphin-emu` (GameCube e Wii), `ppsspp` (PSP), `pciutils` (placa de vídeo no `lw compat`), `zenity` (escolher arquivos).
 
 Para jogos de 32 bits com mangohud e gamemode:
 
@@ -203,7 +203,7 @@ Para jogos de 32 bits com mangohud e gamemode:
 sudo pacman -S --needed lib32-mangohud lib32-gamemode
 ```
 
-O `ryujinx` está no repositório do CachyOS; no Arch puro ele vem do AUR. PCSX2, Azahar e shadPS4 entram como AppImage em `~/Jogos/Emuladores` (o mais novo de cada).
+PCSX2, Azahar, shadPS4 e Eden (Switch, de git.eden-emu.dev) entram como AppImage em `~/Jogos/Emuladores` (o mais novo de cada).
 
 Para ver o que falta:
 

@@ -76,12 +76,6 @@ optional = true
 why = "as ROMs de PSP"
 
 [[dependency]]
-command = "ryujinx"
-package = "ryujinx"
-optional = true
-why = "as ROMs de Switch"
-
-[[dependency]]
 command = "lspci"
 package = "pciutils"
 optional = true

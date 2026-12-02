@@ -42,7 +42,6 @@ pkgbase = lowlow-git
 	optdepends = retroarch: JOGOS — ROMs de NES, SNES, Mega Drive, Game Boy, N64, DS e PS1
 	optdepends = dolphin-emu: JOGOS — ROMs de GameCube e Wii
 	optdepends = ppsspp: JOGOS — ROMs de PSP
-	optdepends = ryujinx: JOGOS — ROMs de Switch
 	optdepends = pciutils: JOGOS, DISPOSITIVOS — a placa de vídeo
 	optdepends = fastfetch: TERMINAL — a saudação fastfetch
 	optdepends = pokemon-colorscripts-git: TERMINAL — a saudação pokémon aleatório

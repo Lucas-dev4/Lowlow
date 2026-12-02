@@ -331,7 +331,7 @@ class GamesSection(Window):
     """JOGOS na janela, com jogos falsos: nenhum jogo, Steam, Wine ou emulador real é chamado."""
     def setUp(self):
         super().setUp()
-        for name in ('steam', 'wine', 'wineserver', 'umu-run', 'ryujinx', 'gamemoderun', 'mangohud', 'gamescope', 'zenity', 'hyprctl'):
+        for name in ('steam', 'wine', 'wineserver', 'umu-run', 'eden', 'gamemoderun', 'mangohud', 'gamescope', 'zenity', 'hyprctl'):
             self.program(name, '#!/bin/sh\nexit 1\n')
         self.program('jogo', '#!/bin/sh\nexec sleep 6\n')
         self.db = self.home/'.local/share/lw/games.json'
@@ -432,8 +432,8 @@ class GamesSection(Window):
         self.assertNotIn('open_session', self.doc())
 
     def emulated(self):
-        """Um emulador falso que se marca como não-dumpable, como o Ryujinx, e uma ROM dele."""
-        self.program('ryujinx', f'#!{sys.executable}\nimport ctypes, time\nctypes.CDLL(None).prctl(4, 0, 0, 0, 0)\n'
+        """Um emulador falso que se marca como não-dumpable, como o Ryujinx fazia, e uma ROM dele."""
+        self.program('eden', f'#!{sys.executable}\nimport ctypes, time\nctypes.CDLL(None).prctl(4, 0, 0, 0, 0)\n'
                                 'open("%s", "w").write(str(__import__("os").getpid()))\ntime.sleep(8)\n' % (self.home/'emulador'))
         rom = self.home/'Jogos/ROMs/switch/Monstro.nsp'
         rom.parent.mkdir(parents=True)

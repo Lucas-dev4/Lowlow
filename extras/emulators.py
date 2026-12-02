@@ -122,7 +122,8 @@ RES = {
     'pcsx2': [(1, '1x nativo'), (2, '2x 720p'), (3, '3x 1080p'), (4, '4x 1440p'), (6, '6x 4K')],
     'dolphin': [(1, '1x nativo'), (2, '2x 720p'), (3, '3x 1080p'), (4, '4x 1440p'), (6, '6x 4K')],
     'ppsspp': [(1, '1x nativo'), (2, '2x'), (3, '3x 720p'), (4, '4x'), (5, '5x 1080p')],
-    'ryujinx': [(1, '1x nativo'), (2, '2x'), (3, '3x'), (4, '4x')],
+    # Eden grava o índice da lista dele (Res1X = 3, Res3_2X = 5…), não o multiplicador.
+    'eden': [(3, '1x 720p'), (5, '1.5x 1080p'), (6, '2x 1440p'), (7, '3x 4K')],
 }
 
 
@@ -134,7 +135,7 @@ def emulators():
     dolphin, gfx = cfg_path('dolphin-emu', 'Dolphin.ini'), cfg_path('dolphin-emu', 'GFX.ini')
     ppsspp = cfg_path('ppsspp', 'PSP', 'SYSTEM', 'ppsspp.ini')
     retro = cfg_path('retroarch', 'retroarch.cfg')
-    ryu = cfg_path('Ryujinx', 'Config.json')
+    eden = cfg_path('eden', 'qt-config.ini')
     return {
         'pcsx2': {'name': 'PCSX2', 'system': 'PS2', 'installed': bool(games.appimage('pcsx2', cfg) or shutil.which('pcsx2-qt')),
                   'config': pcsx2, 'pad': 'apply',
@@ -157,11 +158,10 @@ def emulators():
                       'fullscreen': (retro, None, 'video_fullscreen', 'true', 'false'),
                       'vsync': (retro, None, 'video_vsync', 'true', 'false'),
                       'fps': (retro, None, 'fps_show', 'true', 'false')},
-        'ryujinx': {'name': 'Ryujinx', 'system': 'Switch', 'installed': bool(shutil.which('ryujinx')),
-                    'config': ryu, 'pad': 'manual', 'json': True,
-                    'res': (ryu, None, 'res_scale'),
-                    'fullscreen': (ryu, None, 'start_fullscreen', True, False),
-                    'vsync': (ryu, None, 'vsync_mode', 0, 1)},
+        'eden': {'name': 'Eden', 'system': 'Switch', 'installed': bool(games.appimage('eden', cfg)),
+                 'config': eden, 'pad': 'manual', 'qt': True,
+                 'res': (eden, 'Renderer', 'resolution_setup'),
+                 'vsync': (eden, 'Renderer', 'use_vsync', '1', '0')},
         'shadps4': {'name': 'shadPS4', 'system': 'PS4', 'installed': bool(games.appimage('shadps4', cfg)),
                     'config': data_path('shadPS4', 'config.toml'), 'pad': 'auto'},
         'azahar': {'name': 'Azahar', 'system': '3DS', 'installed': bool(games.appimage('azahar', cfg)),
@@ -243,12 +243,14 @@ def set_value(eid, key, value):
     if emu.get('json'):
         doc = json.loads(path.read_text())
         doc[name] = new
-        if eid == 'ryujinx' and key == 'vsync':
-            doc['enable_vsync'] = new == 0     # older builds read this one
         write(path, json.dumps(doc, indent=2, ensure_ascii=False) + '\n')
     else:
         text = path.read_text() if path.exists() else ''
-        write(path, ini_set(text, section, name, str(new), quote=section is None))
+        text = ini_set(text, section, name, str(new), quote=section is None)
+        if emu.get('qt'):
+            # O Eden (Qt) ignora o valor enquanto a chave irmã "\default" diz true.
+            text = ini_set(text, section, name + '\\default', 'false')
+        write(path, text)
     return {'emulator': describe(eid, emu), 'backup': saved}
 
 
