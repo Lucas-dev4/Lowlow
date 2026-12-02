@@ -20,6 +20,10 @@ A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato
 
 O painel à direita mostra, para a imagem selecionada, a PALETA QUE VAI SAIR (7 amostras e o destaque de agora → o novo, ou "é a paleta que já está na tela") e as CORES DO TERMINAL, com uma mini Waybar e um mini terminal pintados com elas. Ao andar na grade, a prévia é pedida 300 ms depois de parar (`lw wallpaper preview`), cancelando a que ainda estava rodando; enquanto calcula, aparece "calculando…" e a amostra anterior fica esmaecida. Nada é aplicado.
 
+Em DESTAQUE, chips escolhem o tom de destaque da imagem: `auto` (o tom com mais área colorida) ou um dos candidatos da prévia (`grupo` são os maiores grupos de cor, `vistoso` é o que salta aos olhos), cada um com a amostra da cor que vai sair. A escolha fica guardada para aquele wallpaper e vale quando ele for aplicado.
+
+**Exemplo:** o wallpaper tem um quimono verde forte, mas o auto dá laranja. Clico no chip `vistoso` (verde) e aplico.
+
 **Exemplo:** quero um wallpaper escuro e só os meus favoritos. Aperto `F` para filtrar os favoritos, ando com as setas, `Enter` aplica. Achei um bom fora dos favoritos? `f` marca.
 
 ### ATALHOS
@@ -36,7 +40,7 @@ Os dois perfis de aparência, mostrando só o que muda entre eles: **Minimal** (
 
 ### PALETA
 
-As cores de agora (base, ANSI do terminal e as da Waybar), uma prévia da Waybar e do Kitty, e a paleta anterior. Os botões de SCHEME geram as cores de novo com outro estilo do Matugen (neutral, tonal-spot, vibrant, expressive).
+As cores de agora (base, ANSI do terminal e as da Waybar), uma prévia da Waybar e do Kitty, e a paleta anterior. Os botões de SCHEME geram as cores de novo com outro estilo do Matugen (neutral, tonal-spot, vibrant, expressive). Embaixo, INTENSIDADE limita a saturação: discreta, média (o padrão) ou viva; o texto do terminal e da Waybar continua legível (4,5:1) em todas.
 
 **Exemplo:** as cores ficaram apagadas demais. Clico em `vibrant`. Piorou? `r` (VOLTAR À ANTERIOR, pede um segundo clique) volta. Clicar numa cor copia o hex.
 
@@ -123,7 +127,19 @@ lw wallpaper preview ~/Imagens/Wallpapers/noite.png --json
  "swatches": [{"name": "fundo", "color": "#141314"}, …, {"name": "terciário", "color": "#86eae0"}],
  "terminal": {"red": "#fc7e7e", "green": "#b1ea86", …, "accent": "#cf9bd4"},
  "bar": {"clock": "#cf9bd4", "cpu": "#b1ea86", …}, "accent": {"current": "#eaaf86", "new": "#cf9bd4"},
+ "accents": [{"hue": 25, "kind": "grupo", "share": 0.59, "color": "#eaaf86"},
+             {"hue": 73, "kind": "vistoso", "share": 0.27, "color": "#d4ea86"}], "accent_choice": null,
  "drawing": {"count": 338, "cached": true, …}}, "warnings": []}
+```
+
+Destaque de um wallpaper: um tom em graus (de `accents`) ou `auto`. Só guarda; vale no próximo apply e na próxima prévia.
+
+```sh
+lw wallpaper accent ~/Imagens/Wallpapers/noite.png --hue 73
+```
+
+```sh
+lw wallpaper accent ~/Imagens/Wallpapers/noite.png --hue auto
 ```
 
 Traços da transição desenho: calcula uma vez por imagem e tamanho de monitor (em menos de 1 s) e guarda em `~/.cache/rice-minimal/drawing/<hash>/` (`strokes.json`, `flat.png`, `mask.png`); a segunda chamada vem do cache.
@@ -138,20 +154,24 @@ lw wallpaper drawing ~/Imagens/Wallpapers/noite.png --json
  "size": [1920, 1080], "seconds": 0.191}, "warnings": []}
 ```
 
-Paleta: ver, gerar de novo com outro estilo, voltar a anterior.
+Paleta: ver, gerar de novo com outro estilo ou intensidade, voltar a anterior (com o esquema e a intensidade dela).
 
 ```sh
 lw palette show --json
 ```
 
 ```json
-{"ok": true, "action": "palette show", "data": {"generation": "current", "scheme": "neutral",
+{"ok": true, "action": "palette show", "data": {"generation": "current", "scheme": "neutral", "intensity": "media",
  "colors": {"background": "#111612", "foreground": "#d9dfd5", "accent": "#a6b898", …},
  "previous": null, "can_restore": false}, "warnings": []}
 ```
 
 ```sh
 lw palette regenerate --scheme vibrant
+```
+
+```sh
+lw palette regenerate --intensity viva
 ```
 
 ```sh

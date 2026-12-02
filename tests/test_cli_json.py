@@ -344,6 +344,47 @@ class Preview(Envelope):
         self.assertFalse((self.cache/'preview').exists() and any((self.cache/'preview').iterdir()))
 
 
+    def test_preview_offers_accent_candidates_and_keeps_the_choice(self):
+        data = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertIsNone(data['accent_choice'])
+        self.assertGreaterEqual(len(data['accents']),1)
+        self.assertEqual(data['accents'][0]['hue'],theme.image_hue(self.image)['hue'])
+        self.assertTrue(all(a['color'].startswith('#') and a['kind'] in ('grupo','vistoso') for a in data['accents']))
+        auto = data['terminal']['accent']
+        code, result = self.run_cli('wallpaper','accent',str(self.image),'--hue','150','--json')
+        self.assertEqual((code,result['data']['choice']),(0,150))
+        chosen = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertEqual(chosen['accent_choice'],150)
+        self.assertFalse(chosen['cached'])   # a escolha entra na impressão digital
+        self.assertNotEqual(chosen['terminal']['accent'],auto)
+        self.assertEqual(chosen['terminal']['accent'],theme.terminal_accent({'colors':chosen['colors'],'terminal':{'hue':150,'colorful':1}}))
+        self.run_cli('wallpaper','accent',str(self.image),'--hue','auto','--json')
+        back = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertEqual((back['accent_choice'],back['terminal']['accent'],back['cached']),(None,auto,True))
+
+    def test_bad_accent_is_refused_in_the_envelope(self):
+        for hue in ('verde','360','-5'):
+            code, result = self.run_cli('wallpaper','accent',str(self.image),'--hue',hue,'--json')
+            self.assertEqual((code,result['error']['code']),(1,'invalid'),hue)
+        self.assertFalse((self.state/theme.ACCENTS).exists())
+
+    def test_every_intensity_keeps_terminal_and_bar_readable(self):
+        from PIL import Image
+        light = self.state/'claro.png'
+        Image.new('RGB',(480,270),(235,235,225)).save(light)
+        saturations = []
+        for name in theme.INTENSITIES:
+            theme.set_intensity(name)
+            for image in (self.image, light):
+                palette = theme.generate(image)
+                self.assertIn(f'/ {name} /',palette['generator'])
+                self.assertTrue(all(v >= 4.5 for v in palette['contrast']['modules_p10'].values()),(name,image,palette['contrast']))
+                for key,color in theme.terminal_colors(palette).items():
+                    self.assertGreaterEqual(theme.ratio(color,theme.TERMINAL_WORST_BACKGROUND),4.5,(name,key))
+            saturations.append(theme.colorsys.rgb_to_hls(*theme.rgb(palette['colors']['accent']))[2])
+        self.assertEqual(saturations,sorted(saturations))
+        self.assertGreater(saturations[-1],saturations[0]+.3)
+
 class Palette(Envelope):
     def setUp(self):
         super().setUp()
@@ -396,9 +437,31 @@ class Palette(Envelope):
         image.write_bytes(b'x')
         stat = image.stat()
         old = hashlib.sha256(f'{image.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:neutral-v4'.encode()).hexdigest()
+        # A discreta é o visual de antes da intensidade existir: as paletas dela continuam em cache.
+        theme.set_intensity('discreta')
         self.assertEqual(theme.fingerprint(image),old)
         theme.set_scheme('scheme-expressive')
         self.assertNotEqual(theme.fingerprint(image),old)
+
+    def test_intensity_and_accent_choice_change_the_fingerprint(self):
+        image = self.state/'a.png'
+        image.write_bytes(b'x')
+        self.assertEqual(theme.intensity(),'media')
+        seen = set()
+        for name in theme.INTENSITIES:
+            theme.set_intensity(name)
+            seen.add(theme.fingerprint(image))
+        theme.set_accent_choice(image,120)
+        seen.add(theme.fingerprint(image))
+        self.assertEqual(len(seen),4)
+        self.assertEqual(theme.accent_choice(image),120)
+        theme.set_accent_choice(image,None)
+        self.assertIsNone(theme.accent_choice(image))
+        with self.assertRaises(ValueError):
+            theme.set_intensity('forte')
+        (self.state/'intensity').write_text('lixo\n')
+        (self.state/theme.ACCENTS).write_text('{quebrado')
+        self.assertEqual((theme.intensity(),theme.accent_choice(image)),('media',None))
 
     def test_regenerate_with_scheme_saves_it_or_rolls_it_back(self):
         with patch.object(theme,'regenerate',return_value='matugen 4.2 / scheme-vibrant / dark'), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
@@ -407,6 +470,27 @@ class Palette(Envelope):
         with patch.object(theme,'regenerate',return_value='kept-last-palette'), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
             self.run_cli('palette','regenerate','--scheme','expressive','--json')
         self.assertEqual(theme.scheme(),'scheme-vibrant')
+
+    def test_regenerate_with_intensity_saves_it_or_rolls_it_back(self):
+        with patch.object(theme,'regenerate',return_value='matugen 4.2 / scheme-neutral / viva / dark'), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
+            self.assertTrue(self.run_cli('palette','regenerate','--intensity','viva','--json')[1]['ok'])
+        self.assertEqual(theme.intensity(),'viva')
+        self.assertEqual(self.run_cli('palette','show','--json')[1]['data']['intensities'],['discreta','media','viva'])
+        with patch.object(theme,'regenerate',side_effect=RuntimeError('matugen sumiu')), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
+            self.assertFalse(self.run_cli('palette','regenerate','--intensity','discreta','--scheme','vibrant','--json')[1]['ok'])
+        self.assertEqual((theme.intensity(),theme.scheme()),('viva','scheme-neutral'))
+
+    def test_restore_brings_back_the_intensity_of_that_palette(self):
+        theme.set_intensity('viva')
+        (self.state/'palette-b'/'palette.json').write_text(json.dumps({'colors':{'accent':'#222222'},'wallpaper':'/b.png',
+            'generator':'matugen 4.2 / scheme-vibrant / dark'}))   # de antes da intensidade: discreta
+        def restored():
+            (self.state/'current').unlink()
+            (self.state/'current').symlink_to('palette-b')
+            return 'palette-b'
+        with patch.object(theme,'restore_previous',side_effect=restored), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
+            self.assertTrue(self.run_cli('palette','restore','--json')[1]['ok'])
+        self.assertEqual((theme.scheme(),theme.intensity()),('scheme-vibrant','discreta'))
 
 
 class Profile(Envelope):

@@ -16,7 +16,17 @@ O `ESQUEMA` fica guardado em `~/.local/state/rice-minimal/theme/scheme`. O padr�
 lw palette regenerate --scheme vibrant
 ```
 
-Restaurar uma paleta restaura o esquema dela junto.
+### Intensidade das cores
+
+Depois do Matugen, a saturação das cores é limitada. A **intensidade** decide o limite: `discreta` (0,23, o visual antigo), `media` (0,45, o padrão) ou `viva` (0,70). Ela fica guardada em `~/.local/state/rice-minimal/theme/intensity`, como o esquema, e vale para as próximas trocas:
+
+```sh
+lw palette regenerate --intensity viva
+```
+
+Na tela PALETTE, os chips ficam em INTENSIDADE, embaixo do esquema. Com `scheme-neutral` o Matugen já entrega cores quase cinza e a intensidade muda pouco; ela aparece de verdade com `vibrant` ou `expressive`. O texto do terminal e da Waybar continua com contraste de 4,5:1 em qualquer intensidade.
+
+Restaurar uma paleta restaura o esquema e a intensidade dela junto (as paletas de antes da intensidade voltam como `discreta`).
 
 O TOML do Matugen tem os templates vazios: ele nunca aplica wallpaper, nunca roda ganchos seus e nunca sobrescreve temas globais de outros programas. As cores escuras neutras dele são dessaturadas mais um pouco; as cores ANSI mantêm diferenças discretas. O contraste básico entre texto e fundo do terminal é conferido; com transparência, o contraste real depende da imagem atrás da janela.
 
@@ -24,7 +34,7 @@ O TOML do Matugen tem os templates vazios: ele nunca aplica wallpaper, nunca rod
 
 Waypaper (janela), `wallpapers` ou o LW → a escolha é gravada no Waypaper → gancho comum `theme.py wallpaper` → o Noctalia aplica a imagem → o Matugen tira as cores uma vez → os arquivos gerados são validados → um link simbólico atômico publica a geração nova → os programas abertos são atualizados → o tema vai para a tela de login (só se a paleta mudou; se isso falhar, a troca de wallpaper não falha).
 
-O gancho pega uma trava exclusiva (`flock`) que cobre aplicar, gerar e recarregar. Ele lê a última escolha do Waypaper depois de pegar a trava, então eventos repetidos na fila reaproveitam a paleta pela impressão digital (caminho real da imagem, tamanho, data de modificação e versão do algoritmo). Não tem polling, vigia nem serviço novo rodando.
+O gancho pega uma trava exclusiva (`flock`) que cobre aplicar, gerar e recarregar. Ele lê a última escolha do Waypaper depois de pegar a trava, então eventos repetidos na fila reaproveitam a paleta pela impressão digital (caminho real da imagem, tamanho, data de modificação, esquema, intensidade, destaque escolhido e versão do algoritmo). Não tem polling, vigia nem serviço novo rodando.
 
 Numa troca de verdade, antes, abre o `gui/reveal`: uma camada por cima da tela (cliques passam, sem teclado) que desenha a imagem nova em uns 5 s (no máximo 9 s). Num papel escuro com grão:
 
@@ -57,6 +67,7 @@ Em `~/.local/state/rice-minimal/theme/`:
 - `current` e `previous`: links para pastas de paleta que não mudam depois de criadas.
 - Cada pasta tem `palette.json`, `colors.css`, `kitty.conf`, `hyprland.lua`, `colors.fish` e `nvim.lua`.
 - `status.json`: o último resultado do gancho e os erros do gerador, se tiver.
+- `scheme`, `intensity` e `accents.json`: o esquema, a intensidade e o destaque escolhido por wallpaper.
 - `generation.lock`: a trava (o sistema solta quando o processo acaba).
 - `actions.jsonl`: cada passo de cada troca, mostrado no `LOG` do LW.
 
@@ -79,7 +90,28 @@ Fish e Neovim que já estavam abertos antes da instalação precisam carregar a 
 
 ### Terminal mais vivo
 
-O texto do terminal é a exceção à paleta discreta: as cores ANSI do Kitty, o realce do Fish e o `LS_COLORS`/`EZA_COLORS` mantêm o tom de cada cor mas sobem a saturação, e a luminosidade só até onde um contraste de 4,5:1 precisa. O destaque do terminal vem do tom mais presente na imagem, não da escolha do Matugen. Tons perto do vermelho são desviados para um comando nunca parecer erro, e imagens quase cinza ganham um destaque mais suave. As barras e o Noctalia continuam discretos.
+O texto do terminal é a exceção à paleta discreta: as cores ANSI do Kitty, o realce do Fish e o `LS_COLORS`/`EZA_COLORS` mantêm o tom de cada cor mas sobem a saturação, e a luminosidade só até onde um contraste de 4,5:1 precisa. Tons perto do vermelho são desviados para um comando nunca parecer erro, e imagens quase cinza ganham um destaque mais suave. As barras e o Noctalia continuam discretos.
+
+### Destaque escolhível
+
+O destaque (terminal, LW, Waybar, Noctalia) vem de um tom da imagem, não da escolha do Matugen. No **auto** (o padrão) é o tom com mais área colorida. Isso erra quando o que chama atenção é pequeno, como um quimono verde forte num fundo marrom. Por isso a prévia oferece até 4 tons candidatos, a pelo menos 40° um do outro:
+
+- `grupo`: os maiores grupos de cor (o primeiro é sempre o do auto);
+- `vistoso`: o tom dos pixels vivos **e** claros ao mesmo tempo (o que salta aos olhos), com o tom médio desses pixels.
+
+Na tela WALLPAPERS, os chips em DESTAQUE, no painel da prévia, escolhem entre `auto` e os candidatos; cada um mostra a cor que o terminal receberia. A escolha fica guardada por wallpaper em `~/.local/state/rice-minimal/theme/accents.json` e vale no próximo apply (escolher para a imagem que já está na tela e aplicar de novo regenera sem animar). Pelo terminal:
+
+```sh
+lw wallpaper preview IMAGEM --json
+```
+
+```sh
+lw wallpaper accent IMAGEM --hue 73
+```
+
+```sh
+lw wallpaper accent IMAGEM --hue auto
+```
 
 ### Waybar legível em qualquer wallpaper
 

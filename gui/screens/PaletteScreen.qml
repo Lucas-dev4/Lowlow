@@ -127,13 +127,13 @@ Item {
         }
     }
 
-    // SCHEME chips · MODE chips · COMPARE
+    // SCHEME chips · MODE chips · COMPARE; embaixo, INTENSIDADE
     Item {
         id: chips
         anchors.top: meta.bottom
         anchors.topMargin: 8
         width: parent.width
-        height: compareChip.height
+        height: compareChip.height * 2 + 6
         Row {
             spacing: 6
             RiceText { anchors.verticalCenter: parent.verticalCenter; text: "ESQUEMA "; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
@@ -155,6 +155,22 @@ Item {
                 label: "claro"
                 opacity: 0.35
                 onClicked: Status.say("[ -- ] não há modo claro: Kitty, Waybar e Noctalia do LW são só escuros", Theme.dim)
+            }
+        }
+        // Intensidade: o limite de saturação das cores (o contraste do terminal e da Waybar não muda).
+        Row {
+            y: compareChip.height + 6
+            spacing: 6
+            RiceText { anchors.verticalCenter: parent.verticalCenter; text: "INTENSIDADE "; color: Theme.faint; font.pixelSize: Theme.small; font.letterSpacing: 1.5 }
+            Repeater {
+                model: root.current.intensities || []
+                Chip {
+                    required property string modelData
+                    label: modelData === "media" ? "média" : modelData
+                    on: root.current.intensity === modelData
+                    opacity: root.busy && !on ? 0.5 : 1
+                    onClicked: if (!on) root.run(["palette", "regenerate", "--intensity", modelData, "--json"], "gerando com intensidade " + label)
+                }
             }
         }
         Chip {

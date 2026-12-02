@@ -238,6 +238,44 @@ outline = "#888888"
         self.assertLess(abs(result['hue']-225),15)
         self.assertGreater(result['colorful'],.9)
 
+    def test_candidates_start_with_auto_and_find_the_vivid_spot(self):
+        from PIL import Image
+        image = self.state/'mix.png'
+        picture = Image.new('RGB',(200,100),(110,70,40))        # muito marrom apagado
+        picture.paste((40,60,120),(0,0,200,30))                 # um bom pedaço de azul escuro
+        picture.paste((120,220,40),(150,60,180,90))             # e um verde forte pequeno
+        picture.save(image)
+        found = theme.image_candidates(image)
+        self.assertEqual(found[0],{'hue':theme.image_hue(image)['hue'],'kind':'grupo','share':found[0]['share']})
+        self.assertLessEqual(len(found),theme.CANDIDATE_LIMIT)
+        hues = [c['hue'] for c in found]
+        for i,a in enumerate(hues):
+            for b in hues[i+1:]:
+                self.assertGreaterEqual(min(abs(a-b),360-abs(a-b)),30)
+        vivid = [c for c in found if c['kind'] == 'vistoso']
+        self.assertEqual(len(vivid),1)
+        self.assertLess(abs(vivid[0]['hue']-95),12)
+        self.assertTrue(any(abs(h-225) < 15 for h in hues))
+
+    def test_gray_image_has_no_candidates(self):
+        from PIL import Image
+        image = self.state/'gray.png'
+        Image.new('RGB',(50,50),(128,128,128)).save(image)
+        self.assertEqual(theme.image_candidates(image),[])
+
+    def test_real_wallpapers_keep_auto_and_offer_the_green_kimono(self):
+        # As duas imagens do problema: mesmo tom no auto (o de hoje) e o quimono verde como candidato.
+        folder = Path.home()/'Imagens/Wallpapers'
+        kimono, wolves = folder/'wallhaven-qzv6rd_1920x1080.png', folder/'wallhaven-vm63pp_1920x1080.png'
+        if not (kimono.is_file() and wolves.is_file()):
+            self.skipTest('wallpapers wallhaven-qzv6rd e wallhaven-vm63pp não estão em ~/Imagens/Wallpapers')
+        for image in (kimono, wolves):
+            self.assertEqual(theme.image_hue(image)['hue'],25)
+            self.assertEqual(theme.image_candidates(image)[0]['hue'],25)
+        vivid = [c for c in theme.image_candidates(kimono) if c['kind'] == 'vistoso']
+        self.assertEqual(len(vivid),1)
+        self.assertTrue(60 <= vivid[0]['hue'] <= 150,vivid)
+
     def test_gray_image_is_reported_as_colorless(self):
         from PIL import Image
         image = self.state/'gray.png'

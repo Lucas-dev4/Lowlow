@@ -157,6 +157,35 @@ def preview_palette(path):
     return palette,False
 
 
+def accent_candidates(path,palette):
+    """Os tons candidatos a destaque, cada um com a cor final que o terminal receberia (a GUI só pinta)."""
+    info=palette.get('terminal') or {}
+    found=info.get('candidates')
+    if found is None:   # paleta de prévia feita antes dos candidatos existirem
+        found=theme.image_candidates(path)
+    colorful=info.get('colorful',1)
+    return [{**c,'color':theme.terminal_accent({'colors':palette['colors'],'terminal':{'hue':c['hue'],'colorful':colorful}})}
+            for c in found]
+
+
+def wallpaper_accent(path,hue):
+    """Guarda o destaque de um wallpaper ("auto" ou um tom em graus); vale no próximo apply ou prévia."""
+    path=theme.image_file(path)
+    if hue == 'auto':
+        value=None
+    else:
+        try:
+            value=int(hue)
+        except ValueError:
+            raise ValueError('Tom inválido: use "auto" ou graus de 0 a 359') from None
+        if not 0 <= value < 360:
+            raise ValueError('Tom inválido: use "auto" ou graus de 0 a 359')
+    with theme.locked(timeout=10):
+        theme.set_accent_choice(path,value)
+    theme.log_action('wallpaper','OK',f'destaque {"auto" if value is None else str(value)+"°"}: {path.name}')
+    return {'wallpaper':str(path),'choice':value}
+
+
 def wallpaper_preview(path):
     """O que aplicar a imagem faria com as cores, sem aplicar: a tela WALLPAPERS mostra isto.
 
@@ -185,7 +214,8 @@ def wallpaper_preview(path):
     swatches=[('fundo',colors['background']),('superfície',theme.mix(colors['background'],colors['foreground'],.07)),
               ('contorno',colors['muted']),('texto',colors['foreground']),('destaque',colors['accent']),
               ('primário',terminal['accent']),('terciário',terminal['cyan'])]
-    return {'wallpaper':str(path),
+    return {'accents':accent_candidates(path,palette),'accent_choice':theme.accent_choice(path),
+            'wallpaper':str(path),
             'same':published.get('fingerprint')==palette.get('fingerprint'),
             'swatches':[{'name':n,'color':c} for n,c in swatches],
             'terminal':{k:terminal[k] for k in ('red','green','yellow','blue','magenta','cyan','accent')},
@@ -235,6 +265,7 @@ def palette_show():
             'wallpaper':palette.get('wallpaper'),'thumb':thumb_of(palette.get('wallpaper')),
             'colors':palette['colors'],'previous':summary,
             'scheme':theme.scheme().removeprefix('scheme-'),'schemes':[s.removeprefix('scheme-') for s in theme.SCHEMES],
+            'intensity':theme.intensity(),'intensities':list(theme.INTENSITIES),
             # The whole rice (Kitty, Waybar, Noctalia) is built for dark; light is not offered.
             'mode':'dark','modes':['dark'],
             **generated_colors(),
@@ -242,20 +273,27 @@ def palette_show():
             'can_restore':bool(before and before.get('colors') != palette['colors'])}
 
 
-def palette_regenerate(scheme=None):
-    """Gera a paleta de novo, opcionalmente com outro esquema do Matugen; volta o esquema se falhar."""
+def palette_regenerate(scheme=None,intensity=None):
+    """Gera a paleta de novo, opcionalmente com outro esquema ou intensidade; volta os dois se falhar."""
     uninterruptible()
     with theme.locked():
         before=theme.scheme()
+        before_intensity=theme.intensity()
+        def rollback():
+            """Volta o esquema e a intensidade de antes."""
+            theme.set_scheme(before)
+            theme.set_intensity(before_intensity)
         if scheme:
             theme.set_scheme(scheme if scheme.startswith('scheme-') else 'scheme-'+scheme)
+        if intensity:
+            theme.set_intensity(intensity)
         try:
             result=theme.regenerate(force=True)
         except Exception:
-            theme.set_scheme(before)
+            rollback()
             raise
         if result == 'kept-last-palette':
-            theme.set_scheme(before)
+            rollback()
     if result == 'kept-last-palette':
         theme.log_action('palette','WARN',result)
         return {'result':result},['A geração de cores falhou; a última paleta ficou']
@@ -272,9 +310,12 @@ def palette_restore():
     uninterruptible()
     generation=theme.restore_previous()
     # Later wallpaper changes keep the scheme of the palette that is now active.
-    used=next((part.strip() for part in str(theme.read_palette().get('generator','')).split('/') if part.strip() in theme.SCHEMES),None)
+    parts=[part.strip() for part in str(theme.read_palette().get('generator','')).split('/')]
+    used=next((part for part in parts if part in theme.SCHEMES),None)
     if used:
         theme.set_scheme(used)
+        # Paletas de antes da intensidade existir foram feitas com o limite da discreta.
+        theme.set_intensity(next((part for part in parts if part in theme.INTENSITIES),'discreta'))
     theme.log_action('palette','OK','restored '+generation)
     theme.sync_greeter()
     warnings=[]
@@ -476,13 +517,18 @@ def register(actions,common):
     add(wallpaper,'apply',lambda args: wallpaper_apply(args.path)).add_argument('path')
     # O que aplicar a imagem faria com as cores, sem aplicar (prepara também o desenho).
     add(wallpaper,'preview',lambda args: wallpaper_preview(args.path)).add_argument('path')
+    # Destaque escolhido para um wallpaper ("auto" ou um tom em graus da lista da prévia).
+    accent=add(wallpaper,'accent',lambda args: wallpaper_accent(args.path,args.hue))
+    accent.add_argument('path')
+    accent.add_argument('--hue',required=True)
     # Traços, cor em etapas e máscara da transição desenho (calcula uma vez; depois vem do cache).
     add(wallpaper,'drawing',lambda args: drawing.prepare(args.path,theme.monitor_size())).add_argument('path')
     palette=group('palette')
     add(palette,'show',lambda args: palette_show())
     # O esquema escolhido aqui vale também para as próximas trocas de wallpaper.
-    add(palette,'regenerate',lambda args: palette_regenerate(args.scheme)).add_argument(
-        '--scheme',choices=[s.removeprefix('scheme-') for s in theme.SCHEMES])
+    regenerate=add(palette,'regenerate',lambda args: palette_regenerate(args.scheme,args.intensity))
+    regenerate.add_argument('--scheme',choices=[s.removeprefix('scheme-') for s in theme.SCHEMES])
+    regenerate.add_argument('--intensity',choices=list(theme.INTENSITIES))
     add(palette,'restore',lambda args: palette_restore())
     profile=group('profile')
     add(profile,'get',lambda args: profile_get())

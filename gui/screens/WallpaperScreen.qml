@@ -72,6 +72,13 @@ Item {
         previewer.call(["wallpaper", "preview", previewAsked, "--json"]);
     }
 
+    // Guarda o destaque escolhido para a imagem da prévia ("auto" ou o tom em graus) e pede a prévia de novo.
+    function chooseAccent(hue) {
+        if (!preview || chooser.running)
+            return;
+        chooser.call(["wallpaper", "accent", preview.wallpaper, "--hue", String(hue), "--json"]);
+    }
+
     // Texto colorido em HTML (para a mini Waybar e o mini terminal).
     function span(color, text) { return "<font color='" + color + "'>" + text + "</font>"; }
 
@@ -173,6 +180,15 @@ Item {
             root.preview = null;
             root.previewError = message;
         }
+    }
+
+    RiceCommand {
+        id: chooser
+        onSucceeded: data => {
+            Status.say("[ OK ] destaque " + (data.choice === null ? "auto" : data.choice + "°") + " guardado; vale ao aplicar", Theme.ok);
+            root.requestPreview();
+        }
+        onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
     }
 
     RiceCommand {
@@ -555,6 +571,40 @@ Item {
                         text: !side.p ? "" : side.p.same ? "é a paleta que já está na tela"
                               : "destaque " + (side.p.accent.current ? "<b>" + root.span(side.p.accent.current, side.p.accent.current) + "</b>" : "—")
                                 + " → <b>" + root.span(side.p.accent.new, side.p.accent.new) + "</b>"
+                    }
+
+                    // Destaque: auto (o tom mais presente) ou um dos candidatos da imagem; fica guardado por wallpaper.
+                    Item { width: 1; height: 4 }
+                    RiceText { text: "DESTAQUE"; color: Theme.faint; font.pixelSize: 10; font.letterSpacing: 1.5 }
+                    Flow {
+                        width: parent.width
+                        spacing: 6
+                        opacity: chooser.running ? Theme.waitOpacity : 1
+                        Chip {
+                            label: "auto"
+                            on: side.p !== null && side.p.accent_choice === null
+                            onClicked: if (!on) root.chooseAccent("auto")
+                        }
+                        Repeater {
+                            model: side.p ? side.p.accents : []
+                            Row {
+                                required property var modelData
+                                spacing: 3
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 10
+                                    height: 10
+                                    color: parent.modelData.color
+                                    border.width: 1
+                                    border.color: Theme.swatchLine
+                                }
+                                Chip {
+                                    label: parent.modelData.hue + "° " + parent.modelData.kind
+                                    on: side.p.accent_choice === parent.modelData.hue
+                                    onClicked: if (!on) root.chooseAccent(parent.modelData.hue)
+                                }
+                            }
+                        }
                     }
 
                     Item { width: 1; height: 8 }

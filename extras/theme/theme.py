@@ -195,23 +195,83 @@ def vivid(color, saturation=.7, lightness=.72):
             return candidate
         lightness += .01
 
-def image_hue(path):
-    # Matugen picks its most suitable color, not the most present one, which can be
-    # the opposite of what the image looks like. Weight each pixel by how colorful it is.
-    """Tonalidade dominante da imagem, dando mais peso aos pixels mais coloridos."""
+# Candidatos a destaque (image_candidates): um pixel "vistoso" é vivo e claro ao mesmo tempo
+# (croma e brilho em 0–255); o quimono verde de um fundo marrom passa, a pincelada laranja escura não.
+VISTOSO_CROMA = 90
+VISTOSO_BRILHO = 140
+CANDIDATE_GAP = 4         # faixas de 10°: candidatos ficam a pelo menos 40° um do outro
+CANDIDATE_SHARE = .10     # um grupo de cor precisa de 10% do peso colorido para entrar
+VISTOSO_MINIMO = .005     # e o vistoso, de 0,5% dos pixels
+CANDIDATE_LIMIT = 4
+
+def hue_bins(path):
+    """Histograma de tons em 36 faixas de 10°: (por área colorida, vistosos, soma ponderada dos tons
+    vistosos, fração colorida, fração de vistosos)."""
     from PIL import Image
     with Image.open(path) as image:
         image = image.convert('RGB')
         image.thumbnail((160, 160))
         data = image.convert('HSV').tobytes()
     bins = [0]*36
-    colorful = 0
+    vistoso = [0]*36
+    vistoso_hues = [0]*36
+    colorful = vistosos = 0
     for hue, saturation, value in zip(data[0::3], data[1::3], data[2::3]):
         if saturation > 64 and value > 51:
             colorful += 1
             bins[hue*36//256] += saturation*value
-    top = max(range(36), key=lambda i: bins[i-1]+bins[i]+bins[(i+1)%36])
-    return {'hue':top*10+5, 'colorful':round(colorful/(len(data)//3), 3)}
+        chroma = saturation*value//255
+        if chroma > VISTOSO_CROMA and value > VISTOSO_BRILHO:
+            vistosos += 1
+            vistoso[hue*36//256] += chroma
+            vistoso_hues[hue*36//256] += chroma*hue*360/256
+    total = max(1, len(data)//3)
+    return bins, vistoso, vistoso_hues, colorful/total, vistosos/total
+
+def smooth(bins, i):
+    """Peso de uma faixa somado às duas vizinhas (uma janela de 30°)."""
+    return bins[i-1]+bins[i]+bins[(i+1)%36]
+
+def image_hue(path):
+    # Matugen picks its most suitable color, not the most present one, which can be
+    # the opposite of what the image looks like. Weight each pixel by how colorful it is.
+    """Tonalidade dominante da imagem, dando mais peso aos pixels mais coloridos."""
+    bins, _, _, colorful, _ = hue_bins(path)
+    top = max(range(36), key=lambda i: smooth(bins, i))
+    return {'hue':top*10+5, 'colorful':round(colorful, 3)}
+
+def image_candidates(path):
+    """Até 4 tons bem separados para o destaque: o do "auto" (image_hue), o mais vistoso e os outros grupos grandes."""
+    bins, vistoso, vistoso_hues, _, vistosos = hue_bins(path)
+    total = sum(bins)
+    if not total:
+        return []
+    order = sorted(range(36), key=lambda i: -smooth(bins, i))   # estável: o primeiro é o do image_hue
+    picked = []
+    def far(i):
+        """True se a faixa i está longe o bastante de todas as já escolhidas."""
+        return all(min(abs(i-j), 36-abs(i-j)) >= CANDIDATE_GAP for j, _ in picked)
+    picked.append((order[0], 'grupo'))
+    if vistosos >= VISTOSO_MINIMO:
+        top = max(range(36), key=lambda i: smooth(vistoso, i))
+        if far(top):
+            picked.append((top, 'vistoso'))
+    for i in order[1:]:
+        if len(picked) >= CANDIDATE_LIMIT:
+            break
+        if smooth(bins, i)/total >= CANDIDATE_SHARE and far(i):
+            picked.append((i, 'grupo'))
+    def exact(i):
+        """Tom médio dos pixels vistosos na janela de 30° da faixa i (o centro da faixa erra até 15°)."""
+        weight = smooth(vistoso, i)
+        if not weight:
+            return i*10+5
+        # Uma vizinha do outro lado de 0°/360° entra com a volta somada (355° vira -5°).
+        hues = sum(vistoso_hues[j%36]+vistoso[j%36]*(360 if j >= 36 else -360 if j < 0 else 0)
+                   for j in (i-1, i, i+1))
+        return round(hues/weight)%360
+    return [{'hue':exact(i) if kind == 'vistoso' else i*10+5, 'kind':kind, 'share':round(smooth(bins, i)/total, 2)}
+            for i, kind in picked]
 
 def terminal_accent(palette):
     """A cor de destaque viva (terminal, LW, Waybar, Noctalia) a partir da tonalidade do wallpaper."""
@@ -353,11 +413,73 @@ def set_scheme(value):
     temporary.write_text(value+'\n')
     temporary.replace(STATE/'scheme')
 
+# Intensidade das cores: o limite de saturação das cores do Matugen. Guardada em STATE/intensity,
+# como o esquema; o terminal e a Waybar continuam com contraste de 4,5:1 em qualquer uma.
+INTENSITIES = {'discreta': .23, 'media': .45, 'viva': .70}
+DEFAULT_INTENSITY = 'media'
+
+def intensity():
+    """Intensidade escolhida (discreta, media, viva)."""
+    try:
+        value = (STATE/'intensity').read_text().strip()
+        return value if value in INTENSITIES else DEFAULT_INTENSITY
+    except OSError:
+        return DEFAULT_INTENSITY
+
+def set_intensity(value):
+    """Grava a intensidade escolhida."""
+    if value not in INTENSITIES:
+        raise ValueError('Intensidade desconhecida: '+value)
+    STATE.mkdir(parents=True, exist_ok=True)
+    temporary = STATE/'.intensity.tmp'
+    temporary.write_text(value+'\n')
+    temporary.replace(STATE/'intensity')
+
+# Destaque escolhido por wallpaper: {caminho real: tom em graus}; sem entrada é "auto" (image_hue).
+ACCENTS = 'accents.json'
+
+def accent_choices():
+    """Todas as escolhas de destaque guardadas (vazio se o arquivo faltar ou estiver corrompido)."""
+    try:
+        data = json.loads((STATE/ACCENTS).read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k:int(v)%360 for k, v in data.items() if isinstance(v, (int, float))} if isinstance(data, dict) else {}
+
+def accent_choice(path):
+    """Tom de destaque escolhido para o wallpaper, ou None (auto)."""
+    return accent_choices().get(str(Path(path).resolve()))
+
+def set_accent_choice(path, hue):
+    """Guarda (ou, com None, apaga) o tom de destaque de um wallpaper; escrita atômica."""
+    choices = accent_choices()
+    key = str(Path(path).resolve())
+    if hue is None:
+        choices.pop(key, None)
+    else:
+        choices[key] = int(hue)%360
+    STATE.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=STATE, prefix='.accents-', suffix='.tmp')
+    try:
+        with os.fdopen(handle, 'w') as out:
+            json.dump(choices, out, indent=2, ensure_ascii=False)
+        os.replace(temporary, STATE/ACCENTS)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
 def fingerprint(path):
-    """Identidade de wallpaper+esquema: se não mudou, a paleta em cache é reaproveitada."""
+    """Identidade de wallpaper+esquema+intensidade+destaque: se não mudou, a paleta em cache é reaproveitada."""
     stat = path.stat()
-    # The default keeps its old tag, so palettes made before schemes existed stay cached.
-    tag = 'neutral-v4' if scheme() == SCHEMES[0] else scheme()+'-v4'
+    # Discreta (o visual antigo) keeps the old tags, so palettes made before stay cached.
+    parts = [scheme()]
+    if intensity() != 'discreta':
+        parts.append(intensity())
+    choice = accent_choice(path)
+    if choice is not None:
+        parts.append(f'hue{choice}')
+    tag = '-'.join(parts)+'-v4'
+    if tag == SCHEMES[0]+'-v4':
+        tag = 'neutral-v4'
     return hashlib.sha256(f'{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{tag}'.encode()).hexdigest()
 
 def generate(path):
@@ -366,25 +488,31 @@ def generate(path):
                    '--dry-run', '--json', 'hex', '--mode', 'dark',
                    '--type', scheme(), '--source-color-index', '0', '--quiet'])
     data = json.loads(raw)['colors']
+    cap = INTENSITIES[intensity()]
     def color(name):
         """Uma cor do Matugen, já com a saturação limitada."""
-        return subdued(data[name]['dark']['color'])
+        return subdued(data[name]['dark']['color'], cap)
     colors = dict(background=color('background'), foreground=color('on_surface'),
                   accent=color('primary'), muted=color('outline'), red=color('error'),
                   green=color('secondary'), yellow=color('tertiary'),
                   blue=color('primary'), magenta=color('tertiary'), cyan=color('secondary'))
     # ANSI hues stay distinguishable, with a subtle bias toward the wallpaper accent.
     for key in ('red', 'green', 'yellow', 'blue', 'magenta', 'cyan'):
-        colors[key] = subdued(mix(FALLBACK[key], colors['accent'], .18), .25)
+        colors[key] = subdued(mix(FALLBACK[key], colors['accent'], .18), cap+.02)
     if ratio(colors['foreground'], colors['background']) < 7:
         colors['foreground'] = '#e5e9df'
     terminal = image_hue(path)
+    # O destaque: o tom escolhido para este wallpaper, ou o do auto (o mais presente).
+    choice = accent_choice(path)
+    terminal.update(auto=terminal['hue'], choice=choice, candidates=image_candidates(path))
+    if choice is not None:
+        terminal['hue'] = choice
     accent = terminal_accent({'colors':colors,'terminal':terminal})
     tints = {'workspace':accent, 'clock':accent, 'cpu':vivid(colors['green']),
              'memory':vivid(colors['yellow']), 'volume':vivid(colors['cyan'])}
     contrast = bar_contrast(path, colors, monitor_size(), tints)
     return dict(colors=colors, terminal=terminal, wallpaper=str(path.resolve()), fingerprint=fingerprint(path),
-                generator=f'matugen 4.2 / {scheme()} / dark', contrast=contrast,
+                generator=f'matugen 4.2 / {scheme()} / {intensity()} / dark', contrast=contrast,
                 created_ns=time.time_ns())
 
 def current_profile():
