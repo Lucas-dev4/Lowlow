@@ -21,7 +21,7 @@
   "config/nvim/init.lua": "0b1008a1a73809b3bc7b0dd6f507bd4dbc6fb5308a7e8e739806c425cb7dc2fa",
   "config/nvim/nvim-pack-lock.json": "eef3147970dd3e424af322424648e84f4cef618f6b7d399bba0bc9583953352b",
   "config/systemd/lw-restart.conf": "aa060a4ceee81fe4f3da91e0e0e9198d5fd7c1407c5525f41248d21896be1015",
-  "config/waybar/config.jsonc": "012c3002e933484d333bb5972ba9e9e9e9accc5f3f733a7ee635200757f446e9",
+  "config/waybar/config.jsonc": "457386cdf33531450a66f1656defbd7db756752e1662f48f0ce1fc6bad63a31b",
   "config/waybar/style.css": "3fbab9e9449d4a116c40001251c4d3b493a55ecd378aff3c642b61ac92bfd4b5",
   "config/waypaper/config.ini": "b1d8e1e7aa163a6fd290be7534b44ad86d46f0afa3b971e98464a0058ffc87a5",
   "config/yazi/yazi.toml": "de3017c1bf3d1ad305608f120ac9f12726c9e2112feb249952992ebdb9ca4a2a",
