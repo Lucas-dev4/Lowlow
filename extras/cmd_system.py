@@ -19,6 +19,18 @@ THUMBS = Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'rice-minim
 THUMB_SIZE = 400
 # Prévia da paleta (lw wallpaper preview): a paleta que o Matugen geraria, uma por impressão digital.
 PREVIEWS = Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'rice-minimal/preview'
+# Troca rápida por cor (lw wallpaper groups): a análise de cor de cada imagem, pelo nome da miniatura.
+GROUPS = Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'rice-minimal/groups'
+# Grupos de cor: (id, nome, de, até, cor da bolinha), as faixas do protótipo (lw-wallpaper-desenho.html).
+# O vermelho dá a volta em 0°. "neutro" é a imagem com pouca cor (abaixo de NEUTRAL_COLORFUL).
+HUE_GROUPS = [('vermelho','vermelho',345,15,'#e8524a'),('laranja','laranja',15,45,'#e8924a'),
+              ('amarelo','amarelo',45,70,'#e8cf4a'),('verde','verde',70,160,'#6cc24a'),
+              ('ciano','ciano',160,200,'#4ac8d0'),('azul','azul',200,255,'#4a7fe8'),
+              ('roxo','roxo',255,290,'#9a5ae8'),('rosa','rosa',290,345,'#e85aa8')]
+NEUTRAL = ('neutro','neutro','#9a9a9a')
+# Abaixo de 5% de pixels coloridos o destaque já sai no mínimo de saturação (theme.ACCENT_SUAVE):
+# a imagem é neutra, salvo quando o auto é o vivo (luzes numa imagem escura) ou o tom foi escolhido.
+NEUTRAL_COLORFUL = theme.ACCENT_SUAVE[0]
 
 
 def status():
@@ -116,6 +128,95 @@ def wallpaper_thumbs():
     with ThreadPoolExecutor(4) as pool:
         for line in pool.map(build,missing):
             print(json.dumps(line,ensure_ascii=False),flush=True)
+
+
+def hue_group(hue):
+    """O id do grupo de cor de um tom em graus (as faixas de HUE_GROUPS)."""
+    hue%=360
+    for gid,_,start,end,_ in HUE_GROUPS:
+        if (hue>=start or hue<end) if start>end else start<=hue<end:
+            return gid
+    return HUE_GROUPS[0][0]
+
+
+def image_colors(path):
+    """A análise de cor de uma imagem (tom do auto, candidatos, fração colorida), com cache.
+
+    Calcula na imagem original, como a prévia (a miniatura erra o tom em algumas imagens); o cache
+    tem o nome da miniatura (caminho, tamanho e mtime), em GROUPS/<nome>.json, escrito de forma atômica."""
+    target=GROUPS/(thumb_path(path).stem+'.json')
+    try:
+        return json.loads(target.read_text())
+    except (OSError,ValueError):
+        pass
+    data={**theme.image_hue(path),'candidates':theme.image_candidates(path)}
+    GROUPS.mkdir(parents=True,exist_ok=True)
+    handle,temporary=tempfile.mkstemp(dir=GROUPS,suffix='.tmp')
+    try:
+        with os.fdopen(handle,'w') as out:
+            json.dump(data,out)
+        os.replace(temporary,target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return data
+
+
+def wallpaper_groups():
+    """Os wallpapers separados pela cor do destaque (a troca rápida, gui/quick).
+
+    O tom é o da prévia: o escolhido para o wallpaper (accents.json) ou o do auto. Cria as miniaturas
+    que faltam. Devolve só os grupos não vazios, na ordem do círculo de cor e o neutro por último."""
+    current=theme.current_wallpaper()
+    resolved=current.resolve() if current else None
+    choices=theme.accent_choices()
+    images,warnings=[],[]
+    for path in theme.images():
+        try:
+            thumb=thumb_path(path)
+            if not thumb.exists():
+                make_thumb(path)
+            found=image_colors(path)
+        except Exception as exc:
+            warnings.append(f'{path.name}: {exc}')
+            continue
+        choice=choices.get(str(path.resolve()))
+        if choice is None:
+            hue,source=found['hue'],found['source']
+            neutral=found['colorful']<NEUTRAL_COLORFUL and source!='vivo'
+        else:
+            # A origem é a do candidato com esse tom; um tom que não é candidato fica "escolhido".
+            hue=choice
+            source=next((c['kind'] for c in found['candidates'] if c['hue']==choice),'escolhido')
+            neutral=False
+        images.append({'path':str(path),'name':path.name,'thumb':str(thumb),'hue':hue,'source':source,
+                       'colorful':found['colorful'],'chosen':choice is not None,
+                       'group':NEUTRAL[0] if neutral else hue_group(hue),'active':path.resolve()==resolved})
+    groups=[{'id':gid,'name':name,'color':color,'count':sum(i['group']==gid for i in images)}
+            for gid,name,*_,color in [*HUE_GROUPS,NEUTRAL]]
+    try:
+        accent=theme.terminal_colors(theme.read_palette())['accent']
+    except (KeyError,ValueError):
+        accent=None   # a janela usa o primário da paleta
+    return {'groups':[g for g in groups if g['count']],'images':images,
+            'current':str(current) if current else None,'accent':accent},warnings
+
+
+def wallpaper_quick():
+    # Super+W. Like `lw gui`: a second press closes the open window instead of opening another.
+    """Abre a troca rápida por cor (gui/quick, sem o LW); se já está aberta, fecha."""
+    import subprocess
+    path=str(theme.ROOT/'gui'/'quick')
+    try:
+        if subprocess.run(['qs','ipc','-p',path,'call','quick','close'],capture_output=True,text=True,timeout=3).returncode == 0:
+            return 0
+    except (OSError,subprocess.SubprocessError):
+        pass
+    # A imagem grande e o MultiEffect do reveal precisam da GPU (o LW roda em software).
+    os.environ.pop('QT_QUICK_BACKEND',None)
+    local=str(Path.home()/'.local'/'bin')
+    if local not in os.environ.get('PATH','').split(':'):
+        os.environ['PATH']=local+':'+os.environ.get('PATH','')
+    os.execvp('qs',['qs','-n','-d','-p',path])
 
 
 def wallpaper_apply(path):
@@ -515,6 +616,9 @@ def register(actions,common):
     add(wallpaper,'list',lambda args: wallpaper_list())
     wallpaper.add_parser('thumbs').set_defaults(run=lambda args: wallpaper_thumbs(),stream=True)
     add(wallpaper,'apply',lambda args: wallpaper_apply(args.path)).add_argument('path')
+    # Troca rápida (Super+W): os wallpapers por cor do destaque e a janela que anda neles.
+    add(wallpaper,'groups',lambda args: wallpaper_groups())
+    wallpaper.add_parser('quick').set_defaults(run=lambda args: wallpaper_quick(),stream=True)
     # O que aplicar a imagem faria com as cores, sem aplicar (prepara também o desenho).
     add(wallpaper,'preview',lambda args: wallpaper_preview(args.path)).add_argument('path')
     # Destaque escolhido para um wallpaper ("auto" ou um tom em graus da lista da prévia).

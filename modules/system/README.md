@@ -2,7 +2,7 @@
 
 A base do LW: wallpaper, cores, atalhos, perfil, tela de bloqueio, tela de login, backups e diagnóstico. É o único módulo que não dá para desligar.
 
-Abre com `Super+BackSpace` ou `lw gui`.
+Abre com `Super+BackSpace` ou `lw gui`. A troca rápida de wallpaper por cor abre com `Super+W`, sem o LW.
 
 ![SISTEMA: wallpapers](../../docs/prints/sistema-wallpapers.png)
 
@@ -29,6 +29,12 @@ Segurar `espaço` espia: a imagem selecionada ocupa a janela inteira do LW, com 
 **Exemplo:** quero um wallpaper escuro e só os meus favoritos. Aperto `F` para filtrar os favoritos, ando com as setas, `Enter` aplica. Achei um bom fora dos favoritos? `f` marca.
 
 **Exemplo:** a miniatura engana e não sei se a imagem fica boa na tela. Seguro `espaço`, vejo ela grande, solto e sigo andando.
+
+### TROCA RÁPIDA (Super+W, fora do LW)
+
+Uma camada sobre a tela inteira, sem abrir o LW, com os wallpapers separados pela cor do destaque: vermelho, laranja, amarelo, verde, ciano, azul, roxo, rosa e neutro (menos de 5% de pixels coloridos, a não ser que o auto seja o tom vivo, como luzes numa imagem escura). O tom é o mesmo da prévia, com o destaque escolhido em DESTAQUE quando houver. `↑`/`↓` troca de cor (só as que têm wallpaper, com a contagem), `←`/`→` anda nas miniaturas e a imagem aparece na tela inteira enquanto você anda, sem aplicar nada. `Enter` aplica com o desenho e as cores novas; `Esc` (ou `Super+W` de novo) fecha sem mudar nada. Segue a paleta de agora.
+
+**Exemplo:** quero algo azul. `Super+W`, `↓` até azul, `→` até a que gostei, `Enter`.
 
 ### ATALHOS
 
@@ -91,6 +97,8 @@ Compara o tema que está na tela de login com o tema atual, envia na hora e liga
 | `y` / `/` | BACKUPS | copia o comando, busca |
 | `←`/`→`, `t` | BLOQUEIO | escurecimento, teste real |
 | `s` / `a` | LOGIN | envia, liga/desliga o automático |
+| `Super+W` | qualquer lugar | troca rápida por cor (de novo, fecha) |
+| `↑`/`↓`, `←`/`→`, `Enter`, `Esc` | TROCA RÁPIDA | cor, wallpaper, aplica, fecha sem mudar |
 | `Super+Ctrl+Alt+W` | qualquer lugar | Waypaper (outro jeito de trocar o wallpaper) |
 | `Super+Ctrl+Alt+S` | qualquer lugar | `supers`, os atalhos no terminal |
 | `Super+Ctrl+N` | qualquer lugar | liga/desliga o não perturbe das notificações (aviso de 2 s com o novo estado) |
@@ -135,6 +143,26 @@ lw wallpaper preview ~/Imagens/Wallpapers/noite.png --json
  "accents": [{"hue": 72, "kind": "vivo", "share": 0.27, "color": "#d6ea86"},
              {"hue": 25, "kind": "grupo", "share": 0.59, "color": "#eaaf86"}], "accent_choice": null,
  "drawing": {"count": 338, "cached": true, …}}, "warnings": []}
+```
+
+Grupos por cor (a TROCA RÁPIDA usa): cada wallpaper com o tom da prévia (`hue`), a origem (`vivo`, `grupo`, `suave`, ou `escolhido` para um tom guardado que não é candidato) e o grupo. Cria as miniaturas que faltam. A análise de cor é feita na imagem original uma vez e fica em `~/.cache/rice-minimal/groups/`, pelo nome da miniatura; a escolha de destaque é lida na hora. `groups` só traz as cores que têm wallpaper.
+
+```sh
+lw wallpaper groups --json
+```
+
+```json
+{"ok": true, "action": "wallpaper", "data": {"accent": "#eaaf86", "current": "…/noite.png",
+ "groups": [{"id": "laranja", "name": "laranja", "color": "#e8924a", "count": 13}, …],
+ "images": [{"path": "…/noite.png", "name": "noite.png", "thumb": "…/thumbs/….jpg", "hue": 25,
+             "source": "grupo", "colorful": 0.41, "chosen": false, "group": "laranja", "active": true}, …]},
+ "warnings": []}
+```
+
+Abre a troca rápida (o que o `Super+W` chama); com ela aberta, fecha:
+
+```sh
+lw wallpaper quick
 ```
 
 Destaque de um wallpaper: um tom em graus (de `accents`) ou `auto`. Só guarda; vale no próximo apply e na próxima prévia.

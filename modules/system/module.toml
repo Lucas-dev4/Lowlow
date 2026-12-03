@@ -161,3 +161,8 @@ description = "Liga/desliga o não perturbe das notificações"
 keys = "SUPER + BackSpace"
 command = "lw gui"
 description = "LW em SISTEMA"
+
+[[shortcut]]
+keys = "SUPER + W"
+command = "lw wallpaper quick"
+description = "Troca rápida de wallpaper por cor (sem abrir o LW)"

@@ -191,6 +191,104 @@ class Wallpapers(Envelope):
         choice.assert_not_called()
 
 
+class Groups(Envelope):
+    # lw wallpaper groups: a troca rápida por cor (gui/quick).
+    HUES = {'vermelho':0,'laranja':30,'amarelo':57,'verde':110,'ciano':180,'azul':225,'roxo':272,'rosa':320}
+
+    def setUp(self):
+        super().setUp()
+        from PIL import Image
+        import colorsys
+        self.folder = self.state/'walls'
+        self.folder.mkdir()
+        self.walls = {}
+        def solid(name, hue, saturation=.8, value=.8):
+            r, g, b = (round(c*255) for c in colorsys.hsv_to_rgb(hue/360, saturation, value))
+            path = self.folder/(name+'.png')
+            Image.new('RGB',(400,250),(r,g,b)).save(path)
+            self.walls[name] = path
+        for name, hue in self.HUES.items():
+            solid(name, hue)
+        solid('vermelho-volta', 350)
+        solid('cinza', 0, 0, .5)
+        # Pouca cor (menos de 5%), mas com luzes vivas azuis sobre um vermelho escuro maior.
+        lights = Image.new('RGB',(400,400),(60,60,60))
+        lights.paste((100,0,0),(0,0,400,10))
+        lights.paste((40,90,230),(0,388,400,393))
+        self.walls['luzes'] = self.folder/'luzes.png'
+        lights.save(self.walls['luzes'])
+        self.broken = self.folder/'quebrada.png'
+        self.broken.write_text('not an image')
+        for p in (patch.object(cmd_system,'THUMBS',self.state/'thumbs'),patch.object(cmd_system,'GROUPS',self.state/'groups'),
+                  patch.object(theme,'images',return_value=[*self.walls.values(),self.broken]),
+                  patch.object(theme,'current_wallpaper',return_value=self.walls['azul'])):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def groups(self):
+        code, result = self.run_cli('wallpaper','groups','--json')
+        self.assertEqual(code,0,result)
+        return result
+
+    def by_name(self, result):
+        return {Path(i['path']).stem:i for i in result['data']['images']}
+
+    def test_each_synthetic_color_lands_in_its_group(self):
+        images = self.by_name(self.groups())
+        for name in self.HUES:
+            self.assertEqual(images[name]['group'],name,images[name])
+        self.assertEqual(images['vermelho-volta']['group'],'vermelho')
+        self.assertEqual(images['cinza']['group'],'neutro')
+        self.assertTrue(images['azul']['active'])
+        self.assertFalse(images['verde']['active'])
+        self.assertTrue(all(Path(i['thumb']).is_file() for i in images.values()))
+
+    def test_groups_are_only_the_non_empty_ones_in_circle_order(self):
+        Path(self.walls['roxo']).unlink()
+        with patch.object(theme,'images',return_value=[p for p in self.walls.values() if p.exists()]):
+            groups = self.groups()['data']['groups']
+        self.assertEqual([g['id'] for g in groups],['vermelho','laranja','amarelo','verde','ciano','azul','rosa','neutro'])
+        self.assertEqual({g['id']:g['count'] for g in groups}['vermelho'],2)
+        self.assertTrue(all(g['color'].startswith('#') for g in groups))
+
+    def test_vivid_lights_escape_neutral(self):
+        found = theme.image_hue(self.walls['luzes'])
+        self.assertLess(found['colorful'],cmd_system.NEUTRAL_COLORFUL)   # a imagem tem pouca cor
+        lights = self.by_name(self.groups())['luzes']
+        self.assertEqual((lights['source'],lights['group']),('vivo','azul'),lights)
+
+    def test_chosen_accent_moves_the_image_without_recomputing(self):
+        self.groups()
+        theme.set_accent_choice(self.walls['vermelho'],225)
+        theme.set_accent_choice(self.walls['cinza'],110)
+        with patch.object(theme,'hue_bins',side_effect=AssertionError('recalculou')):
+            images = self.by_name(self.groups())
+        self.assertEqual((images['vermelho']['group'],images['vermelho']['hue'],images['vermelho']['source']),('azul',225,'escolhido'))
+        self.assertTrue(images['vermelho']['chosen'])
+        self.assertEqual(images['cinza']['group'],'verde')   # escolhido nunca é neutro
+
+    def test_cache_is_named_after_the_thumbnail_and_reused(self):
+        self.groups()
+        cached = self.state/'groups'/(cmd_system.thumb_path(self.walls['verde']).stem+'.json')
+        self.assertTrue(cached.is_file())
+        with patch.object(theme,'hue_bins',side_effect=AssertionError('recalculou')):
+            self.assertEqual(self.by_name(self.groups())['verde']['group'],'verde')
+        os.utime(self.walls['verde'],ns=(1,1))   # imagem mudou: outra miniatura, outro cache
+        with patch.object(theme,'hue_bins',wraps=theme.hue_bins) as bins:
+            self.groups()
+        self.assertEqual(bins.call_count,2)   # image_hue e image_candidates, só da imagem nova
+
+    def test_broken_image_is_a_warning(self):
+        result = self.groups()
+        self.assertNotIn('quebrada',self.by_name(result))
+        self.assertTrue(any('quebrada.png' in w for w in result['warnings']))
+
+    def test_hue_ranges_wrap_around_red(self):
+        for hue, group in ((344,'rosa'),(345,'vermelho'),(359,'vermelho'),(0,'vermelho'),(14,'vermelho'),
+                           (15,'laranja'),(69,'amarelo'),(70,'verde'),(254,'azul'),(255,'roxo'),(360,'vermelho')):
+            self.assertEqual(cmd_system.hue_group(hue),group,hue)
+
+
 class Drawing(Envelope):
     def setUp(self):
         super().setUp()
