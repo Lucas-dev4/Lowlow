@@ -22,9 +22,13 @@ O painel à direita mostra, para a imagem selecionada, a PALETA QUE VAI SAIR (7 
 
 Em DESTAQUE, chips escolhem o tom de destaque da imagem: `auto` (o tom vivo quando a imagem tem pelo menos 1% de pixels vivos, senão o com mais área colorida) ou um dos candidatos da prévia (`grupo` são os maiores grupos de cor, `vivo` são as luzes e o que salta aos olhos, `suave` são cores apagadas de uma foto quase cinza), cada um com a amostra da cor que vai sair. A escolha fica guardada para aquele wallpaper e vale quando ele for aplicado.
 
+Segurar `espaço` espia: a imagem selecionada ocupa a janela inteira do LW, com uma faixa fina no topo (workspaces, relógio, CPU/RAM/VOL) pintada com as cores da prévia, já com o destaque escolhido nos chips, e "espiando NOME · solte para voltar" embaixo. Soltar volta. Nada é aplicado, o wallpaper de verdade não muda e nenhum comando roda. Se a prévia ainda está "calculando…", espia só a imagem.
+
 **Exemplo:** os lobos (vm63pp) quase não têm cor viva e o auto dá laranja. Prefiro o verde-amarelado do fundo: clico no chip `grupo` de 65° e aplico.
 
 **Exemplo:** quero um wallpaper escuro e só os meus favoritos. Aperto `F` para filtrar os favoritos, ando com as setas, `Enter` aplica. Achei um bom fora dos favoritos? `f` marca.
+
+**Exemplo:** a miniatura engana e não sei se a imagem fica boa na tela. Seguro `espaço`, vejo ela grande com a barra nas cores novas, solto e sigo andando.
 
 ### ATALHOS
 
@@ -78,6 +82,7 @@ Compara o tema que está na tela de login com o tema atual, envia na hora e liga
 | `Ctrl+J` | no LW | esconde sem fechar |
 | `q` / `Esc` | no LW | fecha |
 | setas, `Enter` | WALLPAPERS | anda (e mostra a prévia), aplica |
+| `espaço` (segurar) | WALLPAPERS | espia a imagem na janela inteira; soltar volta |
 | `f` / `F` / `/` | WALLPAPERS | favorita, filtra favoritos, busca |
 | `r` / `Enter` / `Del` / `/` | ATALHOS | grava combinação, edita, apaga, busca |
 | `←`/`→`, `Enter`, `r` | PERFIS | escolhe, aplica, volta o anterior |

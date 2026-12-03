@@ -708,7 +708,8 @@ class Sections(Window):
         self.env['LW_MODULES'] = json.dumps([m for m in data if m['id'] == 'system'])
         self.open('system')
         time.sleep(1)
-        self.assertEqual(sorted(self.state()), ['fullscreen', 'message', 'screen', 'section', 'typing', 'view'])
+        # peeking é da tela aberta (WALLPAPERS), não de um gancho.
+        self.assertEqual(sorted(self.state()), ['fullscreen', 'message', 'peeking', 'screen', 'section', 'typing', 'view'])
         self.ipc('go', 'games')
         self.assertEqual(self.ipc('openSheet', 'x').strip(), 'unknown openSheet')
         self.ipc('installer')
@@ -782,6 +783,50 @@ class Wallpapers(Window):
         self.assertEqual([Path(s['wallpaper']).name for s in saved], ['b.png'])
         log = (self.home/'log').read_text().splitlines()
         self.assertEqual([l for l in log if 'WallpaperScreen.qml' in l], [])
+
+    def test_holding_space_peeks_without_calling_anything(self):
+        from PIL import Image
+        sys.path.insert(0, str(ROOT/'tests'))
+        from test_cli_json import FAKE_MATUGEN
+        self.program('matugen', FAKE_MATUGEN)
+        self.program('hyprctl', '#!/bin/sh\necho "[]"\n')
+        # Cada lw que a janela roda deixa uma linha em lw-calls.
+        site = self.home/'site'
+        site.mkdir()
+        calls = self.home/'lw-calls'
+        (site/'sitecustomize.py').write_text(
+            'import sys\n'
+            "if sys.argv and sys.argv[0].endswith('rice.py'):\n"
+            f"    open({str(calls)!r}, 'a').write(' '.join(sys.argv[1:]) + '\\n')\n")
+        self.env['PYTHONPATH'] = str(site)
+        folder = self.home/'Imagens'
+        folder.mkdir()
+        Image.new('RGB', (320, 180), (60, 30, 90)).save(folder/'a.png')
+        (self.home/'.config/waypaper').mkdir()
+        (self.home/'.config/waypaper/config.ini').write_text(f'[Settings]\nfolder = {folder}\n')
+        modules = json.loads(self.lw('modules', 'list'))['data']
+        screens = next(m for m in modules if m['id'] == 'system')['screens']
+        index = next(i for i, s in enumerate(screens) if s['file'] == 'WallpaperScreen.qml')
+        self.open('system')
+        self.ipc('open', str(index))
+        self.until(lambda: self.state().get('screen') == 'WALLPAPERS')
+        self.until(lambda: calls.exists() and 'wallpaper preview' in calls.read_text(), limit=30)
+        # Espera a janela ficar quieta (prévia, miniaturas e status prontos).
+        before = None
+        while before != calls.read_text():
+            before = calls.read_text()
+            time.sleep(1.5)
+        self.ipc('key', 'Space')
+        self.until(lambda: self.state().get('peeking') is True)
+        self.ipc('key', 'Space')                       # a repetição da tecla presa não muda nada
+        time.sleep(1)
+        self.assertIs(self.state().get('peeking'), True)
+        self.ipc('keyup', 'Space')
+        self.until(lambda: self.state().get('peeking') is False)
+        time.sleep(1)
+        self.assertEqual(calls.read_text(), before)
+        log = (self.home/'log').read_text().splitlines()
+        self.assertEqual([l for l in log if 'WallpaperScreen.qml' in l or '@shell.qml[' in l], [])
 
 
 if __name__ == '__main__':

@@ -2,6 +2,8 @@
 // (lw wallpaper apply → gera a paleta nova). As miniaturas são criadas em segundo plano.
 // O painel à direita mostra a paleta e as cores do terminal que a imagem selecionada daria
 // (lw wallpaper preview); todas as cores vêm do JSON, a tela não calcula nenhuma.
+// Segurar espaço espia: a imagem ocupa a janela inteira, com uma faixa no topo nas cores da
+// prévia; soltar volta. Espiar não aplica nada nem chama o lw.
 import QtQuick
 import Quickshell.Io
 import qs
@@ -27,8 +29,16 @@ Item {
     property string previewError: ""
     // O caminho cuja prévia está sendo pedida agora.
     property string previewAsked: ""
+    // Espaço seguro: a imagem selecionada cobre a janela (lido também pelo state do IPC).
+    property bool peeking: false
+    // A faixa só usa a prévia que é desta imagem e está pronta (com o destaque já escolhido).
+    readonly property bool peekColors: peeking && preview !== null && !previewBusy && !chooser.running
+                                       && previewAsked === selectedPath
+    // Sair da janela (Ctrl+J, outro foco) com o espaço preso não deixa a espiada presa.
+    readonly property bool windowActive: Window.active
+    onWindowActiveChanged: if (!windowActive) peeking = false
 
-    readonly property var hints: [["←↑↓→", "mover e prever"], ["⏎", "aplicar"], ["f", "favoritar"], ["F", "filtrar"], ["/", "buscar"]]
+    readonly property var hints: [["←↑↓→", "mover e prever"], ["⏎", "aplicar"], ["␣", "espiar"], ["f", "favoritar"], ["F", "filtrar"], ["/", "buscar"]]
     readonly property int columns: 4
     readonly property int gap: 14
 
@@ -105,6 +115,13 @@ Item {
 
     // Teclas da tela.
     function handleKey(event) {
+        if (event.key === Qt.Key_Space) {
+            if (!event.isAutoRepeat && selected)
+                peeking = true;
+            return true;
+        }
+        // Outra tecla com a espiada aberta: fecha e segue normal.
+        peeking = false;
         if (event.text === "F") { favOnly = !favOnly; grid.currentIndex = 0; return true; }
         if (event.text === "f") { toggleFavorite(); return true; }
         switch (event.key) {
@@ -116,6 +133,14 @@ Item {
         case Qt.Key_Slash: search.focusInput(); return true;
         }
         return false;
+    }
+
+    // Soltar o espaço volta.
+    function handleKeyRelease(event) {
+        if (event.key !== Qt.Key_Space || !peeking)
+            return false;
+        peeking = false;
+        return true;
     }
 
     Component.onCompleted: lister.call(["wallpaper", "list", "--json"])
@@ -730,6 +755,86 @@ Item {
             label: applier.running ? "APLICANDO" : "APLICAR ⏎"
             enabledState: !applier.running && root.selected !== null
             onClicked: root.apply()
+        }
+    }
+
+    // ================= ESPIAR =================
+    // Por cima da janela inteira (barra lateral e rodapé incluídos), como no peekOn() do protótipo.
+    Item {
+        id: peek
+        parent: root.Window.contentItem || root
+        anchors.fill: parent
+        z: 100
+        visible: root.peeking
+
+        readonly property var t: root.peekColors ? root.preview.terminal : ({})
+        readonly property var c: root.peekColors ? root.preview.colors : ({})
+        readonly property color accent: peek.t.accent || Theme.accent
+
+        // Engole os cliques: nada embaixo reage enquanto espia.
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true }
+        Rectangle { anchors.fill: parent; color: Theme.bg }
+        // A miniatura segura o lugar enquanto a imagem inteira carrega.
+        Image {
+            anchors.fill: parent
+            source: root.peeking && side.thumb ? "file://" + side.thumb : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+        }
+        Image {
+            anchors.fill: parent
+            source: root.peeking && root.selected ? "file://" + root.selected.path : ""
+            sourceSize.width: peek.width
+            sourceSize.height: peek.height
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+        }
+
+        // A faixa no topo, nas cores da prévia: workspaces, relógio e CPU/RAM/VOL.
+        Rectangle {
+            width: parent.width
+            height: Theme.peekBar
+            visible: root.peekColors
+            color: peek.c.background || Theme.bg
+            RiceText {
+                x: 14
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.StyledText
+                color: peek.c.muted || Theme.dim
+                text: "1&nbsp;&nbsp;<b>" + root.span(peek.t.accent, "2") + "</b>&nbsp;&nbsp;3&nbsp;&nbsp;4"
+            }
+            RiceText {
+                anchors.centerIn: parent
+                textFormat: Text.StyledText
+                text: root.span(peek.t.accent, "16:40")
+            }
+            RiceText {
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                textFormat: Text.StyledText
+                text: root.span(peek.t.green, "CPU 12%") + "&nbsp;&nbsp;&nbsp;" + root.span(peek.t.yellow, "RAM 41%")
+                      + "&nbsp;&nbsp;&nbsp;" + root.span(peek.t.cyan, "VOL 60%")
+            }
+        }
+
+        // ␣ espiando NOME · solte para voltar
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 22
+            width: peekLabel.implicitWidth + 24
+            height: peekLabel.implicitHeight + 10
+            color: Theme.peekShade
+            RiceText {
+                id: peekLabel
+                anchors.centerIn: parent
+                textFormat: Text.StyledText
+                font.pixelSize: Theme.small
+                color: Theme.peekText
+                text: "<b>" + root.span(peek.accent, "␣") + "</b> espiando <b>"
+                      + root.span(peek.accent, root.selected ? root.stem(root.selected.name) : "") + "</b> · solte para voltar"
+            }
         }
     }
 }

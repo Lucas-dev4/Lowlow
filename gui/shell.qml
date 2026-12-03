@@ -134,19 +134,9 @@ FloatingWindow {
         // IPC: salva um print da janela (testes).
         function shot(path: string): void { content.grabToImage(result => result.saveToFile(path)); }
         // IPC: simula uma tecla (testes automáticos).
-        function key(name: string): void {
-            const named = { Return: Qt.Key_Return, Escape: Qt.Key_Escape, Left: Qt.Key_Left, Right: Qt.Key_Right, Up: Qt.Key_Up, Down: Qt.Key_Down,
-                            Tab: Qt.Key_Tab, Slash: Qt.Key_Slash, Space: Qt.Key_Space, Plus: Qt.Key_Plus, Minus: Qt.Key_Minus, Equal: Qt.Key_Equal };
-            const texts = { Space: " ", Plus: "+", Minus: "-", Equal: "=" };
-            // "SUPER+SHIFT+X" style: modifiers before the last token.
-            const parts = name.length > 1 && name.indexOf("+") > 0 ? name.split("+") : [name];
-            const last = parts.pop();
-            const flags = { SUPER: Qt.MetaModifier, CONTROL: Qt.ControlModifier, ALT: Qt.AltModifier, SHIFT: Qt.ShiftModifier };
-            let modifiers = last.length === 1 && last !== last.toLowerCase() && parts.length === 0 ? Qt.ShiftModifier : 0;
-            for (const m of parts) modifiers |= flags[m] || 0;
-            const code = named[last] || last.toUpperCase().charCodeAt(0);
-            window.handle({ key: code, text: named[last] ? (texts[last] || "") : last, modifiers: modifiers, accepted: false });
-        }
+        function key(name: string): void { window.handle(window.keyEvent(name)); }
+        // IPC: simula soltar uma tecla (testes automáticos).
+        function keyup(name: string): void { window.release(window.keyEvent(name)); }
         // IPC: digita uma busca na tela atual (testes).
         function query(text: string): string {
             if (!screen.item || !screen.item.query) return "esta tela não tem busca";
@@ -160,7 +150,8 @@ FloatingWindow {
         function state(): string {
             return JSON.stringify(Object.assign({
                 section: window.groupKey, view: window.current, screen: window.shown.name, typing: !keys.focus, fullscreen: window.fullscreen
-            }, ...window.allHooks().map(h => h.state()), { message: Status.message }));
+            }, screen.item && screen.item.peeking !== undefined ? { peeking: screen.item.peeking } : {},
+            ...window.allHooks().map(h => h.state()), { message: Status.message }));
         }
         // IPC: executa uma ação pelo nome (testes).
         function act(op: string, arg: string): string {
@@ -243,6 +234,27 @@ FloatingWindow {
         anchors.fill: parent
         focus: true
         Keys.onPressed: event => window.handle(event)
+        Keys.onReleased: event => window.release(event)
+    }
+
+    // O evento de tecla que key/keyup simulam.
+    function keyEvent(name) {
+        const named = { Return: Qt.Key_Return, Escape: Qt.Key_Escape, Left: Qt.Key_Left, Right: Qt.Key_Right, Up: Qt.Key_Up, Down: Qt.Key_Down,
+                        Tab: Qt.Key_Tab, Slash: Qt.Key_Slash, Space: Qt.Key_Space, Plus: Qt.Key_Plus, Minus: Qt.Key_Minus, Equal: Qt.Key_Equal };
+        const texts = { Space: " ", Plus: "+", Minus: "-", Equal: "=" };
+        // "SUPER+SHIFT+X" style: modifiers before the last token.
+        const parts = name.length > 1 && name.indexOf("+") > 0 ? name.split("+") : [name];
+        const last = parts.pop();
+        const flags = { SUPER: Qt.MetaModifier, CONTROL: Qt.ControlModifier, ALT: Qt.AltModifier, SHIFT: Qt.ShiftModifier };
+        let modifiers = last.length === 1 && last !== last.toLowerCase() && parts.length === 0 ? Qt.ShiftModifier : 0;
+        for (const m of parts) modifiers |= flags[m] || 0;
+        const code = named[last] || last.toUpperCase().charCodeAt(0);
+        return { key: code, text: named[last] ? (texts[last] || "") : last, modifiers: modifiers, accepted: false };
+    }
+    // Tecla solta: só a tela que pede (handleKeyRelease) recebe; a repetição automática não conta.
+    function release(event) {
+        if (event.isAutoRepeat) return;
+        if (screen.item && screen.item.handleKeyRelease && screen.item.handleKeyRelease(event)) event.accepted = true;
     }
 
     // Keyboard: overlays, then the screen, then the section keys, then the window keys, then
