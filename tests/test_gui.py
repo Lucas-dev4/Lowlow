@@ -788,7 +788,8 @@ class Wallpapers(Window):
         from PIL import Image
         sys.path.insert(0, str(ROOT/'tests'))
         from test_cli_json import FAKE_MATUGEN
-        self.program('matugen', FAKE_MATUGEN)
+        # Matugen lento: dá tempo de espiar com a prévia ainda calculando.
+        self.program('matugen', FAKE_MATUGEN.replace('print(json.dumps(', 'import time; time.sleep(1.5)\nprint(json.dumps('))
         self.program('hyprctl', '#!/bin/sh\necho "[]"\n')
         # Cada lw que a janela roda deixa uma linha em lw-calls.
         site = self.home/'site'
@@ -810,8 +811,13 @@ class Wallpapers(Window):
         self.open('system')
         self.ipc('open', str(index))
         self.until(lambda: self.state().get('screen') == 'WALLPAPERS')
+        # Espiar não depende da prévia: funciona com ela ainda calculando.
         self.until(lambda: calls.exists() and 'wallpaper preview' in calls.read_text(), limit=30)
-        # Espera a janela ficar quieta (prévia, miniaturas e status prontos).
+        self.ipc('key', 'Space')
+        self.until(lambda: self.state().get('peeking') is True)
+        self.ipc('keyup', 'Space')
+        self.until(lambda: self.state().get('peeking') is False)
+        # Espera a janela ficar quieta (prévia, miniaturas e status prontos) para contar as chamadas.
         before = None
         while before != calls.read_text():
             before = calls.read_text()

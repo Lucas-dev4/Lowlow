@@ -56,9 +56,7 @@ Singleton {
     readonly property int previewDelay: 300
     // A amostra anterior esmaecida enquanto a nova é calculada.
     readonly property real waitOpacity: 0.35
-    // Espiar (espaço em WALLPAPERS): a faixa no topo, no tamanho da Waybar, e a legenda embaixo,
-    // escura e clara sobre qualquer imagem.
-    readonly property int peekBar: 28
+    // Espiar (espaço em WALLPAPERS): a legenda embaixo, escura e clara sobre qualquer imagem.
     readonly property color peekShade: Qt.rgba(0, 0, 0, 0.55)
     readonly property color peekText: "#dddddd"
 

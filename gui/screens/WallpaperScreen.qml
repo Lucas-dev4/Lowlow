@@ -2,8 +2,7 @@
 // (lw wallpaper apply → gera a paleta nova). As miniaturas são criadas em segundo plano.
 // O painel à direita mostra a paleta e as cores do terminal que a imagem selecionada daria
 // (lw wallpaper preview); todas as cores vêm do JSON, a tela não calcula nenhuma.
-// Segurar espaço espia: a imagem ocupa a janela inteira, com uma faixa no topo nas cores da
-// prévia; soltar volta. Espiar não aplica nada nem chama o lw.
+// Segurar espaço espia: a imagem ocupa a janela inteira; soltar volta. Espiar não aplica nada nem chama o lw.
 import QtQuick
 import Quickshell.Io
 import qs
@@ -31,9 +30,6 @@ Item {
     property string previewAsked: ""
     // Espaço seguro: a imagem selecionada cobre a janela (lido também pelo state do IPC).
     property bool peeking: false
-    // A faixa só usa a prévia que é desta imagem e está pronta (com o destaque já escolhido).
-    readonly property bool peekColors: peeking && preview !== null && !previewBusy && !chooser.running
-                                       && previewAsked === selectedPath
     // Sair da janela (Ctrl+J, outro foco) com o espaço preso não deixa a espiada presa.
     readonly property bool windowActive: Window.active
     onWindowActiveChanged: if (!windowActive) peeking = false
@@ -767,10 +763,6 @@ Item {
         z: 100
         visible: root.peeking
 
-        readonly property var t: root.peekColors ? root.preview.terminal : ({})
-        readonly property var c: root.peekColors ? root.preview.colors : ({})
-        readonly property color accent: peek.t.accent || Theme.accent
-
         // Engole os cliques: nada embaixo reage enquanto espia.
         MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true }
         Rectangle { anchors.fill: parent; color: Theme.bg }
@@ -790,34 +782,6 @@ Item {
             asynchronous: true
         }
 
-        // A faixa no topo, nas cores da prévia: workspaces, relógio e CPU/RAM/VOL.
-        Rectangle {
-            width: parent.width
-            height: Theme.peekBar
-            visible: root.peekColors
-            color: peek.c.background || Theme.bg
-            RiceText {
-                x: 14
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.StyledText
-                color: peek.c.muted || Theme.dim
-                text: "1&nbsp;&nbsp;<b>" + root.span(peek.t.accent, "2") + "</b>&nbsp;&nbsp;3&nbsp;&nbsp;4"
-            }
-            RiceText {
-                anchors.centerIn: parent
-                textFormat: Text.StyledText
-                text: root.span(peek.t.accent, "16:40")
-            }
-            RiceText {
-                anchors.right: parent.right
-                anchors.rightMargin: 14
-                anchors.verticalCenter: parent.verticalCenter
-                textFormat: Text.StyledText
-                text: root.span(peek.t.green, "CPU 12%") + "&nbsp;&nbsp;&nbsp;" + root.span(peek.t.yellow, "RAM 41%")
-                      + "&nbsp;&nbsp;&nbsp;" + root.span(peek.t.cyan, "VOL 60%")
-            }
-        }
-
         // ␣ espiando NOME · solte para voltar
         Rectangle {
             anchors.horizontalCenter: parent.horizontalCenter
@@ -832,8 +796,8 @@ Item {
                 textFormat: Text.StyledText
                 font.pixelSize: Theme.small
                 color: Theme.peekText
-                text: "<b>" + root.span(peek.accent, "␣") + "</b> espiando <b>"
-                      + root.span(peek.accent, root.selected ? root.stem(root.selected.name) : "") + "</b> · solte para voltar"
+                text: "<b>" + root.span(Theme.accent, "␣") + "</b> espiando <b>"
+                      + root.span(Theme.accent, root.selected ? root.stem(root.selected.name) : "") + "</b> · solte para voltar"
             }
         }
     }
