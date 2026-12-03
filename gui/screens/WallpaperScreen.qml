@@ -1,5 +1,8 @@
 // WallpaperScreen.qml — tela Wallpapers (SISTEMA): grade de miniaturas, busca, favoritos e aplicar
 // (lw wallpaper apply → gera a paleta nova). As miniaturas são criadas em segundo plano.
+// O painel à direita mostra a paleta e as cores do terminal que a imagem selecionada daria
+// (lw wallpaper preview); todas as cores vêm do JSON, a tela não calcula nenhuma.
+// Segurar espaço espia: a imagem ocupa a janela inteira; soltar volta. Espiar não aplica nada nem chama o lw.
 import QtQuick
 import Quickshell.Io
 import qs
@@ -19,8 +22,19 @@ Item {
     property var favorites: []
     // Entrance stagger only for the first fill, not for delegates created while scrolling.
     property bool entering: true
+    // Prévia da imagem selecionada (o data de lw wallpaper preview): a última que chegou fica
+    // na tela, esmaecida, até a nova chegar.
+    property var preview: null
+    property string previewError: ""
+    // O caminho cuja prévia está sendo pedida agora.
+    property string previewAsked: ""
+    // Espaço seguro: a imagem selecionada cobre a janela (lido também pelo state do IPC).
+    property bool peeking: false
+    // Sair da janela (Ctrl+J, outro foco) com o espaço preso não deixa a espiada presa.
+    readonly property bool windowActive: Window.active
+    onWindowActiveChanged: if (!windowActive) peeking = false
 
-    readonly property var hints: [["←↑↓→", "mover"], ["⏎", "aplicar"], ["f", "favoritar"], ["F", "filtrar"], ["/", "buscar"]]
+    readonly property var hints: [["←↑↓→", "mover e prever"], ["⏎", "aplicar"], ["␣", "espiar"], ["f", "favoritar"], ["F", "filtrar"], ["/", "buscar"]]
     readonly property int columns: 4
     readonly property int gap: 14
 
@@ -30,6 +44,11 @@ Item {
                              && (!favOnly || favorites.indexOf(image.path) >= 0));
     }
     readonly property var selected: shown[grid.currentIndex] || null
+    readonly property string selectedPath: selected ? selected.path : ""
+    // Esperando os 300 ms ou o cálculo da prévia.
+    readonly property bool previewBusy: previewWait.running || previewer.running
+
+    onSelectedPathChanged: schedulePreview()
 
     // Nome sem extensão.
     function stem(name) { return name.replace(/\.[^.]+$/, ""); }
@@ -37,6 +56,37 @@ Item {
     function megabytes(bytes) { return bytes ? (bytes / 1048576).toFixed(1) + "M" : "?"; }
     // "1920x1080" ou "?".
     function resolution(image) { return image && image.size ? image.size[0] + "x" + image.size[1] : "?"; }
+
+    // Pede a prévia da seleção daqui a Theme.previewDelay; andar de novo na grade recomeça a espera.
+    function schedulePreview() {
+        if (selectedPath)
+            previewWait.restart();
+        else
+            previewWait.stop();
+    }
+
+    // Pede a prévia da seleção. Se a anterior ainda roda, ela é interrompida, e a resposta dela
+    // (ou a falha) chama esta função de novo.
+    function requestPreview() {
+        if (!selectedPath || previewWait.running)
+            return;
+        if (previewer.running) {
+            previewer.running = false;
+            return;
+        }
+        previewAsked = selectedPath;
+        previewer.call(["wallpaper", "preview", previewAsked, "--json"]);
+    }
+
+    // Guarda o destaque escolhido para a imagem da prévia ("auto" ou o tom em graus) e pede a prévia de novo.
+    function chooseAccent(hue) {
+        if (!preview || chooser.running)
+            return;
+        chooser.call(["wallpaper", "accent", preview.wallpaper, "--hue", String(hue), "--json"]);
+    }
+
+    // Texto colorido em HTML (para a mini Waybar e o mini terminal).
+    function span(color, text) { return "<font color='" + color + "'>" + text + "</font>"; }
 
     // Aplica o wallpaper selecionado.
     function apply() {
@@ -61,6 +111,13 @@ Item {
 
     // Teclas da tela.
     function handleKey(event) {
+        if (event.key === Qt.Key_Space) {
+            if (!event.isAutoRepeat && selected)
+                peeking = true;
+            return true;
+        }
+        // Outra tecla com a espiada aberta: fecha e segue normal.
+        peeking = false;
         if (event.text === "F") { favOnly = !favOnly; grid.currentIndex = 0; return true; }
         if (event.text === "f") { toggleFavorite(); return true; }
         switch (event.key) {
@@ -74,13 +131,21 @@ Item {
         return false;
     }
 
+    // Soltar o espaço volta.
+    function handleKeyRelease(event) {
+        if (event.key !== Qt.Key_Space || !peeking)
+            return false;
+        peeking = false;
+        return true;
+    }
+
     Component.onCompleted: lister.call(["wallpaper", "list", "--json"])
     Timer { running: true; interval: 900; onTriggered: root.entering = false }
 
     // A wallpaper changed elsewhere (Waypaper, TUI) also republishes the palette.
     Connections {
         target: Theme
-        function onDarkChanged() { lister.call(["wallpaper", "list", "--json"]); }
+        function onDarkChanged() { lister.call(["wallpaper", "list", "--json"]); root.schedulePreview(); }
     }
 
     FileView {
@@ -106,6 +171,43 @@ Item {
                 if (root.thumbsTotal > 0)
                     maker.running = true;
             }
+        }
+        onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
+    }
+
+    Timer {
+        id: previewWait
+        interval: Theme.previewDelay
+        onTriggered: root.requestPreview()
+    }
+
+    RiceCommand {
+        id: previewer
+        // Sem o fork: a prévia anterior tem de parar quando a seleção muda.
+        program: Theme.lw
+        onSucceeded: data => {
+            if (root.previewAsked !== root.selectedPath) {
+                Qt.callLater(root.requestPreview);
+                return;
+            }
+            root.preview = data;
+            root.previewError = "";
+        }
+        onFailed: message => {
+            if (root.previewAsked !== root.selectedPath) {
+                Qt.callLater(root.requestPreview);
+                return;
+            }
+            root.preview = null;
+            root.previewError = message;
+        }
+    }
+
+    RiceCommand {
+        id: chooser
+        onSucceeded: data => {
+            Status.say("[ OK ] destaque " + (data.choice === null ? "auto" : data.choice + "°") + " guardado; vale ao aplicar", Theme.ok);
+            root.requestPreview();
         }
         onFailed: message => Status.say("[ FAIL ] " + message, Theme.red)
     }
@@ -163,8 +265,11 @@ Item {
         Chip { label: "★ FAVORITOS"; on: root.favOnly; onClicked: { root.favOnly = true; grid.currentIndex = 0; } }
     }
     RiceText {
-        anchors.right: parent.right
+        anchors.right: side.left
+        anchors.rightMargin: Theme.gutter
         anchors.verticalCenter: filters.verticalCenter
+        // Some quando a grade fica estreita demais para ela e os filtros.
+        visible: x > filters.x + filters.width + Theme.gap
         text: "f favoritar · F filtrar"
         color: Theme.faint
         font.pixelSize: Theme.small
@@ -178,8 +283,8 @@ Item {
         anchors.bottomMargin: Theme.footGap
         anchors.left: parent.left
         anchors.leftMargin: -root.gap / 2
-        anchors.right: parent.right
-        anchors.rightMargin: -root.gap / 2
+        anchors.right: side.left
+        anchors.rightMargin: Theme.gutter - root.gap / 2
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         topMargin: 14
@@ -355,7 +460,8 @@ Item {
     // Fade at the top and bottom of the scroll area.
     Rectangle {
         anchors.top: grid.top
-        width: parent.width
+        anchors.left: grid.left
+        anchors.right: grid.right
         height: 22
         gradient: Gradient {
             GradientStop { position: 0; color: Theme.base }
@@ -364,11 +470,254 @@ Item {
     }
     Rectangle {
         anchors.bottom: grid.bottom
-        width: parent.width
+        anchors.left: grid.left
+        anchors.right: grid.right
         height: 22
         gradient: Gradient {
             GradientStop { position: 0; color: Qt.alpha(Theme.bg, 0) }
             GradientStop { position: 1; color: Theme.base }
+        }
+    }
+
+    // ================= PRÉVIA =================
+    // A imagem, a paleta que vai sair e as cores do terminal, como no protótipo
+    // (docs/prototipos/lw-wallpaper-desenho.html). Cores só do JSON da prévia.
+    Rectangle {
+        id: side
+        anchors.top: grid.top
+        anchors.topMargin: grid.topMargin
+        anchors.bottom: info.top
+        anchors.bottomMargin: Theme.footGap
+        anchors.right: parent.right
+        width: Theme.panelWidth
+        color: Theme.panel
+        border.width: 1
+        border.color: Theme.line
+
+        readonly property var p: root.preview
+        readonly property var c: p ? p.colors : ({})
+        readonly property var t: p ? p.terminal : ({})
+        readonly property string thumb: root.selected ? (root.thumbs[root.selected.path] || root.selected.thumb || "") : ""
+
+        Flickable {
+            anchors.fill: parent
+            anchors.margins: 1
+            clip: true
+            contentHeight: sideColumn.height + 2 * Theme.pad
+            boundsBehavior: Flickable.StopAtBounds
+
+            Column {
+                id: sideColumn
+                x: Theme.pad - 1
+                y: Theme.pad - 1
+                width: side.width - 2 * Theme.pad
+                spacing: 6
+
+                RiceText { text: "PRÉVIA"; color: Theme.faint; font.pixelSize: 10; font.letterSpacing: 1.5 }
+                Rectangle {
+                    width: parent.width
+                    height: Math.round(width * 10 / 16)
+                    color: Theme.raise
+                    border.width: 1
+                    border.color: Theme.line2
+                    clip: true
+                    Image {
+                        anchors.fill: parent
+                        anchors.margins: 1
+                        source: side.thumb ? "file://" + side.thumb : ""
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                    }
+                }
+                Item {
+                    width: parent.width
+                    height: sideName.implicitHeight
+                    RiceText {
+                        id: sideName
+                        width: parent.width - sideRes.width - 8
+                        elide: Text.ElideRight
+                        text: root.selected ? root.stem(root.selected.name) : ""
+                        font.bold: true
+                    }
+                    RiceText {
+                        id: sideRes
+                        anchors.right: parent.right
+                        text: root.selected ? root.selected.name.split(".").pop().toLowerCase() + " · " + root.resolution(root.selected) : ""
+                        color: Theme.dim
+                        font.pixelSize: Theme.small
+                    }
+                }
+
+                Item { width: 1; height: 8 }
+                Item {
+                    width: parent.width
+                    height: paletteLabel.implicitHeight
+                    RiceText { id: paletteLabel; text: "PALETA QUE VAI SAIR"; color: Theme.faint; font.pixelSize: 10; font.letterSpacing: 1.5 }
+                    RiceText {
+                        anchors.right: parent.right
+                        visible: root.previewBusy
+                        text: "calculando…"
+                        color: Theme.yel
+                        font.pixelSize: 10
+                    }
+                }
+
+                // As amostras: a anterior fica esmaecida enquanto a nova é calculada.
+                Column {
+                    width: parent.width
+                    spacing: 6
+                    visible: side.p !== null
+                    opacity: root.previewBusy ? Theme.waitOpacity : 1
+                    Behavior on opacity { NumberAnimation { duration: Theme.tMed } }
+
+                    Row {
+                        spacing: 3
+                        Repeater {
+                            model: side.p ? side.p.swatches : []
+                            Rectangle {
+                                required property var modelData
+                                width: (sideColumn.width - 6 * 3) / 7
+                                height: width
+                                color: modelData.color
+                                border.width: 1
+                                border.color: Theme.swatchLine
+                            }
+                        }
+                    }
+                    RiceText {
+                        width: parent.width
+                        textFormat: Text.StyledText
+                        font.pixelSize: Theme.small
+                        color: Theme.dim
+                        text: !side.p ? "" : side.p.same ? "é a paleta que já está na tela"
+                              : "destaque " + (side.p.accent.current ? "<b>" + root.span(side.p.accent.current, side.p.accent.current) + "</b>" : "—")
+                                + " → <b>" + root.span(side.p.accent.new, side.p.accent.new) + "</b>"
+                    }
+
+                    // Destaque: auto (o tom mais presente) ou um dos candidatos da imagem; fica guardado por wallpaper.
+                    Item { width: 1; height: 4 }
+                    RiceText { text: "DESTAQUE"; color: Theme.faint; font.pixelSize: 10; font.letterSpacing: 1.5 }
+                    Flow {
+                        width: parent.width
+                        spacing: 6
+                        opacity: chooser.running ? Theme.waitOpacity : 1
+                        Chip {
+                            label: "auto"
+                            on: side.p !== null && side.p.accent_choice === null
+                            onClicked: if (!on) root.chooseAccent("auto")
+                        }
+                        Repeater {
+                            model: side.p ? side.p.accents : []
+                            Row {
+                                required property var modelData
+                                spacing: 3
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 10
+                                    height: 10
+                                    color: parent.modelData.color
+                                    border.width: 1
+                                    border.color: Theme.swatchLine
+                                }
+                                Chip {
+                                    label: parent.modelData.hue + "° " + parent.modelData.kind
+                                    on: side.p.accent_choice === parent.modelData.hue
+                                    onClicked: if (!on) root.chooseAccent(parent.modelData.hue)
+                                }
+                            }
+                        }
+                    }
+
+                    Item { width: 1; height: 8 }
+                    RiceText { text: "CORES DO TERMINAL"; color: Theme.faint; font.pixelSize: 10; font.letterSpacing: 1.5 }
+                    Row {
+                        spacing: 3
+                        Repeater {
+                            model: ["red", "green", "yellow", "blue", "magenta", "cyan", "accent"]
+                            Rectangle {
+                                required property string modelData
+                                width: (sideColumn.width - 6 * 3) / 7
+                                height: 12
+                                color: side.t[modelData] || "transparent"
+                            }
+                        }
+                    }
+
+                    // Mini Waybar e mini terminal pintados com as cores da prévia.
+                    Rectangle {
+                        width: parent.width
+                        height: shot.height + 2
+                        color: "transparent"
+                        border.width: 1
+                        border.color: Theme.swatchLine
+                        Column {
+                            id: shot
+                            x: 1
+                            y: 1
+                            width: parent.width - 2
+                            Rectangle {
+                                width: parent.width
+                                height: miniBar.implicitHeight + 8
+                                color: side.c.background || Theme.bg
+                                RiceText {
+                                    id: miniBar
+                                    x: 9
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    textFormat: Text.StyledText
+                                    font.pixelSize: 10
+                                    color: side.c.muted || Theme.dim
+                                    text: "<b>" + root.span(side.t.accent, "2") + "</b> 3 4"
+                                }
+                                RiceText {
+                                    anchors.centerIn: parent
+                                    textFormat: Text.StyledText
+                                    font.pixelSize: 10
+                                    text: root.span(side.t.accent, "16:40")
+                                }
+                                RiceText {
+                                    anchors.right: parent.right
+                                    anchors.rightMargin: 9
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    textFormat: Text.StyledText
+                                    font.pixelSize: 10
+                                    text: root.span(side.t.green, "CPU") + " " + root.span(side.t.yellow, "RAM") + " " + root.span(side.t.cyan, "VOL")
+                                }
+                            }
+                            Rectangle {
+                                width: parent.width
+                                height: miniTerm.implicitHeight + 16
+                                color: side.c.background || Theme.bg
+                                RiceText {
+                                    id: miniTerm
+                                    x: 10
+                                    y: 8
+                                    width: parent.width - 20
+                                    textFormat: Text.StyledText
+                                    font.pixelSize: Theme.small
+                                    lineHeight: 1.3
+                                    color: side.c.foreground || Theme.fg
+                                    readonly property var t: side.t
+                                    text: root.span(t.green, "eu") + "@lowlow " + root.span(t.accent, "~/rice") + " " + root.span(t.magenta, "(main)") + " ❯ ls<br>"
+                                          + root.span(t.blue, "extras/&nbsp;&nbsp;gui/") + "&nbsp;&nbsp;README.md&nbsp;&nbsp;" + root.span(t.green, "instalar.sh") + "<br>"
+                                          + "❯ lw doctor<br>"
+                                          + root.span(t.cyan, "[ OK ]") + " matugen&nbsp;&nbsp;&nbsp;" + root.span(t.yellow, "[WARN]") + " cava<br>"
+                                          + root.span(t.red, "[FAIL]") + " ytdl: não encontrado<br>"
+                                          + "❯ " + root.span(side.c.foreground || Theme.fg, "█")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                RiceText {
+                    width: parent.width
+                    visible: side.p === null
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Theme.small
+                    color: root.previewError ? Theme.red : Theme.faint
+                    text: root.previewError ? "[ FAIL ] " + root.previewError : root.previewBusy ? "" : "selecione uma imagem"
+                }
+            }
         }
     }
 
@@ -402,6 +751,54 @@ Item {
             label: applier.running ? "APLICANDO" : "APLICAR ⏎"
             enabledState: !applier.running && root.selected !== null
             onClicked: root.apply()
+        }
+    }
+
+    // ================= ESPIAR =================
+    // Por cima da janela inteira (barra lateral e rodapé incluídos), como no peekOn() do protótipo.
+    Item {
+        id: peek
+        parent: root.Window.contentItem || root
+        anchors.fill: parent
+        z: 100
+        visible: root.peeking
+
+        // Engole os cliques: nada embaixo reage enquanto espia.
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true }
+        Rectangle { anchors.fill: parent; color: Theme.bg }
+        // A miniatura segura o lugar enquanto a imagem inteira carrega.
+        Image {
+            anchors.fill: parent
+            source: root.peeking && side.thumb ? "file://" + side.thumb : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+        }
+        Image {
+            anchors.fill: parent
+            source: root.peeking && root.selected ? "file://" + root.selected.path : ""
+            sourceSize.width: peek.width
+            sourceSize.height: peek.height
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+        }
+
+        // ␣ espiando NOME · solte para voltar
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 22
+            width: peekLabel.implicitWidth + 24
+            height: peekLabel.implicitHeight + 10
+            color: Theme.peekShade
+            RiceText {
+                id: peekLabel
+                anchors.centerIn: parent
+                textFormat: Text.StyledText
+                font.pixelSize: Theme.small
+                color: Theme.peekText
+                text: "<b>" + root.span(Theme.accent, "␣") + "</b> espiando <b>"
+                      + root.span(Theme.accent, root.selected ? root.stem(root.selected.name) : "") + "</b> · solte para voltar"
+            }
         }
     }
 }

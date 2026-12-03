@@ -10,6 +10,8 @@ hl.bind("SUPER + CONTROL + ALT + N", hl.dsp.exec_cmd("kitty -e nvim"))
 hl.bind("SUPER + BackSpace", hl.dsp.exec_cmd("/home/lucas/.local/bin/lw gui"))
 hl.bind("SUPER + M", hl.dsp.exec_cmd("/home/lucas/.local/bin/lw music"))
 hl.bind("SUPER + G", hl.dsp.exec_cmd("/home/lucas/.local/bin/lw games"))
+-- Troca rápida de wallpaper por cor (gui/quick), sem abrir o LW; de novo fecha.
+hl.bind("SUPER + W", hl.dsp.exec_cmd("/home/lucas/.local/bin/lw wallpaper quick"))
 -- Music (cliamp, wherever LW is) and the system mute.
 hl.bind("SUPER + N", hl.dsp.exec_cmd("/home/lucas/.local/bin/cliamp next"))
 hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("/home/lucas/.local/bin/cliamp prev"))

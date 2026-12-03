@@ -87,7 +87,8 @@ class Adaptive(unittest.TestCase):
                 raise sync_error
         with patch.object(theme,'time') as clock, patch.object(theme,'selected_wallpaper',return_value=Path('/tmp/a.png')), \
              patch.object(theme,'set_wallpaper'), patch.object(theme,'regenerate',return_value=result), \
-             patch.object(theme,'reveal'), patch.object(theme,'command',side_effect=command):
+             patch.object(theme,'reveal'), patch.object(theme,'command',side_effect=command), \
+             patch.object(theme,'image_file',side_effect=Path), patch.object(theme,'on_screen',return_value=False):
             clock.time_ns.return_value = 0
             clock.sleep.side_effect = lambda seconds: calls.append('settle') if seconds == theme.GREETER_SETTLE else None
             return theme.wallpaper_hook(), calls
@@ -237,6 +238,120 @@ outline = "#888888"
         self.assertLess(abs(result['hue']-225),15)
         self.assertGreater(result['colorful'],.9)
 
+    def test_candidates_start_with_auto_and_find_the_vivid_spot(self):
+        from PIL import Image
+        image = self.state/'mix.png'
+        picture = Image.new('RGB',(200,100),(110,70,40))        # muito marrom apagado
+        picture.paste((40,60,120),(0,0,200,30))                 # um bom pedaço de azul escuro
+        picture.paste((120,220,40),(150,60,180,90))             # e um verde forte pequeno
+        picture.save(image)
+        found = theme.image_candidates(image)
+        # O verde é 4,5% da imagem, acima do limiar: ele é o auto e vem primeiro.
+        auto = theme.image_hue(image)
+        self.assertEqual(auto['source'],'vivo')
+        self.assertEqual(found[0],{'hue':auto['hue'],'kind':'vivo','share':found[0]['share']})
+        self.assertLessEqual(len(found),theme.CANDIDATE_LIMIT)
+        hues = [c['hue'] for c in found]
+        for i,a in enumerate(hues):
+            for b in hues[i+1:]:
+                self.assertGreaterEqual(theme.hue_distance(a,b),theme.VIVO_DISTANCIA)
+        vivid = [c for c in found if c['kind'] == 'vivo']
+        self.assertEqual(len(vivid),1)
+        self.assertLess(abs(vivid[0]['hue']-95),12)
+        self.assertTrue(any(abs(h-225) < 15 for h in hues))
+
+    def test_gray_image_has_no_candidates(self):
+        from PIL import Image
+        image = self.state/'gray.png'
+        Image.new('RGB',(50,50),(128,128,128)).save(image)
+        self.assertEqual(theme.image_candidates(image),[])
+
+    def test_real_wallpapers_auto_follows_the_strong_vivid_tone(self):
+        # qzv6rd (quimono, 1,85% vivos) e vmjegm (luzes, 8,6%): o auto é o vivo. vm63pp (0,03%) e
+        # xek3ll (0,02%): o auto continua o grupo maior, 25°; na xek3ll, suave.
+        folder = Path.home()/'Imagens/Wallpapers'
+        kimono, lights = folder/'wallhaven-qzv6rd_1920x1080.png', folder/'wallhaven-vmjegm_1920x1080.png'
+        wolves, gray = folder/'wallhaven-vm63pp_1920x1080.png', folder/'wallhaven-xek3ll.jpg'
+        if not all(p.is_file() for p in (kimono, lights, wolves, gray)):
+            self.skipTest('wallpapers qzv6rd, vmjegm, vm63pp e xek3ll não estão todos em ~/Imagens/Wallpapers')
+        for image,low,high in ((kimono,60,150),(lights,35,50)):
+            auto = theme.image_hue(image)
+            self.assertEqual(auto['source'],'vivo',image)
+            self.assertTrue(low <= auto['hue'] <= high,(image,auto))
+            self.assertEqual(theme.image_candidates(image)[0]['hue'],auto['hue'])
+        for image in (wolves, gray):
+            auto = theme.image_hue(image)
+            self.assertEqual((auto['hue'],auto['source']),(25,'grupo'),image)
+        accent = theme.terminal_accent({'colors':theme.FALLBACK,'terminal':theme.image_hue(gray)})
+        self.assertLessEqual(theme.colorsys.rgb_to_hls(*theme.rgb(accent))[2],.46,accent)
+
+    def test_vivid_light_close_to_auto_is_still_offered(self):
+        # Luzes douradas num fundo laranja escuro: o vivo fica a ~20° do auto e não some pelos 40°.
+        from PIL import Image
+        image = self.state/'luzes.png'
+        picture = Image.new('RGB',(200,100),(130,60,25))        # laranja escuro (colorido, não vivo)
+        picture.paste((255,210,60),(20,20,40,40))               # luzes douradas pequenas (2%)
+        picture.save(image)
+        found = theme.image_candidates(image)
+        area = next(c['hue'] for c in found if c['kind'] == 'grupo')
+        vivid = [c for c in found if c['kind'] == 'vivo']
+        self.assertEqual(len(vivid),1,found)
+        self.assertGreaterEqual(theme.hue_distance(vivid[0]['hue'],area),theme.VIVO_DISTANCIA)
+        self.assertLess(theme.hue_distance(vivid[0]['hue'],area),40)
+        self.assertLess(abs(vivid[0]['hue']-46),6)
+
+    def test_weak_vivid_tone_is_offered_but_auto_keeps_the_area(self):
+        # Abaixo de 1% de pixels vivos o vivo é só candidato; o auto fica no grupo maior.
+        from PIL import Image
+        image = self.state/'fraco.png'
+        picture = Image.new('RGB',(200,100),(40,60,120))        # azul escuro (colorido, não vivo)
+        picture.paste((120,220,40),(20,20,35,30))               # um verde forte de 0,75%
+        picture.save(image)
+        found = theme.hue_bins(image)
+        self.assertTrue(theme.VIVO_MINIMO <= found['vivos'] < theme.VIVO_AUTO,found['vivos'])
+        auto = theme.image_hue(image)
+        self.assertEqual(auto['source'],'grupo')
+        self.assertLess(theme.hue_distance(auto['hue'],225),15)
+        candidates = theme.image_candidates(image)
+        self.assertEqual((candidates[0]['hue'],candidates[0]['kind']),(auto['hue'],'grupo'))
+        self.assertTrue(any(c['kind'] == 'vivo' and theme.hue_distance(c['hue'],93) < 8 for c in candidates),candidates)
+
+    def test_soft_pass_finds_faint_colors_in_a_nearly_gray_image(self):
+        # Foto quase cinza: um pouco de cáqui (colorido) e um azul apagado (jeans) que só a passada suave vê.
+        from PIL import Image
+        image = self.state/'cinza.png'
+        picture = Image.new('RGB',(200,100),(120,120,120))
+        picture.paste((150,128,95),(0,0,200,10))                # cáqui: 10% da imagem
+        picture.paste((100,110,130),(0,40,200,70))              # jeans: saturação ~23%
+        picture.save(image)
+        hue = theme.image_hue(image)
+        self.assertLessEqual(theme.hue_distance(hue['hue'],36),15)   # o auto é o centro de uma faixa de 10°
+        self.assertLess(theme.accent_saturation(hue['colorful']),.45)
+        soft = [c for c in theme.image_candidates(image) if c['kind'] == 'suave']
+        self.assertEqual(len(soft),1)
+        self.assertLess(theme.hue_distance(soft[0]['hue'],220),5)
+
+    def test_accent_goes_from_soft_to_vivid_without_a_step(self):
+        values = [theme.accent_saturation(x/1000) for x in range(0,401)]
+        self.assertEqual((values[0],values[-1]),(theme.ACCENT_SUAVE[1],theme.ACCENT_VIVO[1]))
+        self.assertEqual(values,sorted(values))
+        self.assertLess(max(b-a for a,b in zip(values,values[1:])),.01)
+        self.assertLess(theme.accent_saturation(.088),.45)
+
+    def test_real_wallpapers_soft_and_golden(self):
+        # xek3ll: quase cinza (8,8% colorido) → auto suave + o jeans azul; vmjegm: as luzes douradas.
+        folder = Path.home()/'Imagens/Wallpapers'
+        gray, lights = folder/'wallhaven-xek3ll.jpg', folder/'wallhaven-vmjegm_1920x1080.png'
+        if not (gray.is_file() and lights.is_file()):
+            self.skipTest('wallpapers wallhaven-xek3ll e wallhaven-vmjegm não estão em ~/Imagens/Wallpapers')
+        hue = theme.image_hue(gray)
+        accent = theme.terminal_accent({'colors':theme.FALLBACK,'terminal':hue})
+        self.assertLessEqual(theme.colorsys.rgb_to_hls(*theme.rgb(accent))[2],.46,accent)
+        soft = [c for c in theme.image_candidates(gray) if c['kind'] == 'suave']
+        self.assertTrue(any(215 <= c['hue'] <= 245 for c in soft),soft)
+        vivid = [c for c in theme.image_candidates(lights) if c['kind'] == 'vivo']
+        self.assertTrue(any(35 <= c['hue'] <= 50 for c in vivid),vivid)
+
     def test_gray_image_is_reported_as_colorless(self):
         from PIL import Image
         image = self.state/'gray.png'
@@ -383,3 +498,134 @@ outline = "#888888"
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class Reveal(unittest.TestCase):
+    """theme.reveal(): prepara o desenho e abre o gui/reveal, sem nunca fazer a troca falhar."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.image = self.root/'nova.png'
+        self.image.write_bytes(b'png')
+        for patcher in (patch.object(theme,'STATE',self.root),
+                        patch.dict(os.environ,{'WAYLAND_DISPLAY':'wayland-1','XDG_RUNTIME_DIR':str(self.root)}),
+                        patch.object(theme,'monitor_size',return_value=(1920,1080)),
+                        patch.object(theme.time,'sleep'),
+                        # O Noctalia diz que outra imagem está na tela.
+                        patch.object(theme.subprocess,'run',return_value=subprocess.CompletedProcess([],0,'/outra.png\n',''))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def reveal(self, **prepare):
+        from theme import drawing
+        with patch.object(drawing,'prepare',**prepare) as made, patch.object(theme.subprocess,'Popen') as popen:
+            theme.reveal(self.image)
+        return made, popen
+
+    def test_cached_drawing_goes_to_the_layer(self):
+        files = {'strokes':'/c/strokes.json','flat':'/c/flat.png','mask':'/c/mask.png'}
+        made, popen = self.reveal(return_value=files)
+        made.assert_called_once_with(self.image.resolve(),(1920,1080))
+        env = popen.call_args.kwargs['env']
+        self.assertEqual((env['RICE_REVEAL_STROKES'],env['RICE_REVEAL_FLAT'],env['RICE_REVEAL_MASK']),tuple(files.values()))
+        self.assertEqual(env['RICE_REVEAL_IMAGE'],str(self.image.resolve()))
+
+    def test_failed_drawing_still_opens_with_color_only(self):
+        _, popen = self.reveal(side_effect=ValueError('não é uma imagem'))
+        popen.assert_called_once()
+        env = popen.call_args.kwargs['env']
+        self.assertFalse({'RICE_REVEAL_STROKES','RICE_REVEAL_FLAT','RICE_REVEAL_MASK'} & set(env))
+
+    def test_reveal_off_opens_nothing(self):
+        (self.root/'reveal-off').touch()
+        made, popen = self.reveal(return_value={})
+        made.assert_not_called()
+        popen.assert_not_called()
+
+    def test_same_image_opens_nothing(self):
+        with patch.object(theme.subprocess,'run',return_value=subprocess.CompletedProcess([],0,f'{self.image}\n','')):
+            made, popen = self.reveal(return_value={})
+        made.assert_not_called()
+        popen.assert_not_called()
+
+    def test_layer_files_exist_and_old_shader_is_gone(self):
+        folder = ROOT/'gui/reveal'
+        self.assertTrue((folder/'shell.qml').is_file() and (folder/'drawing.js').is_file())
+        self.assertFalse((folder/'reveal.frag').exists() or (folder/'reveal.frag.qsb').exists())
+        self.assertIn('import "drawing.js" as Drawing',(folder/'shell.qml').read_text())
+
+
+class SameImageAndNonImages(unittest.TestCase):
+    """O gancho não reaplica a imagem que já está na tela e recusa o que não é imagem."""
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        from PIL import Image
+        self.image = self.root/'foto.png'
+        Image.new('RGB',(64,36),'blue').save(self.image)
+        # Um .mp4 de verdade começa com a caixa "ftyp"; o Pillow não abre.
+        self.video = self.root/'clipe.mp4'
+        self.video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
+        for patcher in (patch.object(theme,'STATE',self.root),
+                        patch.dict(os.environ,{'WAYLAND_DISPLAY':'wayland-1','XDG_RUNTIME_DIR':str(self.root)}),
+                        patch.object(theme,'monitor_size',return_value=(1920,1080)),
+                        patch.object(theme.time,'sleep')):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def noctalia(self, shown=None, slow=False):
+        """O "noctalia msg wallpaper-get" falso: mostra uma imagem ou demora mais que o limite."""
+        def run(args, **kwargs):
+            if slow:
+                raise subprocess.TimeoutExpired(args,kwargs.get('timeout'))
+            return subprocess.CompletedProcess(args,0,f'{shown}\n','')
+        return patch.object(theme.subprocess,'run',side_effect=run)
+
+    def hook(self, chosen, **noctalia):
+        with self.noctalia(**noctalia), patch.object(theme,'selected_wallpaper',return_value=chosen), \
+             patch.object(theme,'set_wallpaper') as setter, patch.object(theme,'regenerate',return_value='cached'), \
+             patch.object(theme.subprocess,'Popen') as popen, patch.object(theme,'log_action'):
+            result = theme.wallpaper_hook(wait=False)
+        return result, setter, popen
+
+    def test_same_image_neither_animates_nor_asks_noctalia_again(self):
+        result, setter, popen = self.hook(self.image,shown=self.image)
+        self.assertEqual(result,'cached')
+        setter.assert_not_called()
+        popen.assert_not_called()
+
+    def test_relative_path_from_its_folder_counts_as_the_same_image(self):
+        here = os.getcwd()
+        os.chdir(self.root)
+        self.addCleanup(os.chdir,here)
+        _, setter, popen = self.hook(Path('foto.png'),shown=self.image)
+        setter.assert_not_called()
+        popen.assert_not_called()
+
+    def test_slow_noctalia_skips_the_animation_but_still_applies(self):
+        _, setter, popen = self.hook(self.image,slow=True)
+        popen.assert_not_called()
+        setter.assert_called_once_with(self.image)
+
+    def test_other_image_animates_and_applies(self):
+        _, setter, popen = self.hook(self.image,shown=self.root/'outra.png')
+        popen.assert_called_once()
+        setter.assert_called_once_with(self.image)
+
+    def test_video_is_refused_before_the_screen_changes(self):
+        with self.assertRaisesRegex(ValueError,'Não é uma imagem: clipe.mp4'):
+            self.hook(self.video,shown=self.image)
+        with patch.object(theme,'set_wallpaper') as setter, patch.object(theme.subprocess,'Popen') as popen, \
+             patch.object(theme,'selected_wallpaper',return_value=self.video):
+            with self.assertRaises(ValueError):
+                theme.wallpaper_hook(wait=False)
+        setter.assert_not_called()
+        popen.assert_not_called()
+
+    def test_relative_waypaper_choice_is_found_from_anywhere(self):
+        config = self.root/'config.ini'
+        config.write_text(f'[Settings]\nfolder = {self.root}\nwallpaper = foto.png\n')
+        with patch.object(theme,'WAYPAPER',config):
+            self.assertEqual(theme.selected_wallpaper(),self.image)

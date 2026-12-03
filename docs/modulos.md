@@ -101,7 +101,7 @@ def register(actions, common):
 ```
 
 - `run(args)` devolve `data` ou `(data, warnings)`. Quem monta o envelope e trata o erro é o `cli.py`.
-- **Fluxo** (várias linhas JSON, sem envelope): `set_defaults(run=..., stream=True)`; a função imprime e devolve o código de saída. Já são assim `wallpaper thumbs`, `emu pad-watch`, `dev mic`, `doctor --stream`, `bt` (sem operação: o menu no terminal) e `download`.
+- **Fluxo** (várias linhas JSON, sem envelope): `set_defaults(run=..., stream=True)`; a função imprime e devolve o código de saída. Já são assim `wallpaper thumbs`, `wallpaper quick` (abre a janela da troca rápida), `emu pad-watch`, `dev mic`, `doctor --stream`, `bt` (sem operação: o menu no terminal) e `download`.
 - `cli.py` importa só o handler dono do comando pedido. `cli.COMMANDS` vem dos manifestos: os `names` e o `open`, que também só pode ter um dono.
 - Na GUI, `RiceCommand` roda com `Theme.rice` (`setsid --fork --wait`): a ação termina mesmo se o LW fechar, mas um sinal não chega nela. O que precisa parar (download, buscas) usa `program: Theme.lw`, sem o `setsid`.
 - Comando de módulo desligado: `{"ok": false}`, código `invalid`, mensagem `módulo JOGOS desligado · lw modules enable jogos`. O vigia de sessão (`games.py watch`) roda direto, então não morre se JOGOS for desligado no meio.
@@ -230,7 +230,7 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - **Obrigatórias**: `qs` quickshell (conflita com `noctalia-qs`) · `hyprctl` hyprland · `noctalia` (o do extra, shell próprio sem Quickshell; não junto com `noctalia-shell`) · `matugen` · `waypaper` · `kitty` · `fish` · `luac` lua · `PIL` python-pillow · fonte ttf-jetbrains-mono-nerd · `waybar` (a barra do Noctalia fica desligada). Do editor (`when`): com `editor=neovim`, `nvim` neovim e `git`; com `editor=vscode`, `code`, `clangd` clang e `g++` gcc.
 - **Opcionais**: `wpctl` wireplumber · `wl-copy` wl-clipboard.
 - **Config**: `fullscreen` (abre em tela cheia; `false`: janela flutuante), `wallpapers` (`xdg:PICTURES/Wallpapers`: a pasta que o `install.py` dá ao Waypaper quando ele ainda não tem uma) e `editor` (`neovim`, o padrão, ou `vscode`; o `lw setup` troca com `t`, e o `lw editor set` grava só essa linha, com backup).
-- **Atalhos**: `SUPER + BackSpace` (`lw gui`).
+- **Atalhos**: `SUPER + BackSpace` (`lw gui`) · `SUPER + W` (`lw wallpaper quick`, a troca rápida por cor).
 
 ### MÚSICA: `modules/music/`
 

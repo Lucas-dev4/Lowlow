@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import signal
 import tempfile
-from theme import theme, profiles
+from theme import drawing, theme, profiles
 import backups
 import lockscreen
 import notifications
@@ -17,6 +17,20 @@ import shortcuts
 
 THUMBS = Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'rice-minimal/thumbs'
 THUMB_SIZE = 400
+# Prévia da paleta (lw wallpaper preview): a paleta que o Matugen geraria, uma por impressão digital.
+PREVIEWS = Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'rice-minimal/preview'
+# Troca rápida por cor (lw wallpaper groups): a análise de cor de cada imagem, pelo nome da miniatura.
+GROUPS = Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'rice-minimal/groups'
+# Grupos de cor: (id, nome, de, até, cor da bolinha), as faixas do protótipo (lw-wallpaper-desenho.html).
+# O vermelho dá a volta em 0°. "neutro" é a imagem com pouca cor (abaixo de NEUTRAL_COLORFUL).
+HUE_GROUPS = [('vermelho','vermelho',345,15,'#e8524a'),('laranja','laranja',15,45,'#e8924a'),
+              ('amarelo','amarelo',45,70,'#e8cf4a'),('verde','verde',70,160,'#6cc24a'),
+              ('ciano','ciano',160,200,'#4ac8d0'),('azul','azul',200,255,'#4a7fe8'),
+              ('roxo','roxo',255,290,'#9a5ae8'),('rosa','rosa',290,345,'#e85aa8')]
+NEUTRAL = ('neutro','neutro','#9a9a9a')
+# Abaixo de 5% de pixels coloridos o destaque já sai no mínimo de saturação (theme.ACCENT_SUAVE):
+# a imagem é neutra, salvo quando o auto é o vivo (luzes numa imagem escura) ou o tom foi escolhido.
+NEUTRAL_COLORFUL = theme.ACCENT_SUAVE[0]
 
 
 def status():
@@ -116,11 +130,100 @@ def wallpaper_thumbs():
             print(json.dumps(line,ensure_ascii=False),flush=True)
 
 
+def hue_group(hue):
+    """O id do grupo de cor de um tom em graus (as faixas de HUE_GROUPS)."""
+    hue%=360
+    for gid,_,start,end,_ in HUE_GROUPS:
+        if (hue>=start or hue<end) if start>end else start<=hue<end:
+            return gid
+    return HUE_GROUPS[0][0]
+
+
+def image_colors(path):
+    """A análise de cor de uma imagem (tom do auto, candidatos, fração colorida), com cache.
+
+    Calcula na imagem original, como a prévia (a miniatura erra o tom em algumas imagens); o cache
+    tem o nome da miniatura (caminho, tamanho e mtime), em GROUPS/<nome>.json, escrito de forma atômica."""
+    target=GROUPS/(thumb_path(path).stem+'.json')
+    try:
+        return json.loads(target.read_text())
+    except (OSError,ValueError):
+        pass
+    data={**theme.image_hue(path),'candidates':theme.image_candidates(path)}
+    GROUPS.mkdir(parents=True,exist_ok=True)
+    handle,temporary=tempfile.mkstemp(dir=GROUPS,suffix='.tmp')
+    try:
+        with os.fdopen(handle,'w') as out:
+            json.dump(data,out)
+        os.replace(temporary,target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return data
+
+
+def wallpaper_groups():
+    """Os wallpapers separados pela cor do destaque (a troca rápida, gui/quick).
+
+    O tom é o da prévia: o escolhido para o wallpaper (accents.json) ou o do auto. Cria as miniaturas
+    que faltam. Devolve só os grupos não vazios, na ordem do círculo de cor e o neutro por último."""
+    current=theme.current_wallpaper()
+    resolved=current.resolve() if current else None
+    choices=theme.accent_choices()
+    images,warnings=[],[]
+    for path in theme.images():
+        try:
+            thumb=thumb_path(path)
+            if not thumb.exists():
+                make_thumb(path)
+            found=image_colors(path)
+        except Exception as exc:
+            warnings.append(f'{path.name}: {exc}')
+            continue
+        choice=choices.get(str(path.resolve()))
+        if choice is None:
+            hue,source=found['hue'],found['source']
+            neutral=found['colorful']<NEUTRAL_COLORFUL and source!='vivo'
+        else:
+            # A origem é a do candidato com esse tom; um tom que não é candidato fica "escolhido".
+            hue=choice
+            source=next((c['kind'] for c in found['candidates'] if c['hue']==choice),'escolhido')
+            neutral=False
+        images.append({'path':str(path),'name':path.name,'thumb':str(thumb),'hue':hue,'source':source,
+                       'colorful':found['colorful'],'chosen':choice is not None,
+                       'group':NEUTRAL[0] if neutral else hue_group(hue),'active':path.resolve()==resolved})
+    groups=[{'id':gid,'name':name,'color':color,'count':sum(i['group']==gid for i in images)}
+            for gid,name,*_,color in [*HUE_GROUPS,NEUTRAL]]
+    try:
+        accent=theme.terminal_colors(theme.read_palette())['accent']
+    except (KeyError,ValueError):
+        accent=None   # a janela usa o primário da paleta
+    return {'groups':[g for g in groups if g['count']],'images':images,
+            'current':str(current) if current else None,'accent':accent},warnings
+
+
+def wallpaper_quick():
+    # Super+W. Like `lw gui`: a second press closes the open window instead of opening another.
+    """Abre a troca rápida por cor (gui/quick, sem o LW); se já está aberta, fecha."""
+    import subprocess
+    path=str(theme.ROOT/'gui'/'quick')
+    try:
+        if subprocess.run(['qs','ipc','-p',path,'call','quick','close'],capture_output=True,text=True,timeout=3).returncode == 0:
+            return 0
+    except (OSError,subprocess.SubprocessError):
+        pass
+    # A imagem grande e o MultiEffect do reveal precisam da GPU (o LW roda em software).
+    os.environ.pop('QT_QUICK_BACKEND',None)
+    local=str(Path.home()/'.local'/'bin')
+    if local not in os.environ.get('PATH','').split(':'):
+        os.environ['PATH']=local+':'+os.environ.get('PATH','')
+    os.execvp('qs',['qs','-n','-d','-p',path])
+
+
 def wallpaper_apply(path):
     """Aplica um wallpaper e gera a paleta nova; avisa se a cor falhou ou se outro wallpaper ficou ativo."""
-    path=Path(path).expanduser()
-    if not path.is_file():
-        raise FileNotFoundError(f'Wallpaper não encontrado: {path}')
+    # Absoluto: o Waypaper guarda o caminho como recebe, e um nome relativo deixa de ser achado
+    # fora da pasta de onde o comando rodou. Vídeo e o que não for imagem param aqui, antes do Waypaper.
+    path=theme.image_file(path)
     uninterruptible()
     result=theme.apply_choice(path)
     effective=theme.current_wallpaper()
@@ -131,6 +234,96 @@ def wallpaper_apply(path):
         warnings.append(f'O wallpaper ativo é {effective}, não a imagem pedida')
     return {'requested':str(path),'effective':str(effective) if effective else None,'result':result,
             'generation':(theme.STATE/'current').resolve().name},warnings
+
+
+def preview_palette(path):
+    """A paleta que o Matugen geraria para a imagem, sem publicar nada (com cache).
+
+    Devolve (paleta, veio_do_cache). O cache é por theme.fingerprint() (imagem + esquema), em
+    PREVIEWS/<fingerprint>.json, escrito de forma atômica. Nunca escreve no estado do tema."""
+    target=PREVIEWS/(theme.fingerprint(path)+'.json')
+    try:
+        return json.loads(target.read_text()),True
+    except (OSError,ValueError):
+        pass
+    palette=theme.generate(path)   # Matugen em --dry-run: só lê a imagem e o esquema escolhido
+    PREVIEWS.mkdir(parents=True,exist_ok=True)
+    handle,temporary=tempfile.mkstemp(dir=PREVIEWS,suffix='.tmp')
+    try:
+        with os.fdopen(handle,'w') as out:
+            json.dump(palette,out)
+        os.replace(temporary,target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return palette,False
+
+
+def accent_candidates(path,palette):
+    """Os tons candidatos a destaque, cada um com a cor final que o terminal receberia (a GUI só pinta)."""
+    info=palette.get('terminal') or {}
+    found=info.get('candidates')
+    if found is None:   # paleta de prévia feita antes dos candidatos existirem
+        found=theme.image_candidates(path)
+    colorful=info.get('colorful',1)
+    return [{**c,'color':theme.terminal_accent({'colors':palette['colors'],'terminal':{'hue':c['hue'],'colorful':colorful}})}
+            for c in found]
+
+
+def wallpaper_accent(path,hue):
+    """Guarda o destaque de um wallpaper ("auto" ou um tom em graus); vale no próximo apply ou prévia."""
+    path=theme.image_file(path)
+    if hue == 'auto':
+        value=None
+    else:
+        try:
+            value=int(hue)
+        except ValueError:
+            raise ValueError('Tom inválido: use "auto" ou graus de 0 a 359') from None
+        if not 0 <= value < 360:
+            raise ValueError('Tom inválido: use "auto" ou graus de 0 a 359')
+    with theme.locked(timeout=10):
+        theme.set_accent_choice(path,value)
+    theme.log_action('wallpaper','OK',f'destaque {"auto" if value is None else str(value)+"°"}: {path.name}')
+    return {'wallpaper':str(path),'choice':value}
+
+
+def wallpaper_preview(path):
+    """O que aplicar a imagem faria com as cores, sem aplicar: a tela WALLPAPERS mostra isto.
+
+    Paleta (7 amostras, as mesmas cores que o LW e o Noctalia recebem), as 7 cores do terminal,
+    as cores da Waybar, o destaque de agora e o novo, e se é a paleta que já está na tela.
+    Também deixa o desenho da transição em cache; se ele falhar, a prévia sai igual, com aviso."""
+    import time
+    started=time.monotonic()
+    path=theme.image_file(path)
+    palette,cached=preview_palette(path)
+    colors=palette['colors']
+    terminal=theme.terminal_colors(palette)
+    published=theme.read_palette()
+    try:
+        current_accent=theme.terminal_colors(published)['accent']
+    except (KeyError,ValueError):
+        current_accent=None
+    warnings=[]
+    try:
+        drawing_data=drawing.prepare(path,theme.monitor_size())
+    except Exception as exc:
+        drawing_data=None
+        warnings.append(f'O desenho da transição não pôde ser calculado: {exc}')
+    # As mesmas derivações do render(): fundo, superfície e contorno do Noctalia, texto, destaque
+    # do Matugen, o primário (o destaque vivo do terminal) e o terciário.
+    swatches=[('fundo',colors['background']),('superfície',theme.mix(colors['background'],colors['foreground'],.07)),
+              ('contorno',colors['muted']),('texto',colors['foreground']),('destaque',colors['accent']),
+              ('primário',terminal['accent']),('terciário',terminal['cyan'])]
+    return {'accents':accent_candidates(path,palette),'accent_choice':theme.accent_choice(path),
+            'wallpaper':str(path),
+            'same':published.get('fingerprint')==palette.get('fingerprint'),
+            'swatches':[{'name':n,'color':c} for n,c in swatches],
+            'terminal':{k:terminal[k] for k in ('red','green','yellow','blue','magenta','cyan','accent')},
+            'bar':{k[4:]:v for k,v in colors.items() if k.startswith('bar_')},
+            'accent':{'current':current_accent,'new':terminal['accent']},
+            'colors':colors,'generator':palette.get('generator'),
+            'drawing':drawing_data,'cached':cached,'seconds':round(time.monotonic()-started,3)},warnings
 
 
 def thumb_of(wallpaper):
@@ -173,6 +366,7 @@ def palette_show():
             'wallpaper':palette.get('wallpaper'),'thumb':thumb_of(palette.get('wallpaper')),
             'colors':palette['colors'],'previous':summary,
             'scheme':theme.scheme().removeprefix('scheme-'),'schemes':[s.removeprefix('scheme-') for s in theme.SCHEMES],
+            'intensity':theme.intensity(),'intensities':list(theme.INTENSITIES),
             # The whole rice (Kitty, Waybar, Noctalia) is built for dark; light is not offered.
             'mode':'dark','modes':['dark'],
             **generated_colors(),
@@ -180,20 +374,27 @@ def palette_show():
             'can_restore':bool(before and before.get('colors') != palette['colors'])}
 
 
-def palette_regenerate(scheme=None):
-    """Gera a paleta de novo, opcionalmente com outro esquema do Matugen; volta o esquema se falhar."""
+def palette_regenerate(scheme=None,intensity=None):
+    """Gera a paleta de novo, opcionalmente com outro esquema ou intensidade; volta os dois se falhar."""
     uninterruptible()
     with theme.locked():
         before=theme.scheme()
+        before_intensity=theme.intensity()
+        def rollback():
+            """Volta o esquema e a intensidade de antes."""
+            theme.set_scheme(before)
+            theme.set_intensity(before_intensity)
         if scheme:
             theme.set_scheme(scheme if scheme.startswith('scheme-') else 'scheme-'+scheme)
+        if intensity:
+            theme.set_intensity(intensity)
         try:
             result=theme.regenerate(force=True)
         except Exception:
-            theme.set_scheme(before)
+            rollback()
             raise
         if result == 'kept-last-palette':
-            theme.set_scheme(before)
+            rollback()
     if result == 'kept-last-palette':
         theme.log_action('palette','WARN',result)
         return {'result':result},['A geração de cores falhou; a última paleta ficou']
@@ -210,9 +411,12 @@ def palette_restore():
     uninterruptible()
     generation=theme.restore_previous()
     # Later wallpaper changes keep the scheme of the palette that is now active.
-    used=next((part.strip() for part in str(theme.read_palette().get('generator','')).split('/') if part.strip() in theme.SCHEMES),None)
+    parts=[part.strip() for part in str(theme.read_palette().get('generator','')).split('/')]
+    used=next((part for part in parts if part in theme.SCHEMES),None)
     if used:
         theme.set_scheme(used)
+        # Paletas de antes da intensidade existir foram feitas com o limite da discreta.
+        theme.set_intensity(next((part for part in parts if part in theme.INTENSITIES),'discreta'))
     theme.log_action('palette','OK','restored '+generation)
     theme.sync_greeter()
     warnings=[]
@@ -412,11 +616,23 @@ def register(actions,common):
     add(wallpaper,'list',lambda args: wallpaper_list())
     wallpaper.add_parser('thumbs').set_defaults(run=lambda args: wallpaper_thumbs(),stream=True)
     add(wallpaper,'apply',lambda args: wallpaper_apply(args.path)).add_argument('path')
+    # Troca rápida (Super+W): os wallpapers por cor do destaque e a janela que anda neles.
+    add(wallpaper,'groups',lambda args: wallpaper_groups())
+    wallpaper.add_parser('quick').set_defaults(run=lambda args: wallpaper_quick(),stream=True)
+    # O que aplicar a imagem faria com as cores, sem aplicar (prepara também o desenho).
+    add(wallpaper,'preview',lambda args: wallpaper_preview(args.path)).add_argument('path')
+    # Destaque escolhido para um wallpaper ("auto" ou um tom em graus da lista da prévia).
+    accent=add(wallpaper,'accent',lambda args: wallpaper_accent(args.path,args.hue))
+    accent.add_argument('path')
+    accent.add_argument('--hue',required=True)
+    # Traços, cor em etapas e máscara da transição desenho (calcula uma vez; depois vem do cache).
+    add(wallpaper,'drawing',lambda args: drawing.prepare(args.path,theme.monitor_size())).add_argument('path')
     palette=group('palette')
     add(palette,'show',lambda args: palette_show())
     # O esquema escolhido aqui vale também para as próximas trocas de wallpaper.
-    add(palette,'regenerate',lambda args: palette_regenerate(args.scheme)).add_argument(
-        '--scheme',choices=[s.removeprefix('scheme-') for s in theme.SCHEMES])
+    regenerate=add(palette,'regenerate',lambda args: palette_regenerate(args.scheme,args.intensity))
+    regenerate.add_argument('--scheme',choices=[s.removeprefix('scheme-') for s in theme.SCHEMES])
+    regenerate.add_argument('--intensity',choices=list(theme.INTENSITIES))
     add(palette,'restore',lambda args: palette_restore())
     profile=group('profile')
     add(profile,'get',lambda args: profile_get())

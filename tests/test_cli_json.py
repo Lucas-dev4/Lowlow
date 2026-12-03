@@ -159,12 +159,329 @@ class Wallpapers(Envelope):
     def test_apply_warns_on_kept_palette_and_other_image(self):
         self.assertEqual(len(self.apply('kept-last-palette',self.other)[0][1]['warnings']),2)
 
+    def test_apply_refuses_video_before_touching_waypaper(self):
+        video = self.folder/'clipe.mp4'
+        video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
+        with patch.object(theme,'apply_choice') as choice:
+            code, result = self.run_cli('wallpaper','apply',str(video),'--json')
+        self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
+        self.assertIn('Não é uma imagem: clipe.mp4',result['error']['message'])
+        self.assertIn('vídeo não é aceito',result['error']['message'])
+        choice.assert_not_called()
+
+    def test_apply_hands_waypaper_an_absolute_path(self):
+        here = os.getcwd()
+        os.chdir(self.folder)
+        self.addCleanup(os.chdir,here)
+        (code, result), choice, _ = self.apply_relative()
+        self.assertEqual(code,0)
+        choice.assert_called_once_with(self.image.resolve())
+        self.assertEqual(result['data']['requested'],str(self.image.resolve()))
+
+    def apply_relative(self):
+        with patch.object(theme,'apply_choice',return_value='cached') as choice, patch.object(theme,'current_wallpaper',return_value=self.image), \
+             patch.object(cmd_system.signal,'signal') as block:
+            outcome = self.run_cli('wallpaper','apply',self.image.name,'--json')
+        return outcome, choice, block
+
     def test_apply_missing_file_fails_before_touching_anything(self):
         with patch.object(theme,'apply_choice') as choice:
             code, result = self.run_cli('wallpaper','apply','/missing.png','--json')
         self.assertEqual((code,result['error']['code']),(1,'not_found'))
         choice.assert_not_called()
 
+
+class Groups(Envelope):
+    # lw wallpaper groups: a troca rápida por cor (gui/quick).
+    HUES = {'vermelho':0,'laranja':30,'amarelo':57,'verde':110,'ciano':180,'azul':225,'roxo':272,'rosa':320}
+
+    def setUp(self):
+        super().setUp()
+        from PIL import Image
+        import colorsys
+        self.folder = self.state/'walls'
+        self.folder.mkdir()
+        self.walls = {}
+        def solid(name, hue, saturation=.8, value=.8):
+            r, g, b = (round(c*255) for c in colorsys.hsv_to_rgb(hue/360, saturation, value))
+            path = self.folder/(name+'.png')
+            Image.new('RGB',(400,250),(r,g,b)).save(path)
+            self.walls[name] = path
+        for name, hue in self.HUES.items():
+            solid(name, hue)
+        solid('vermelho-volta', 350)
+        solid('cinza', 0, 0, .5)
+        # Pouca cor (menos de 5%), mas com luzes vivas azuis sobre um vermelho escuro maior.
+        lights = Image.new('RGB',(400,400),(60,60,60))
+        lights.paste((100,0,0),(0,0,400,10))
+        lights.paste((40,90,230),(0,388,400,393))
+        self.walls['luzes'] = self.folder/'luzes.png'
+        lights.save(self.walls['luzes'])
+        self.broken = self.folder/'quebrada.png'
+        self.broken.write_text('not an image')
+        for p in (patch.object(cmd_system,'THUMBS',self.state/'thumbs'),patch.object(cmd_system,'GROUPS',self.state/'groups'),
+                  patch.object(theme,'images',return_value=[*self.walls.values(),self.broken]),
+                  patch.object(theme,'current_wallpaper',return_value=self.walls['azul'])):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def groups(self):
+        code, result = self.run_cli('wallpaper','groups','--json')
+        self.assertEqual(code,0,result)
+        return result
+
+    def by_name(self, result):
+        return {Path(i['path']).stem:i for i in result['data']['images']}
+
+    def test_each_synthetic_color_lands_in_its_group(self):
+        images = self.by_name(self.groups())
+        for name in self.HUES:
+            self.assertEqual(images[name]['group'],name,images[name])
+        self.assertEqual(images['vermelho-volta']['group'],'vermelho')
+        self.assertEqual(images['cinza']['group'],'neutro')
+        self.assertTrue(images['azul']['active'])
+        self.assertFalse(images['verde']['active'])
+        self.assertTrue(all(Path(i['thumb']).is_file() for i in images.values()))
+
+    def test_groups_are_only_the_non_empty_ones_in_circle_order(self):
+        Path(self.walls['roxo']).unlink()
+        with patch.object(theme,'images',return_value=[p for p in self.walls.values() if p.exists()]):
+            groups = self.groups()['data']['groups']
+        self.assertEqual([g['id'] for g in groups],['vermelho','laranja','amarelo','verde','ciano','azul','rosa','neutro'])
+        self.assertEqual({g['id']:g['count'] for g in groups}['vermelho'],2)
+        self.assertTrue(all(g['color'].startswith('#') for g in groups))
+
+    def test_vivid_lights_escape_neutral(self):
+        found = theme.image_hue(self.walls['luzes'])
+        self.assertLess(found['colorful'],cmd_system.NEUTRAL_COLORFUL)   # a imagem tem pouca cor
+        lights = self.by_name(self.groups())['luzes']
+        self.assertEqual((lights['source'],lights['group']),('vivo','azul'),lights)
+
+    def test_chosen_accent_moves_the_image_without_recomputing(self):
+        self.groups()
+        theme.set_accent_choice(self.walls['vermelho'],225)
+        theme.set_accent_choice(self.walls['cinza'],110)
+        with patch.object(theme,'hue_bins',side_effect=AssertionError('recalculou')):
+            images = self.by_name(self.groups())
+        self.assertEqual((images['vermelho']['group'],images['vermelho']['hue'],images['vermelho']['source']),('azul',225,'escolhido'))
+        self.assertTrue(images['vermelho']['chosen'])
+        self.assertEqual(images['cinza']['group'],'verde')   # escolhido nunca é neutro
+
+    def test_cache_is_named_after_the_thumbnail_and_reused(self):
+        self.groups()
+        cached = self.state/'groups'/(cmd_system.thumb_path(self.walls['verde']).stem+'.json')
+        self.assertTrue(cached.is_file())
+        with patch.object(theme,'hue_bins',side_effect=AssertionError('recalculou')):
+            self.assertEqual(self.by_name(self.groups())['verde']['group'],'verde')
+        os.utime(self.walls['verde'],ns=(1,1))   # imagem mudou: outra miniatura, outro cache
+        with patch.object(theme,'hue_bins',wraps=theme.hue_bins) as bins:
+            self.groups()
+        self.assertEqual(bins.call_count,2)   # image_hue e image_candidates, só da imagem nova
+
+    def test_broken_image_is_a_warning(self):
+        result = self.groups()
+        self.assertNotIn('quebrada',self.by_name(result))
+        self.assertTrue(any('quebrada.png' in w for w in result['warnings']))
+
+    def test_hue_ranges_wrap_around_red(self):
+        for hue, group in ((344,'rosa'),(345,'vermelho'),(359,'vermelho'),(0,'vermelho'),(14,'vermelho'),
+                           (15,'laranja'),(69,'amarelo'),(70,'verde'),(254,'azul'),(255,'roxo'),(360,'vermelho')):
+            self.assertEqual(cmd_system.hue_group(hue),group,hue)
+
+
+class Drawing(Envelope):
+    def setUp(self):
+        super().setUp()
+        from PIL import Image, ImageDraw
+        from theme import drawing
+        self.cache = self.state/'drawing'
+        for patcher in (patch.object(drawing,'CACHE',self.cache), patch.object(theme,'monitor_size',return_value=(1920,1080))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        # Imagem sintética: degradê com formas claras e escuras (bordas fortes e áreas para hachura).
+        self.image = self.state/'desenho.png'
+        image = Image.linear_gradient('L').resize((1200,700)).convert('RGB')
+        draw = ImageDraw.Draw(image)
+        draw.ellipse((300,150,700,550),fill=(230,180,90))
+        draw.rectangle((800,100,1100,600),fill=(20,30,60))
+        draw.polygon([(0,700),(400,420),(900,700)],fill=(40,90,50))
+        image.save(self.image)
+
+    def test_strokes_inside_range_and_cache_reused(self):
+        code, result = self.run_cli('wallpaper','drawing',str(self.image),'--json')
+        self.assertEqual(code,0)
+        data = result['data']
+        self.assertFalse(data['cached'])
+        self.assertGreater(data['count'],0)
+        strokes = json.loads(Path(data['strokes']).read_text())
+        self.assertEqual(len(strokes['pens']),8)
+        points = [v for pen in strokes['pens'] for s in pen['strokes'] for v in s['points']]
+        points += [v for h in strokes['hatch'] for v in (h['x'],h['y'])]
+        self.assertTrue(all(isinstance(v,int) and 0 <= v <= 10000 for v in points))
+        self.assertEqual(sum(len(pen['strokes']) for pen in strokes['pens']),data['count'])
+        from PIL import Image
+        with Image.open(data['mask']) as mask:
+            self.assertEqual(mask.mode,'RGBA')
+        with Image.open(data['flat']) as flat:
+            self.assertEqual(flat.size,(240,135))
+        again = self.run_cli('wallpaper','drawing',str(self.image),'--json')[1]['data']
+        self.assertTrue(again['cached'])
+        self.assertEqual((again['dir'],again['count']),(data['dir'],data['count']))
+        self.assertEqual(len(list(self.cache.iterdir())),1)
+
+    def test_changed_image_gets_new_drawing(self):
+        first = self.run_cli('wallpaper','drawing',str(self.image),'--json')[1]['data']['dir']
+        os.utime(self.image,(1,1))
+        self.assertNotEqual(self.run_cli('wallpaper','drawing',str(self.image),'--json')[1]['data']['dir'],first)
+
+    def test_video_is_refused_with_a_clear_error(self):
+        video = self.state/'clipe.mp4'
+        video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
+        code, result = self.run_cli('wallpaper','drawing',str(video),'--json')
+        self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
+        self.assertIn('Não é uma imagem: clipe.mp4',result['error']['message'])
+
+    def test_invalid_and_missing_image_fail_in_envelope(self):
+        broken = self.state/'quebrada.png'
+        broken.write_text('not an image')
+        code, result = self.run_cli('wallpaper','drawing',str(broken),'--json')
+        self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
+        self.assertEqual(self.run_cli('wallpaper','drawing','/missing.png','--json')[1]['error']['code'],'not_found')
+        self.assertEqual(list(self.cache.glob('*')) if self.cache.exists() else [],[])
+
+
+# O Matugen falso: responde no formato do 4.2 e conta as chamadas (prévia sem o Matugen real).
+FAKE_MATUGEN = """#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+calls = Path(__file__).with_name('calls')
+calls.write_text(str(int(calls.read_text() or 0) + 1) if calls.exists() else '1')
+colors = {'background': '#141218', 'on_surface': '#e6e0e9', 'primary': '#d0bcff', 'outline': '#948f99',
+          'error': '#f2b8b5', 'secondary': '#ccc2dc', 'tertiary': '#efb8c8'}
+print(json.dumps({'colors': {k: {'dark': {'color': v}} for k, v in colors.items()}}))
+"""
+
+
+class Preview(Envelope):
+    """lw wallpaper preview: a paleta que sairia, do cache na segunda vez, sem tocar no estado."""
+    def setUp(self):
+        super().setUp()
+        from PIL import Image, ImageDraw
+        from theme import drawing
+        self.cache = self.state/'cache'
+        self.bin = self.state/'bin'
+        self.bin.mkdir()
+        (self.bin/'matugen').write_text(FAKE_MATUGEN)
+        (self.bin/'hyprctl').write_text('#!/bin/sh\necho "[]"\n')
+        for tool in ('matugen','hyprctl'):
+            (self.bin/tool).chmod(0o755)
+        for patcher in (patch.object(cmd_system,'PREVIEWS',self.cache/'preview'), patch.object(drawing,'CACHE',self.cache/'drawing'),
+                        patch.object(theme,'monitor_size',return_value=(1920,1080)),
+                        patch.dict(os.environ,{'PATH':f"{self.bin}:{os.environ['PATH']}"})):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.image = self.state/'roxo.png'
+        image = Image.new('RGB',(960,540),(60,30,90))
+        ImageDraw.Draw(image).ellipse((300,100,700,450),fill=(200,120,220))
+        image.save(self.image)
+
+    def calls(self):
+        return int((self.bin/'calls').read_text()) if (self.bin/'calls').exists() else 0
+
+    def files(self):
+        return sorted((str(p),p.stat().st_mtime_ns) for p in self.state.rglob('*') if p.is_file() and self.cache not in p.parents and self.bin not in p.parents)
+
+    def test_colors_come_from_matugen_and_the_cache_is_reused(self):
+        before = self.files()
+        code, result = self.run_cli('wallpaper','preview',str(self.image),'--json')
+        self.assertEqual((code,result['warnings']),(0,[]))
+        data = result['data']
+        self.assertFalse(data['cached'])
+        self.assertEqual(self.calls(),1)
+        self.assertEqual([s['name'] for s in data['swatches']],['fundo','superfície','contorno','texto','destaque','primário','terciário'])
+        self.assertEqual(data['swatches'][0]['color'],theme.subdued('#141218'))
+        self.assertEqual(list(data['terminal']),['red','green','yellow','blue','magenta','cyan','accent'])
+        self.assertEqual(data['accent']['new'],data['terminal']['accent'])
+        self.assertTrue(all(c.startswith('#') and len(c) == 7 for c in data['terminal'].values()))
+        self.assertTrue({'clock','cpu','memory','volume','workspace'} <= set(data['bar']))
+        self.assertFalse(data['same'])
+        self.assertGreater(data['drawing']['count'],0)
+        again = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertTrue(again['cached'])
+        self.assertEqual(self.calls(),1)
+        self.assertEqual((again['swatches'],again['terminal']),(data['swatches'],data['terminal']))
+        # Nada no estado do tema mudou (só o cache).
+        self.assertEqual(self.files(),before)
+        self.assertEqual(list((self.cache/'preview').glob('*.tmp')),[])
+
+    def test_the_palette_already_on_screen_is_reported(self):
+        self.run_cli('wallpaper','preview',str(self.image),'--json')
+        # Publica a mesma paleta que a prévia calculou (o que aplicar a imagem faria).
+        (self.state/'palette-a'/'palette.json').write_text(next((self.cache/'preview').glob('*.json')).read_text())
+        data = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertTrue(data['same'])
+        self.assertEqual(data['accent']['current'],data['accent']['new'])
+
+    def test_broken_drawing_becomes_a_warning(self):
+        from theme import drawing
+        with patch.object(drawing,'compute',side_effect=RuntimeError('sem memória')):
+            code, result = self.run_cli('wallpaper','preview',str(self.image),'--json')
+        self.assertEqual(code,0)
+        self.assertIsNone(result['data']['drawing'])
+        self.assertEqual(len(result['warnings']),1)
+        self.assertIn('sem memória',result['warnings'][0])
+        self.assertTrue(result['data']['swatches'])
+
+    def test_video_and_matugen_failure_fail_in_the_envelope(self):
+        video = self.state/'clipe.mp4'
+        video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
+        self.assertEqual(self.run_cli('wallpaper','preview',str(video),'--json')[1]['error']['code'],'invalid')
+        (self.bin/'matugen').write_text('#!/bin/sh\necho "imagem ruim" >&2\nexit 1\n')
+        code, result = self.run_cli('wallpaper','preview',str(self.image),'--json')
+        self.assertEqual((code,result['ok']),(1,False))
+        self.assertFalse((self.cache/'preview').exists() and any((self.cache/'preview').iterdir()))
+
+
+    def test_preview_offers_accent_candidates_and_keeps_the_choice(self):
+        data = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertIsNone(data['accent_choice'])
+        self.assertGreaterEqual(len(data['accents']),1)
+        self.assertEqual(data['accents'][0]['hue'],theme.image_hue(self.image)['hue'])
+        self.assertTrue(all(a['color'].startswith('#') and a['kind'] in ('grupo','vivo','suave') for a in data['accents']))
+        auto = data['terminal']['accent']
+        code, result = self.run_cli('wallpaper','accent',str(self.image),'--hue','150','--json')
+        self.assertEqual((code,result['data']['choice']),(0,150))
+        chosen = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertEqual(chosen['accent_choice'],150)
+        self.assertFalse(chosen['cached'])   # a escolha entra na impressão digital
+        self.assertNotEqual(chosen['terminal']['accent'],auto)
+        self.assertEqual(chosen['terminal']['accent'],theme.terminal_accent({'colors':chosen['colors'],'terminal':{'hue':150,'colorful':1}}))
+        self.run_cli('wallpaper','accent',str(self.image),'--hue','auto','--json')
+        back = self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']
+        self.assertEqual((back['accent_choice'],back['terminal']['accent'],back['cached']),(None,auto,True))
+
+    def test_bad_accent_is_refused_in_the_envelope(self):
+        for hue in ('verde','360','-5'):
+            code, result = self.run_cli('wallpaper','accent',str(self.image),'--hue',hue,'--json')
+            self.assertEqual((code,result['error']['code']),(1,'invalid'),hue)
+        self.assertFalse((self.state/theme.ACCENTS).exists())
+
+    def test_every_intensity_keeps_terminal_and_bar_readable(self):
+        from PIL import Image
+        light = self.state/'claro.png'
+        Image.new('RGB',(480,270),(235,235,225)).save(light)
+        saturations = []
+        for name in theme.INTENSITIES:
+            theme.set_intensity(name)
+            for image in (self.image, light):
+                palette = theme.generate(image)
+                self.assertIn(f'/ {name} /',palette['generator'])
+                self.assertTrue(all(v >= 4.5 for v in palette['contrast']['modules_p10'].values()),(name,image,palette['contrast']))
+                for key,color in theme.terminal_colors(palette).items():
+                    self.assertGreaterEqual(theme.ratio(color,theme.TERMINAL_WORST_BACKGROUND),4.5,(name,key))
+            saturations.append(theme.colorsys.rgb_to_hls(*theme.rgb(palette['colors']['accent']))[2])
+        self.assertEqual(saturations,sorted(saturations))
+        self.assertGreater(saturations[-1],saturations[0]+.3)
 
 class Palette(Envelope):
     def setUp(self):
@@ -217,10 +534,32 @@ class Palette(Envelope):
         image = self.state/'a.png'
         image.write_bytes(b'x')
         stat = image.stat()
-        old = hashlib.sha256(f'{image.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:neutral-v4'.encode()).hexdigest()
+        old = hashlib.sha256(f'{image.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:neutral-v6'.encode()).hexdigest()
+        # Discreta + auto + neutral: a tag mais curta (a de antes da intensidade, com a versão do algoritmo).
+        theme.set_intensity('discreta')
         self.assertEqual(theme.fingerprint(image),old)
         theme.set_scheme('scheme-expressive')
         self.assertNotEqual(theme.fingerprint(image),old)
+
+    def test_intensity_and_accent_choice_change_the_fingerprint(self):
+        image = self.state/'a.png'
+        image.write_bytes(b'x')
+        self.assertEqual(theme.intensity(),'media')
+        seen = set()
+        for name in theme.INTENSITIES:
+            theme.set_intensity(name)
+            seen.add(theme.fingerprint(image))
+        theme.set_accent_choice(image,120)
+        seen.add(theme.fingerprint(image))
+        self.assertEqual(len(seen),4)
+        self.assertEqual(theme.accent_choice(image),120)
+        theme.set_accent_choice(image,None)
+        self.assertIsNone(theme.accent_choice(image))
+        with self.assertRaises(ValueError):
+            theme.set_intensity('forte')
+        (self.state/'intensity').write_text('lixo\n')
+        (self.state/theme.ACCENTS).write_text('{quebrado')
+        self.assertEqual((theme.intensity(),theme.accent_choice(image)),('media',None))
 
     def test_regenerate_with_scheme_saves_it_or_rolls_it_back(self):
         with patch.object(theme,'regenerate',return_value='matugen 4.2 / scheme-vibrant / dark'), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
@@ -229,6 +568,27 @@ class Palette(Envelope):
         with patch.object(theme,'regenerate',return_value='kept-last-palette'), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
             self.run_cli('palette','regenerate','--scheme','expressive','--json')
         self.assertEqual(theme.scheme(),'scheme-vibrant')
+
+    def test_regenerate_with_intensity_saves_it_or_rolls_it_back(self):
+        with patch.object(theme,'regenerate',return_value='matugen 4.2 / scheme-neutral / viva / dark'), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
+            self.assertTrue(self.run_cli('palette','regenerate','--intensity','viva','--json')[1]['ok'])
+        self.assertEqual(theme.intensity(),'viva')
+        self.assertEqual(self.run_cli('palette','show','--json')[1]['data']['intensities'],['discreta','media','viva'])
+        with patch.object(theme,'regenerate',side_effect=RuntimeError('matugen sumiu')), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
+            self.assertFalse(self.run_cli('palette','regenerate','--intensity','discreta','--scheme','vibrant','--json')[1]['ok'])
+        self.assertEqual((theme.intensity(),theme.scheme()),('viva','scheme-neutral'))
+
+    def test_restore_brings_back_the_intensity_of_that_palette(self):
+        theme.set_intensity('viva')
+        (self.state/'palette-b'/'palette.json').write_text(json.dumps({'colors':{'accent':'#222222'},'wallpaper':'/b.png',
+            'generator':'matugen 4.2 / scheme-vibrant / dark'}))   # de antes da intensidade: discreta
+        def restored():
+            (self.state/'current').unlink()
+            (self.state/'current').symlink_to('palette-b')
+            return 'palette-b'
+        with patch.object(theme,'restore_previous',side_effect=restored), patch.object(theme,'sync_greeter'), patch.object(cmd_system.signal,'signal'):
+            self.assertTrue(self.run_cli('palette','restore','--json')[1]['ok'])
+        self.assertEqual((theme.scheme(),theme.intensity()),('scheme-vibrant','discreta'))
 
 
 class Profile(Envelope):

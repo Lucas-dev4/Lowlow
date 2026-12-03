@@ -60,9 +60,14 @@ def waypaper_settings():
 
 def selected_wallpaper():
     """O wallpaper escolhido no Waypaper (se o arquivo existir)."""
-    value = waypaper_settings().get('wallpaper', '')
+    settings = waypaper_settings()
+    value = settings.get('wallpaper', '')
     path = Path(value).expanduser() if value else None
-    return path if path and path.is_file() else None
+    # A relative name (saved by an old `lw wallpaper apply` run inside the folder) is looked up
+    # in the Waypaper folder too, so it is found from any working directory.
+    if path and not path.is_absolute() and not path.is_file() and settings.get('folder'):
+        path = Path(settings['folder']).expanduser()/path
+    return path.absolute() if path and path.is_file() else None
 
 def current_wallpaper():
     """O wallpaper que o Noctalia está mostrando agora (ou o do Waypaper como reserva)."""
@@ -73,6 +78,34 @@ def current_wallpaper():
     except (subprocess.SubprocessError, OSError):
         pass
     return selected_wallpaper()
+
+def image_file(path):
+    """Caminho absoluto de uma imagem de verdade; recusa o resto (vídeo, texto…) com erro claro.
+
+    Lê só o cabeçalho (Pillow). O Noctalia não mostra vídeo: aceitar um .mp4 deixava a tela preta."""
+    from PIL import Image, UnidentifiedImageError
+    path = Path(path).expanduser().resolve()
+    if not path.is_file():
+        raise FileNotFoundError(f'Wallpaper não encontrado: {path}')
+    try:
+        with Image.open(path):
+            pass
+    except (UnidentifiedImageError, OSError):
+        raise ValueError(f'Não é uma imagem: {path.name}. O wallpaper precisa ser PNG, JPG, WebP, BMP, GIF ou TIFF; vídeo não é aceito.') from None
+    return path
+
+def on_screen(path):
+    """True se o Noctalia já mostra esta imagem, False se mostra outra, None se não deu para saber.
+
+    O Noctalia demorando mais de 2 s ou não respondendo dá None: quem pergunta decide o que fazer
+    na dúvida (a animação não roda; a troca acontece)."""
+    try:
+        shown = subprocess.run(['noctalia','msg','wallpaper-get'], capture_output=True, text=True, timeout=2).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if not shown:
+        return None
+    return Path(shown).expanduser().resolve() == Path(path).expanduser().resolve()
 
 def library():
     """Pasta de wallpapers configurada no Waypaper e se a busca é recursiva."""
@@ -162,23 +195,136 @@ def vivid(color, saturation=.7, lightness=.72):
             return candidate
         lightness += .01
 
-def image_hue(path):
-    # Matugen picks its most suitable color, not the most present one, which can be
-    # the opposite of what the image looks like. Weight each pixel by how colorful it is.
-    """Tonalidade dominante da imagem, dando mais peso aos pixels mais coloridos."""
+# Candidatos a destaque (image_candidates), em 0–255 do HSV:
+# - "grupo": os maiores grupos de cor por área (saturação > 64, como o image_hue);
+# - "vivo": pixels vivos e claros ao mesmo tempo (as luzes, o quimono verde num fundo marrom),
+#   com o tom médio pesado pelo brilho²;
+# - "suave": uma segunda passada só com a saturação baixa (12% a 25%), que pega o jeans azul
+#   de uma foto quase cinza.
+# O vivo só precisa de 12° do grupo maior; os outros ficam a 40° de todos os já escolhidos.
+# O auto é o vivo quando ele tem força (1% ou mais de pixels vivos); senão, o grupo maior.
+VIVO_CROMA = 90
+VIVO_BRILHO = 140
+VIVO_MINIMO = .005        # o vivo precisa de 0,5% dos pixels para ser candidato
+VIVO_DISTANCIA = 12       # e de 12° de distância do grupo maior
+# Medido em 52 wallpapers: qzv6rd (quimono) tem 1,85% de vivos e vmjegm (luzes) 8,6%;
+# vm63pp e xek3ll, 0,03% e 0,02%. 1% separa com folga dos dois lados.
+VIVO_AUTO = .01
+SUAVE_SATURACAO = (31, 64)
+CANDIDATE_GAP = 4         # faixas de 10°: grupos e suaves ficam a pelo menos 40° dos outros
+CANDIDATE_SHARE = .10     # um grupo (ou suave) precisa de 10% do peso da sua passada para entrar
+CANDIDATE_LIMIT = 4
+
+def hue_bins(path):
+    """Histogramas de tons em 36 faixas de 10° (área colorida, vivos, suaves), mais as somas dos
+    tons dos vivos e dos suaves (para o tom médio) e as frações de pixels coloridos e vivos."""
     from PIL import Image
     with Image.open(path) as image:
         image = image.convert('RGB')
         image.thumbnail((160, 160))
         data = image.convert('HSV').tobytes()
-    bins = [0]*36
-    colorful = 0
+    bins, vivo, vivo_hues, suave, suave_hues = [0]*36, [0]*36, [0]*36, [0]*36, [0]*36
+    colorful = vivos = 0
+    low, high = SUAVE_SATURACAO
     for hue, saturation, value in zip(data[0::3], data[1::3], data[2::3]):
         if saturation > 64 and value > 51:
             colorful += 1
             bins[hue*36//256] += saturation*value
-    top = max(range(36), key=lambda i: bins[i-1]+bins[i]+bins[(i+1)%36])
-    return {'hue':top*10+5, 'colorful':round(colorful/(len(data)//3), 3)}
+        elif low <= saturation <= high and value > 51:
+            suave[hue*36//256] += saturation*value
+            suave_hues[hue*36//256] += saturation*value*hue*360/256
+        if saturation*value//255 > VIVO_CROMA and value > VIVO_BRILHO:
+            vivos += 1
+            vivo[hue*36//256] += value*value
+            vivo_hues[hue*36//256] += value*value*hue*360/256
+    total = max(1, len(data)//3)
+    return dict(bins=bins, vivo=vivo, vivo_hues=vivo_hues, suave=suave, suave_hues=suave_hues,
+                colorful=colorful/total, vivos=vivos/total)
+
+def smooth(bins, i):
+    """Peso de uma faixa somado às duas vizinhas (uma janela de 30°)."""
+    return bins[i-1]+bins[i]+bins[(i+1)%36]
+
+def mean_hue(weights, hue_sums, i):
+    """Tom médio dos pixels na janela de 30° da faixa i (o centro da faixa erra até 15°)."""
+    # Uma vizinha do outro lado de 0°/360° entra com a volta somada (355° vira -5°).
+    if not smooth(weights, i):
+        return i*10+5
+    hues = sum(hue_sums[j%36]+weights[j%36]*(360 if j >= 36 else -360 if j < 0 else 0) for j in (i-1, i, i+1))
+    return round(hues/smooth(weights, i))%360
+
+def hue_distance(a, b):
+    """Distância entre dois tons em graus, dando a volta no círculo."""
+    return min(abs(a-b)%360, 360-abs(a-b)%360)
+
+def image_hue(path):
+    # Matugen picks its most suitable color, not the most present one, which can be
+    # the opposite of what the image looks like. Weight each pixel by how colorful it is.
+    """O tom do auto: o vivo quando ele tem força (o que chama atenção), senão o grupo com mais área."""
+    found = hue_bins(path)
+    auto = auto_candidate(found, candidates_of(found))
+    if auto is None:   # imagem sem cor nenhuma: o mesmo tom de sempre
+        top = max(range(36), key=lambda i: smooth(found['bins'], i))
+        return {'hue':top*10+5, 'colorful':round(found['colorful'], 3), 'source':'grupo'}
+    return {'hue':auto['hue'], 'colorful':round(found['colorful'], 3), 'source':auto['kind']}
+
+def auto_candidate(found, candidates):
+    """O candidato que o auto usa: o vivo com 1% ou mais de pixels vivos, senão o grupo maior."""
+    if found['vivos'] >= VIVO_AUTO:
+        vivid = next((c for c in candidates if c['kind'] == 'vivo'), None)
+        if vivid:
+            return vivid
+    return next((c for c in candidates if c['kind'] == 'grupo'), None)
+
+def image_candidates(path):
+    """Até 4 tons para o destaque: primeiro o do auto (image_hue), depois os outros na ordem do candidates_of."""
+    found = hue_bins(path)
+    candidates = candidates_of(found)
+    auto = auto_candidate(found, candidates)
+    if auto is not None:
+        candidates.remove(auto)
+        candidates.insert(0, auto)
+    return candidates[:CANDIDATE_LIMIT]
+
+def candidates_of(found):
+    """Os tons candidatos do hue_bins, nesta ordem: o grupo maior, o vivo, os outros grupos e os suaves."""
+    bins, vivo, suave = found['bins'], found['vivo'], found['suave']
+    total, total_suave = sum(bins), sum(suave)
+    if not (total or total_suave):
+        return []
+    picked = []   # (tom, tipo, fatia)
+    def far(hue, kinds, gap):
+        """True se o tom está a pelo menos gap graus dos já escolhidos destes tipos."""
+        return all(hue_distance(hue, h) >= gap for h, kind, _ in picked if kind in kinds)
+    order = sorted(range(36), key=lambda i: -smooth(bins, i))   # estável: o primeiro é o grupo maior
+    if total:
+        picked.append((order[0]*10+5, 'grupo', smooth(bins, order[0])/total))
+    if found['vivos'] >= VIVO_MINIMO:
+        top = max(range(36), key=lambda i: smooth(vivo, i))
+        hue = mean_hue(vivo, found['vivo_hues'], top)
+        if far(hue, ('grupo',), VIVO_DISTANCIA):
+            picked.append((hue, 'vivo', smooth(bins, top)/total if total else 0))
+    for i in order[1:] if total else []:
+        if smooth(bins, i)/total >= CANDIDATE_SHARE and far(i*10+5, ('grupo', 'vivo'), CANDIDATE_GAP*10):
+            picked.append((i*10+5, 'grupo', smooth(bins, i)/total))
+    for i in sorted(range(36), key=lambda i: -smooth(suave, i)) if total_suave else []:
+        if smooth(suave, i)/total_suave < CANDIDATE_SHARE:
+            break   # em ordem decrescente: daqui para frente nenhuma tem peso
+        hue = mean_hue(suave, found['suave_hues'], i)
+        if far(hue, ('grupo', 'vivo', 'suave'), CANDIDATE_GAP*10):
+            picked.append((hue, 'suave', smooth(suave, i)/total_suave))
+    return [{'hue':hue, 'kind':kind, 'share':round(share, 2)} for hue, kind, share in picked]
+
+# Saturação do destaque conforme a fração de pixels coloridos: suave numa imagem quase cinza,
+# vivo numa colorida, numa curva contínua entre os dois (sem degrau).
+ACCENT_SUAVE = (.05, .30)   # até 5% de pixels coloridos: saturação 0,30
+ACCENT_VIVO = (.20, .70)    # a partir de 20%: saturação 0,70
+
+def accent_saturation(colorful):
+    """Saturação do destaque para uma imagem com essa fração de pixels coloridos."""
+    (x0, y0), (x1, y1) = ACCENT_SUAVE, ACCENT_VIVO
+    t = min(1, max(0, (colorful-x0)/(x1-x0)))
+    return y0+(y1-y0)*t*t*(3-2*t)
 
 def terminal_accent(palette):
     """A cor de destaque viva (terminal, LW, Waybar, Noctalia) a partir da tonalidade do wallpaper."""
@@ -193,7 +339,7 @@ def terminal_accent(palette):
     elif hue < 25:
         hue = 25
     # A nearly gray image has no real hue to amplify.
-    saturation = .4 if info.get('colorful', 1) < .08 else .7
+    saturation = accent_saturation(info.get('colorful', 1))
     return vivid(hexcolor(colorsys.hls_to_rgb(hue/360, .6, .6)), saturation)
 
 def terminal_colors(palette):
@@ -320,11 +466,74 @@ def set_scheme(value):
     temporary.write_text(value+'\n')
     temporary.replace(STATE/'scheme')
 
+# Intensidade das cores: o limite de saturação das cores do Matugen. Guardada em STATE/intensity,
+# como o esquema; o terminal e a Waybar continuam com contraste de 4,5:1 em qualquer uma.
+INTENSITIES = {'discreta': .23, 'media': .45, 'viva': .70}
+DEFAULT_INTENSITY = 'media'
+
+def intensity():
+    """Intensidade escolhida (discreta, media, viva)."""
+    try:
+        value = (STATE/'intensity').read_text().strip()
+        return value if value in INTENSITIES else DEFAULT_INTENSITY
+    except OSError:
+        return DEFAULT_INTENSITY
+
+def set_intensity(value):
+    """Grava a intensidade escolhida."""
+    if value not in INTENSITIES:
+        raise ValueError('Intensidade desconhecida: '+value)
+    STATE.mkdir(parents=True, exist_ok=True)
+    temporary = STATE/'.intensity.tmp'
+    temporary.write_text(value+'\n')
+    temporary.replace(STATE/'intensity')
+
+# Destaque escolhido por wallpaper: {caminho real: tom em graus}; sem entrada é "auto" (image_hue).
+ACCENTS = 'accents.json'
+
+def accent_choices():
+    """Todas as escolhas de destaque guardadas (vazio se o arquivo faltar ou estiver corrompido)."""
+    try:
+        data = json.loads((STATE/ACCENTS).read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k:int(v)%360 for k, v in data.items() if isinstance(v, (int, float))} if isinstance(data, dict) else {}
+
+def accent_choice(path):
+    """Tom de destaque escolhido para o wallpaper, ou None (auto)."""
+    return accent_choices().get(str(Path(path).resolve()))
+
+def set_accent_choice(path, hue):
+    """Guarda (ou, com None, apaga) o tom de destaque de um wallpaper; escrita atômica."""
+    choices = accent_choices()
+    key = str(Path(path).resolve())
+    if hue is None:
+        choices.pop(key, None)
+    else:
+        choices[key] = int(hue)%360
+    STATE.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=STATE, prefix='.accents-', suffix='.tmp')
+    try:
+        with os.fdopen(handle, 'w') as out:
+            json.dump(choices, out, indent=2, ensure_ascii=False)
+        os.replace(temporary, STATE/ACCENTS)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
 def fingerprint(path):
-    """Identidade de wallpaper+esquema: se não mudou, a paleta em cache é reaproveitada."""
+    """Identidade de wallpaper+esquema+intensidade+destaque: se não mudou, a paleta em cache é reaproveitada."""
     stat = path.stat()
-    # The default keeps its old tag, so palettes made before schemes existed stay cached.
-    tag = 'neutral-v4' if scheme() == SCHEMES[0] else scheme()+'-v4'
+    # Discreta + auto keeps the shortest tag (neutral-v6), like before intensity and choices existed.
+    parts = [scheme()]
+    if intensity() != 'discreta':
+        parts.append(intensity())
+    choice = accent_choice(path)
+    if choice is not None:
+        parts.append(f'hue{choice}')
+    # v6: o auto usa o tom vivo quando ele tem força (gera de novo uma vez).
+    tag = '-'.join(parts)+'-v6'
+    if tag == SCHEMES[0]+'-v6':
+        tag = 'neutral-v6'
     return hashlib.sha256(f'{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{tag}'.encode()).hexdigest()
 
 def generate(path):
@@ -333,25 +542,31 @@ def generate(path):
                    '--dry-run', '--json', 'hex', '--mode', 'dark',
                    '--type', scheme(), '--source-color-index', '0', '--quiet'])
     data = json.loads(raw)['colors']
+    cap = INTENSITIES[intensity()]
     def color(name):
         """Uma cor do Matugen, já com a saturação limitada."""
-        return subdued(data[name]['dark']['color'])
+        return subdued(data[name]['dark']['color'], cap)
     colors = dict(background=color('background'), foreground=color('on_surface'),
                   accent=color('primary'), muted=color('outline'), red=color('error'),
                   green=color('secondary'), yellow=color('tertiary'),
                   blue=color('primary'), magenta=color('tertiary'), cyan=color('secondary'))
     # ANSI hues stay distinguishable, with a subtle bias toward the wallpaper accent.
     for key in ('red', 'green', 'yellow', 'blue', 'magenta', 'cyan'):
-        colors[key] = subdued(mix(FALLBACK[key], colors['accent'], .18), .25)
+        colors[key] = subdued(mix(FALLBACK[key], colors['accent'], .18), cap+.02)
     if ratio(colors['foreground'], colors['background']) < 7:
         colors['foreground'] = '#e5e9df'
     terminal = image_hue(path)
+    # O destaque: o tom escolhido para este wallpaper, ou o do auto (o mais presente).
+    choice = accent_choice(path)
+    terminal.update(auto=terminal['hue'], choice=choice, candidates=image_candidates(path))
+    if choice is not None:
+        terminal['hue'] = choice
     accent = terminal_accent({'colors':colors,'terminal':terminal})
     tints = {'workspace':accent, 'clock':accent, 'cpu':vivid(colors['green']),
              'memory':vivid(colors['yellow']), 'volume':vivid(colors['cyan'])}
     contrast = bar_contrast(path, colors, monitor_size(), tints)
     return dict(colors=colors, terminal=terminal, wallpaper=str(path.resolve()), fingerprint=fingerprint(path),
-                generator=f'matugen 4.2 / {scheme()} / dark', contrast=contrast,
+                generator=f'matugen 4.2 / {scheme()} / {intensity()} / dark', contrast=contrast,
                 created_ns=time.time_ns())
 
 def current_profile():
@@ -667,22 +882,30 @@ def greeter_status():
 REVEAL = ROOT/'gui/reveal'
 
 def reveal(path):
-    # Builds the new wallpaper in ASCII on screen (gui/reveal) and waits, briefly, until the
-    # screen is covered so the swap underneath is unseen. Cosmetic: never fails the change.
-    # Touch STATE/reveal-off to disable it.
-    """Animação ASCII ao trocar de wallpaper (só enfeite; nunca impede a troca)."""
+    # Draws the new wallpaper on screen (gui/reveal: sketch, ink, hatching, color) and waits,
+    # briefly, until the screen is covered so the swap underneath is unseen. The strokes come
+    # from drawing.py (cached per image and monitor size); if that fails the layer still opens,
+    # with color only. Cosmetic: never fails the change. Touch STATE/reveal-off to disable it.
+    """Transição desenho ao trocar de wallpaper (só enfeite; nunca impede a troca)."""
     try:
         if (STATE/'reveal-off').exists() or not os.environ.get('WAYLAND_DISPLAY'):
             return
         target = Path(path).expanduser().resolve()
-        shown = subprocess.run(['noctalia','msg','wallpaper-get'], capture_output=True, text=True, timeout=2).stdout.strip()
-        if shown and Path(shown).expanduser().resolve() == target:
-            return  # duplicate Waypaper event or the same image again
+        # Only animate when Noctalia confirms another image is shown: the same image again
+        # (or a duplicate Waypaper event) and an unknown answer (slow or absent) skip it.
+        if on_screen(target) is not False:
+            return
         ready = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp'))/'rice-reveal.ready'
         ready.unlink(missing_ok=True)
         env = dict(os.environ, RICE_REVEAL_IMAGE=str(target), RICE_REVEAL_READY=str(ready))
-        # The GUI runs on the software renderer and its children inherit it; the reveal is a
-        # GPU shader and draws nothing there, leaving only the black cover.
+        try:
+            from theme import drawing
+            drawn = drawing.prepare(target, monitor_size())
+            env.update(RICE_REVEAL_STROKES=drawn['strokes'], RICE_REVEAL_FLAT=drawn['flat'], RICE_REVEAL_MASK=drawn['mask'])
+        except Exception:
+            pass  # no strokes: the layer shows the color stages only
+        # The GUI runs on the software renderer and its children inherit it; the reveal needs the
+        # GPU (MultiEffect) and would only fade the picture in there.
         env.pop('QT_QUICK_BACKEND', None)
         subprocess.Popen(['qs','-n','-p',str(REVEAL)], env=env, stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -703,8 +926,13 @@ def wallpaper_hook(path=None, wait=True):
         chosen = latest or (Path(path).expanduser() if path else None)
         if chosen is None:
             raise ValueError('O Waypaper não tem seleção legível')
+        # A video or any non-image (picked in the Waypaper window too) stops here, before the
+        # screen changes: Noctalia would show black.
+        chosen = image_file(chosen)
         reveal(chosen)
-        set_wallpaper(chosen)
+        # Asking Noctalia for the image it already shows replays its own transition: skip it.
+        if on_screen(chosen) is not True:
+            set_wallpaper(chosen)
         result = regenerate(chosen)
         # Duplicate Waypaper events land here as 'cached'; nothing new to send.
         if result != 'cached':

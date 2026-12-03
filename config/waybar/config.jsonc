@@ -16,8 +16,10 @@
     "custom/ram",
     "custom/gpu",
     "pulseaudio",
+    "custom/agenda",
     "clock"
   ],
+  "custom/agenda": { "exec": "~/.local/share/lw-agenda/bin/python ~/.local/bin/lw-agenda", "return-type": "json", "interval": 60, "on-click": "xdg-open https://calendar.google.com" },
   // Workspaces como [ 1 ] [ 2 ]...; clique troca.
   "hyprland/workspaces": {
     "format": "[ {id} ]",

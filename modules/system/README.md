@@ -2,7 +2,7 @@
 
 A base do LW: wallpaper, cores, atalhos, perfil, tela de bloqueio, tela de login, backups e diagnóstico. É o único módulo que não dá para desligar.
 
-Abre com `Super+BackSpace` ou `lw gui`.
+Abre com `Super+BackSpace` ou `lw gui`. A troca rápida de wallpaper por cor abre com `Super+W`, sem o LW.
 
 ![SISTEMA: wallpapers](../../docs/prints/sistema-wallpapers.png)
 
@@ -16,9 +16,25 @@ Na barra lateral fica o ATUAL (wallpaper, cores e perfil de agora), que some qua
 
 ### WALLPAPERS
 
-A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato. Aplicar troca a imagem e gera as cores novas.
+A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato. Aplicar troca a imagem e gera as cores novas. Na troca, a imagem nova é desenhada na tela em uns 5 s (rascunho, tinta, hachura e cor), sem prender nada: os cliques passam. Para desligar a animação: `touch ~/.local/state/rice-minimal/theme/reveal-off`. Vídeo (`.mp4` e afins) é recusado com erro: o wallpaper precisa ser imagem.
+
+O painel à direita mostra, para a imagem selecionada, a PALETA QUE VAI SAIR (7 amostras e o destaque de agora → o novo, ou "é a paleta que já está na tela") e as CORES DO TERMINAL, com uma mini Waybar e um mini terminal pintados com elas. Ao andar na grade, a prévia é pedida 300 ms depois de parar (`lw wallpaper preview`), cancelando a que ainda estava rodando; enquanto calcula, aparece "calculando…" e a amostra anterior fica esmaecida. Nada é aplicado.
+
+Em DESTAQUE, chips escolhem o tom de destaque da imagem: `auto` (o tom vivo quando a imagem tem pelo menos 1% de pixels vivos, senão o com mais área colorida) ou um dos candidatos da prévia (`grupo` são os maiores grupos de cor, `vivo` são as luzes e o que salta aos olhos, `suave` são cores apagadas de uma foto quase cinza), cada um com a amostra da cor que vai sair. A escolha fica guardada para aquele wallpaper e vale quando ele for aplicado.
+
+Segurar `espaço` espia: a imagem selecionada ocupa a janela inteira do LW, com "espiando NOME · solte para voltar" embaixo. Soltar volta. Nada é aplicado, o wallpaper de verdade não muda e nenhum comando roda.
+
+**Exemplo:** os lobos (vm63pp) quase não têm cor viva e o auto dá laranja. Prefiro o verde-amarelado do fundo: clico no chip `grupo` de 65° e aplico.
 
 **Exemplo:** quero um wallpaper escuro e só os meus favoritos. Aperto `F` para filtrar os favoritos, ando com as setas, `Enter` aplica. Achei um bom fora dos favoritos? `f` marca.
+
+**Exemplo:** a miniatura engana e não sei se a imagem fica boa na tela. Seguro `espaço`, vejo ela grande, solto e sigo andando.
+
+### TROCA RÁPIDA (Super+W, fora do LW)
+
+Uma camada sobre a tela inteira, sem abrir o LW, com os wallpapers separados pela cor do destaque: vermelho, laranja, amarelo, verde, ciano, azul, roxo, rosa e neutro (menos de 5% de pixels coloridos, a não ser que o auto seja o tom vivo, como luzes numa imagem escura). O tom é o mesmo da prévia, com o destaque escolhido em DESTAQUE quando houver. `↑`/`↓` troca de cor (só as que têm wallpaper, com a contagem), `←`/`→` anda nas miniaturas e a imagem aparece na tela inteira enquanto você anda, sem aplicar nada. `Enter` aplica com o desenho e as cores novas; `Esc` (ou `Super+W` de novo) fecha sem mudar nada. Segue a paleta de agora.
+
+**Exemplo:** quero algo azul. `Super+W`, `↓` até azul, `→` até a que gostei, `Enter`.
 
 ### ATALHOS
 
@@ -34,7 +50,7 @@ Os dois perfis de aparência, mostrando só o que muda entre eles: **Minimal** (
 
 ### PALETA
 
-As cores de agora (base, ANSI do terminal e as da Waybar), uma prévia da Waybar e do Kitty, e a paleta anterior. Os botões de SCHEME geram as cores de novo com outro estilo do Matugen (neutral, tonal-spot, vibrant, expressive).
+As cores de agora (base, ANSI do terminal e as da Waybar), uma prévia da Waybar e do Kitty, e a paleta anterior. Os botões de SCHEME geram as cores de novo com outro estilo do Matugen (neutral, tonal-spot, vibrant, expressive). Embaixo, INTENSIDADE limita a saturação: discreta, média (o padrão) ou viva; o texto do terminal e da Waybar continua legível (4,5:1) em todas.
 
 **Exemplo:** as cores ficaram apagadas demais. Clico em `vibrant`. Piorou? `r` (VOLTAR À ANTERIOR, pede um segundo clique) volta. Clicar numa cor copia o hex.
 
@@ -71,7 +87,8 @@ Compara o tema que está na tela de login com o tema atual, envia na hora e liga
 | `1`…`8` | SISTEMA | escolhe a tela |
 | `Ctrl+J` | no LW | esconde sem fechar |
 | `q` / `Esc` | no LW | fecha |
-| setas, `Enter` | WALLPAPERS | anda, aplica |
+| setas, `Enter` | WALLPAPERS | anda (e mostra a prévia), aplica |
+| `espaço` (segurar) | WALLPAPERS | espia a imagem na janela inteira; soltar volta |
 | `f` / `F` / `/` | WALLPAPERS | favorita, filtra favoritos, busca |
 | `r` / `Enter` / `Del` / `/` | ATALHOS | grava combinação, edita, apaga, busca |
 | `←`/`→`, `Enter`, `r` | PERFIS | escolhe, aplica, volta o anterior |
@@ -80,6 +97,8 @@ Compara o tema que está na tela de login com o tema atual, envia na hora e liga
 | `y` / `/` | BACKUPS | copia o comando, busca |
 | `←`/`→`, `t` | BLOQUEIO | escurecimento, teste real |
 | `s` / `a` | LOGIN | envia, liga/desliga o automático |
+| `Super+W` | qualquer lugar | troca rápida por cor (de novo, fecha) |
+| `↑`/`↓`, `←`/`→`, `Enter`, `Esc` | TROCA RÁPIDA | cor, wallpaper, aplica, fecha sem mudar |
 | `Super+Ctrl+Alt+W` | qualquer lugar | Waypaper (outro jeito de trocar o wallpaper) |
 | `Super+Ctrl+Alt+S` | qualquer lugar | `supers`, os atalhos no terminal |
 | `Super+Ctrl+N` | qualquer lugar | liga/desliga o não perturbe das notificações (aviso de 2 s com o novo estado) |
@@ -110,20 +129,82 @@ lw wallpaper list --json
 lw wallpaper apply ~/Imagens/Wallpapers/noite.png
 ```
 
-Paleta: ver, gerar de novo com outro estilo, voltar a anterior.
+Prévia: o que aplicar a imagem faria com as cores, sem aplicar nada. Devolve as 7 amostras da paleta (as mesmas que o LW e o Noctalia recebem), as 7 cores do terminal, as cores de cada módulo da Waybar, o destaque de agora e o novo e se é a paleta que já está na tela (`same`). O Matugen roda uma vez por imagem e esquema; depois vem de `~/.cache/rice-minimal/preview/`. Também deixa o desenho da transição pronto. Se ele falhar, a prévia sai igual, com um aviso.
+
+```sh
+lw wallpaper preview ~/Imagens/Wallpapers/noite.png --json
+```
+
+```json
+{"ok": true, "action": "wallpaper", "data": {"same": false, "cached": false, "seconds": 0.39,
+ "swatches": [{"name": "fundo", "color": "#141314"}, …, {"name": "terciário", "color": "#86eae0"}],
+ "terminal": {"red": "#fc7e7e", "green": "#b1ea86", …, "accent": "#cf9bd4"},
+ "bar": {"clock": "#cf9bd4", "cpu": "#b1ea86", …}, "accent": {"current": "#eaaf86", "new": "#cf9bd4"},
+ "accents": [{"hue": 72, "kind": "vivo", "share": 0.27, "color": "#d6ea86"},
+             {"hue": 25, "kind": "grupo", "share": 0.59, "color": "#eaaf86"}], "accent_choice": null,
+ "drawing": {"count": 338, "cached": true, …}}, "warnings": []}
+```
+
+Grupos por cor (a TROCA RÁPIDA usa): cada wallpaper com o tom da prévia (`hue`), a origem (`vivo`, `grupo`, `suave`, ou `escolhido` para um tom guardado que não é candidato) e o grupo. Cria as miniaturas que faltam. A análise de cor é feita na imagem original uma vez e fica em `~/.cache/rice-minimal/groups/`, pelo nome da miniatura; a escolha de destaque é lida na hora. `groups` só traz as cores que têm wallpaper.
+
+```sh
+lw wallpaper groups --json
+```
+
+```json
+{"ok": true, "action": "wallpaper", "data": {"accent": "#eaaf86", "current": "…/noite.png",
+ "groups": [{"id": "laranja", "name": "laranja", "color": "#e8924a", "count": 13}, …],
+ "images": [{"path": "…/noite.png", "name": "noite.png", "thumb": "…/thumbs/….jpg", "hue": 25,
+             "source": "grupo", "colorful": 0.41, "chosen": false, "group": "laranja", "active": true}, …]},
+ "warnings": []}
+```
+
+Abre a troca rápida (o que o `Super+W` chama); com ela aberta, fecha:
+
+```sh
+lw wallpaper quick
+```
+
+Destaque de um wallpaper: um tom em graus (de `accents`) ou `auto`. Só guarda; vale no próximo apply e na próxima prévia.
+
+```sh
+lw wallpaper accent ~/Imagens/Wallpapers/noite.png --hue 73
+```
+
+```sh
+lw wallpaper accent ~/Imagens/Wallpapers/noite.png --hue auto
+```
+
+Traços da transição desenho: calcula uma vez por imagem e tamanho de monitor (em menos de 1 s) e guarda em `~/.cache/rice-minimal/drawing/<hash>/` (`strokes.json`, `flat.png`, `mask.png`); a segunda chamada vem do cache.
+
+```sh
+lw wallpaper drawing ~/Imagens/Wallpapers/noite.png --json
+```
+
+```json
+{"ok": true, "action": "wallpaper", "data": {"dir": "…/drawing/5732…", "strokes": "…/strokes.json",
+ "flat": "…/flat.png", "mask": "…/mask.png", "count": 378, "hatch": 408, "cached": false,
+ "size": [1920, 1080], "seconds": 0.191}, "warnings": []}
+```
+
+Paleta: ver, gerar de novo com outro estilo ou intensidade, voltar a anterior (com o esquema e a intensidade dela).
 
 ```sh
 lw palette show --json
 ```
 
 ```json
-{"ok": true, "action": "palette show", "data": {"generation": "current", "scheme": "neutral",
+{"ok": true, "action": "palette show", "data": {"generation": "current", "scheme": "neutral", "intensity": "media",
  "colors": {"background": "#111612", "foreground": "#d9dfd5", "accent": "#a6b898", …},
  "previous": null, "can_restore": false}, "warnings": []}
 ```
 
 ```sh
 lw palette regenerate --scheme vibrant
+```
+
+```sh
+lw palette regenerate --intensity viva
 ```
 
 ```sh
