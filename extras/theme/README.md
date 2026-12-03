@@ -94,10 +94,10 @@ O texto do terminal é a exceção à paleta discreta: as cores ANSI do Kitty, o
 
 ### Destaque escolhível
 
-O destaque (terminal, LW, Waybar, Noctalia) vem de um tom da imagem, não da escolha do Matugen. No **auto** (o padrão) é o tom com mais área colorida. Isso erra quando o que chama atenção é pequeno, como um quimono verde forte num fundo marrom. Por isso a prévia oferece até 4 tons candidatos, nesta ordem:
+O destaque (terminal, LW, Waybar, Noctalia) vem de um tom da imagem, não da escolha do Matugen. No **auto** (o padrão), quando a imagem tem pelo menos 1% de pixels vivos e claros, é o tom deles, o que chama atenção (o quimono verde num fundo marrom, as luzes douradas). Senão, é o tom com mais área colorida. Um vivo no vermelho vira laranja, como qualquer destaque perto do vermelho. A prévia oferece até 4 tons candidatos, o do auto primeiro:
 
-- `grupo`: os maiores grupos de cor (o primeiro é sempre o do auto);
-- `vivo`: o tom dos pixels vivos **e** claros ao mesmo tempo (as luzes, o que salta aos olhos), com o tom médio desses pixels pesado pelo brilho. Aparece sempre que estiver a 12° ou mais do auto (luzes douradas num fundo laranja);
+- `grupo`: os maiores grupos de cor por área;
+- `vivo`: o tom dos pixels vivos **e** claros ao mesmo tempo (as luzes, o que salta aos olhos), com o tom médio desses pixels pesado pelo brilho. Aparece sempre que estiver a 12° ou mais do grupo maior (luzes douradas num fundo laranja);
 - `suave`: uma segunda passada só com a saturação baixa (12% a 25%), que pega cores apagadas de uma foto quase cinza, como um jeans azul.
 
 Fora o vivo, cada candidato fica a pelo menos 40° de todos os outros.

@@ -20,9 +20,9 @@ A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato
 
 O painel à direita mostra, para a imagem selecionada, a PALETA QUE VAI SAIR (7 amostras e o destaque de agora → o novo, ou "é a paleta que já está na tela") e as CORES DO TERMINAL, com uma mini Waybar e um mini terminal pintados com elas. Ao andar na grade, a prévia é pedida 300 ms depois de parar (`lw wallpaper preview`), cancelando a que ainda estava rodando; enquanto calcula, aparece "calculando…" e a amostra anterior fica esmaecida. Nada é aplicado.
 
-Em DESTAQUE, chips escolhem o tom de destaque da imagem: `auto` (o tom com mais área colorida) ou um dos candidatos da prévia (`grupo` são os maiores grupos de cor, `vivo` são as luzes e o que salta aos olhos, `suave` são cores apagadas de uma foto quase cinza), cada um com a amostra da cor que vai sair. A escolha fica guardada para aquele wallpaper e vale quando ele for aplicado.
+Em DESTAQUE, chips escolhem o tom de destaque da imagem: `auto` (o tom vivo quando a imagem tem pelo menos 1% de pixels vivos, senão o com mais área colorida) ou um dos candidatos da prévia (`grupo` são os maiores grupos de cor, `vivo` são as luzes e o que salta aos olhos, `suave` são cores apagadas de uma foto quase cinza), cada um com a amostra da cor que vai sair. A escolha fica guardada para aquele wallpaper e vale quando ele for aplicado.
 
-**Exemplo:** o wallpaper tem um quimono verde forte, mas o auto dá laranja. Clico no chip `vivo` (verde) e aplico.
+**Exemplo:** os lobos (vm63pp) quase não têm cor viva e o auto dá laranja. Prefiro o verde-amarelado do fundo: clico no chip `grupo` de 65° e aplico.
 
 **Exemplo:** quero um wallpaper escuro e só os meus favoritos. Aperto `F` para filtrar os favoritos, ando com as setas, `Enter` aplica. Achei um bom fora dos favoritos? `f` marca.
 
@@ -127,8 +127,8 @@ lw wallpaper preview ~/Imagens/Wallpapers/noite.png --json
  "swatches": [{"name": "fundo", "color": "#141314"}, …, {"name": "terciário", "color": "#86eae0"}],
  "terminal": {"red": "#fc7e7e", "green": "#b1ea86", …, "accent": "#cf9bd4"},
  "bar": {"clock": "#cf9bd4", "cpu": "#b1ea86", …}, "accent": {"current": "#eaaf86", "new": "#cf9bd4"},
- "accents": [{"hue": 25, "kind": "grupo", "share": 0.59, "color": "#eaaf86"},
-             {"hue": 72, "kind": "vivo", "share": 0.27, "color": "#d6ea86"}], "accent_choice": null,
+ "accents": [{"hue": 72, "kind": "vivo", "share": 0.27, "color": "#d6ea86"},
+             {"hue": 25, "kind": "grupo", "share": 0.59, "color": "#eaaf86"}], "accent_choice": null,
  "drawing": {"count": 338, "cached": true, …}}, "warnings": []}
 ```
 

@@ -436,7 +436,7 @@ class Palette(Envelope):
         image = self.state/'a.png'
         image.write_bytes(b'x')
         stat = image.stat()
-        old = hashlib.sha256(f'{image.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:neutral-v5'.encode()).hexdigest()
+        old = hashlib.sha256(f'{image.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:neutral-v6'.encode()).hexdigest()
         # Discreta + auto + neutral: a tag mais curta (a de antes da intensidade, com a versão do algoritmo).
         theme.set_intensity('discreta')
         self.assertEqual(theme.fingerprint(image),old)

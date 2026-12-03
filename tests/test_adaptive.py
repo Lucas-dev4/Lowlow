@@ -246,7 +246,10 @@ outline = "#888888"
         picture.paste((120,220,40),(150,60,180,90))             # e um verde forte pequeno
         picture.save(image)
         found = theme.image_candidates(image)
-        self.assertEqual(found[0],{'hue':theme.image_hue(image)['hue'],'kind':'grupo','share':found[0]['share']})
+        # O verde é 4,5% da imagem, acima do limiar: ele é o auto e vem primeiro.
+        auto = theme.image_hue(image)
+        self.assertEqual(auto['source'],'vivo')
+        self.assertEqual(found[0],{'hue':auto['hue'],'kind':'vivo','share':found[0]['share']})
         self.assertLessEqual(len(found),theme.CANDIDATE_LIMIT)
         hues = [c['hue'] for c in found]
         for i,a in enumerate(hues):
@@ -263,18 +266,24 @@ outline = "#888888"
         Image.new('RGB',(50,50),(128,128,128)).save(image)
         self.assertEqual(theme.image_candidates(image),[])
 
-    def test_real_wallpapers_keep_auto_and_offer_the_green_kimono(self):
-        # As duas imagens do problema: mesmo tom no auto (o de hoje) e o quimono verde como candidato.
+    def test_real_wallpapers_auto_follows_the_strong_vivid_tone(self):
+        # qzv6rd (quimono, 1,85% vivos) e vmjegm (luzes, 8,6%): o auto é o vivo. vm63pp (0,03%) e
+        # xek3ll (0,02%): o auto continua o grupo maior, 25°; na xek3ll, suave.
         folder = Path.home()/'Imagens/Wallpapers'
-        kimono, wolves = folder/'wallhaven-qzv6rd_1920x1080.png', folder/'wallhaven-vm63pp_1920x1080.png'
-        if not (kimono.is_file() and wolves.is_file()):
-            self.skipTest('wallpapers wallhaven-qzv6rd e wallhaven-vm63pp não estão em ~/Imagens/Wallpapers')
-        for image in (kimono, wolves):
-            self.assertEqual(theme.image_hue(image)['hue'],25)
-            self.assertEqual(theme.image_candidates(image)[0]['hue'],25)
-        vivid = [c for c in theme.image_candidates(kimono) if c['kind'] == 'vivo']
-        self.assertEqual(len(vivid),1)
-        self.assertTrue(60 <= vivid[0]['hue'] <= 150,vivid)
+        kimono, lights = folder/'wallhaven-qzv6rd_1920x1080.png', folder/'wallhaven-vmjegm_1920x1080.png'
+        wolves, gray = folder/'wallhaven-vm63pp_1920x1080.png', folder/'wallhaven-xek3ll.jpg'
+        if not all(p.is_file() for p in (kimono, lights, wolves, gray)):
+            self.skipTest('wallpapers qzv6rd, vmjegm, vm63pp e xek3ll não estão todos em ~/Imagens/Wallpapers')
+        for image,low,high in ((kimono,60,150),(lights,35,50)):
+            auto = theme.image_hue(image)
+            self.assertEqual(auto['source'],'vivo',image)
+            self.assertTrue(low <= auto['hue'] <= high,(image,auto))
+            self.assertEqual(theme.image_candidates(image)[0]['hue'],auto['hue'])
+        for image in (wolves, gray):
+            auto = theme.image_hue(image)
+            self.assertEqual((auto['hue'],auto['source']),(25,'grupo'),image)
+        accent = theme.terminal_accent({'colors':theme.FALLBACK,'terminal':theme.image_hue(gray)})
+        self.assertLessEqual(theme.colorsys.rgb_to_hls(*theme.rgb(accent))[2],.46,accent)
 
     def test_vivid_light_close_to_auto_is_still_offered(self):
         # Luzes douradas num fundo laranja escuro: o vivo fica a ~20° do auto e não some pelos 40°.
@@ -284,12 +293,28 @@ outline = "#888888"
         picture.paste((255,210,60),(20,20,40,40))               # luzes douradas pequenas (2%)
         picture.save(image)
         found = theme.image_candidates(image)
-        auto = theme.image_hue(image)['hue']
+        area = next(c['hue'] for c in found if c['kind'] == 'grupo')
         vivid = [c for c in found if c['kind'] == 'vivo']
         self.assertEqual(len(vivid),1,found)
-        self.assertGreaterEqual(theme.hue_distance(vivid[0]['hue'],auto),theme.VIVO_DISTANCIA)
-        self.assertLess(theme.hue_distance(vivid[0]['hue'],auto),40)
+        self.assertGreaterEqual(theme.hue_distance(vivid[0]['hue'],area),theme.VIVO_DISTANCIA)
+        self.assertLess(theme.hue_distance(vivid[0]['hue'],area),40)
         self.assertLess(abs(vivid[0]['hue']-46),6)
+
+    def test_weak_vivid_tone_is_offered_but_auto_keeps_the_area(self):
+        # Abaixo de 1% de pixels vivos o vivo é só candidato; o auto fica no grupo maior.
+        from PIL import Image
+        image = self.state/'fraco.png'
+        picture = Image.new('RGB',(200,100),(40,60,120))        # azul escuro (colorido, não vivo)
+        picture.paste((120,220,40),(20,20,35,30))               # um verde forte de 0,75%
+        picture.save(image)
+        found = theme.hue_bins(image)
+        self.assertTrue(theme.VIVO_MINIMO <= found['vivos'] < theme.VIVO_AUTO,found['vivos'])
+        auto = theme.image_hue(image)
+        self.assertEqual(auto['source'],'grupo')
+        self.assertLess(theme.hue_distance(auto['hue'],225),15)
+        candidates = theme.image_candidates(image)
+        self.assertEqual((candidates[0]['hue'],candidates[0]['kind']),(auto['hue'],'grupo'))
+        self.assertTrue(any(c['kind'] == 'vivo' and theme.hue_distance(c['hue'],93) < 8 for c in candidates),candidates)
 
     def test_soft_pass_finds_faint_colors_in_a_nearly_gray_image(self):
         # Foto quase cinza: um pouco de cáqui (colorido) e um azul apagado (jeans) que só a passada suave vê.

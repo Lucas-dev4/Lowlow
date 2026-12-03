@@ -201,11 +201,15 @@ def vivid(color, saturation=.7, lightness=.72):
 #   com o tom médio pesado pelo brilho²;
 # - "suave": uma segunda passada só com a saturação baixa (12% a 25%), que pega o jeans azul
 #   de uma foto quase cinza.
-# O vivo só precisa de 12° do auto; os outros ficam a 40° de todos os já escolhidos.
+# O vivo só precisa de 12° do grupo maior; os outros ficam a 40° de todos os já escolhidos.
+# O auto é o vivo quando ele tem força (1% ou mais de pixels vivos); senão, o grupo maior.
 VIVO_CROMA = 90
 VIVO_BRILHO = 140
-VIVO_MINIMO = .005        # o vivo precisa de 0,5% dos pixels
-VIVO_DISTANCIA = 12       # e de 12° de distância do auto
+VIVO_MINIMO = .005        # o vivo precisa de 0,5% dos pixels para ser candidato
+VIVO_DISTANCIA = 12       # e de 12° de distância do grupo maior
+# Medido em 52 wallpapers: qzv6rd (quimono) tem 1,85% de vivos e vmjegm (luzes) 8,6%;
+# vm63pp e xek3ll, 0,03% e 0,02%. 1% separa com folga dos dois lados.
+VIVO_AUTO = .01
 SUAVE_SATURACAO = (31, 64)
 CANDIDATE_GAP = 4         # faixas de 10°: grupos e suaves ficam a pelo menos 40° dos outros
 CANDIDATE_SHARE = .10     # um grupo (ou suave) precisa de 10% do peso da sua passada para entrar
@@ -256,14 +260,34 @@ def hue_distance(a, b):
 def image_hue(path):
     # Matugen picks its most suitable color, not the most present one, which can be
     # the opposite of what the image looks like. Weight each pixel by how colorful it is.
-    """Tonalidade dominante da imagem, dando mais peso aos pixels mais coloridos."""
+    """O tom do auto: o vivo quando ele tem força (o que chama atenção), senão o grupo com mais área."""
     found = hue_bins(path)
-    top = max(range(36), key=lambda i: smooth(found['bins'], i))
-    return {'hue':top*10+5, 'colorful':round(found['colorful'], 3)}
+    auto = auto_candidate(found, candidates_of(found))
+    if auto is None:   # imagem sem cor nenhuma: o mesmo tom de sempre
+        top = max(range(36), key=lambda i: smooth(found['bins'], i))
+        return {'hue':top*10+5, 'colorful':round(found['colorful'], 3), 'source':'grupo'}
+    return {'hue':auto['hue'], 'colorful':round(found['colorful'], 3), 'source':auto['kind']}
+
+def auto_candidate(found, candidates):
+    """O candidato que o auto usa: o vivo com 1% ou mais de pixels vivos, senão o grupo maior."""
+    if found['vivos'] >= VIVO_AUTO:
+        vivid = next((c for c in candidates if c['kind'] == 'vivo'), None)
+        if vivid:
+            return vivid
+    return next((c for c in candidates if c['kind'] == 'grupo'), None)
 
 def image_candidates(path):
-    """Até 4 tons para o destaque, nesta ordem: o do auto (image_hue), o vivo, os grupos e os suaves."""
+    """Até 4 tons para o destaque: primeiro o do auto (image_hue), depois os outros na ordem do candidates_of."""
     found = hue_bins(path)
+    candidates = candidates_of(found)
+    auto = auto_candidate(found, candidates)
+    if auto is not None:
+        candidates.remove(auto)
+        candidates.insert(0, auto)
+    return candidates[:CANDIDATE_LIMIT]
+
+def candidates_of(found):
+    """Os tons candidatos do hue_bins, nesta ordem: o grupo maior, o vivo, os outros grupos e os suaves."""
     bins, vivo, suave = found['bins'], found['vivo'], found['suave']
     total, total_suave = sum(bins), sum(suave)
     if not (total or total_suave):
@@ -272,7 +296,7 @@ def image_candidates(path):
     def far(hue, kinds, gap):
         """True se o tom está a pelo menos gap graus dos já escolhidos destes tipos."""
         return all(hue_distance(hue, h) >= gap for h, kind, _ in picked if kind in kinds)
-    order = sorted(range(36), key=lambda i: -smooth(bins, i))   # estável: o primeiro é o do image_hue
+    order = sorted(range(36), key=lambda i: -smooth(bins, i))   # estável: o primeiro é o grupo maior
     if total:
         picked.append((order[0]*10+5, 'grupo', smooth(bins, order[0])/total))
     if found['vivos'] >= VIVO_MINIMO:
@@ -289,7 +313,7 @@ def image_candidates(path):
         hue = mean_hue(suave, found['suave_hues'], i)
         if far(hue, ('grupo', 'vivo', 'suave'), CANDIDATE_GAP*10):
             picked.append((hue, 'suave', smooth(suave, i)/total_suave))
-    return [{'hue':hue, 'kind':kind, 'share':round(share, 2)} for hue, kind, share in picked[:CANDIDATE_LIMIT]]
+    return [{'hue':hue, 'kind':kind, 'share':round(share, 2)} for hue, kind, share in picked]
 
 # Saturação do destaque conforme a fração de pixels coloridos: suave numa imagem quase cinza,
 # vivo numa colorida, numa curva contínua entre os dois (sem degrau).
@@ -499,17 +523,17 @@ def set_accent_choice(path, hue):
 def fingerprint(path):
     """Identidade de wallpaper+esquema+intensidade+destaque: se não mudou, a paleta em cache é reaproveitada."""
     stat = path.stat()
-    # Discreta + auto keeps the shortest tag (neutral-v5), like before intensity and choices existed.
+    # Discreta + auto keeps the shortest tag (neutral-v6), like before intensity and choices existed.
     parts = [scheme()]
     if intensity() != 'discreta':
         parts.append(intensity())
     choice = accent_choice(path)
     if choice is not None:
         parts.append(f'hue{choice}')
-    # v5: destaque suave em imagem pouco colorida e candidatos vivo/suave (gera de novo uma vez).
-    tag = '-'.join(parts)+'-v5'
-    if tag == SCHEMES[0]+'-v5':
-        tag = 'neutral-v5'
+    # v6: o auto usa o tom vivo quando ele tem força (gera de novo uma vez).
+    tag = '-'.join(parts)+'-v6'
+    if tag == SCHEMES[0]+'-v6':
+        tag = 'neutral-v6'
     return hashlib.sha256(f'{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{tag}'.encode()).hexdigest()
 
 def generate(path):
