@@ -55,6 +55,8 @@ def command(url, root, playlist=False):
     return [
         'yt-dlp', '--ignore-config', '--newline', '--no-colors', '--quiet', '--progress', '--no-simulate',
         '--yes-playlist' if playlist else '--no-playlist', '--ignore-errors',
+        # Nomes aceitos no Android (: | * ? " < > \ viram a versão de largura total) para sincronizar com o celular.
+        '--windows-filenames',
         '-x', '--audio-format', 'mp3', '--audio-quality', '0',
         '--embed-metadata', '--embed-thumbnail', '--convert-thumbnails', 'jpg',
         '--ppa', f'ThumbnailsConvertor+ffmpeg_o:-c:v mjpeg -vf {SQUARE}',
