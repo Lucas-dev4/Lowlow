@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import signal
 import tempfile
-from theme import drawing, theme, profiles
+from theme import drawing, theme, profiles, video
 import backups
 import lockscreen
 import notifications
@@ -66,21 +66,28 @@ def uninterruptible():
 
 
 def thumb_path(path):
-    """Caminho da miniatura de uma imagem no cache (o nome muda se a imagem mudar)."""
+    """Caminho da miniatura de uma imagem no cache (o nome muda se a imagem mudar).
+
+    Num vídeo a miniatura é o quadro da paleta: o nome muda também quando o quadro escolhido muda."""
     info=path.stat()
     key=f'{path.resolve()}|{info.st_size}|{info.st_mtime_ns}|{THUMB_SIZE}'
+    if path.suffix.lower() in video.EXTENSIONS or path.suffix.lower()=='.gif':
+        choice=theme.frame_choice(path)
+        if choice is not None or video.is_video(path):
+            key+=f'|frame:{"auto" if choice is None else choice}'
     return THUMBS/(hashlib.sha256(key.encode()).hexdigest()[:32]+'.jpg')
 
 
 def make_thumb(path):
-    """Cria a miniatura JPEG (400 px) de um wallpaper."""
+    """Cria a miniatura JPEG (400 px) de um wallpaper (de um vídeo, a partir do quadro da paleta)."""
     from PIL import Image
     target=thumb_path(path)
+    source=theme.palette_image(path)
     THUMBS.mkdir(parents=True,exist_ok=True)
     handle,temporary=tempfile.mkstemp(dir=THUMBS,suffix='.tmp')
     os.close(handle)
     try:
-        with Image.open(path) as image:
+        with Image.open(source) as image:
             image.draft('RGB',(THUMB_SIZE*2,THUMB_SIZE*2))
             image.thumbnail((THUMB_SIZE,THUMB_SIZE))
             image.convert('RGB').save(temporary,'JPEG',quality=82)
@@ -101,16 +108,27 @@ def image_size(path):
         return None
 
 
+def video_info(path):
+    """Tipo, tamanho, duração e quadro da paleta de um vídeo (None nos campos se ele não abrir)."""
+    try:
+        info=video.probe(path)
+    except (ValueError,RuntimeError):
+        return {'type':'video','size':None,'duration':None,'frame':None}
+    return {'type':'video','size':[info['width'],info['height']],'duration':info['duration'],
+            'frame':video.seconds(theme.frame_choice(path),info['duration'])}
+
+
 def wallpaper_list():
-    """Todos os wallpapers com miniatura, tamanho e qual está ativo (tela Wallpapers)."""
+    """Todos os wallpapers (imagens e vídeos) com miniatura, tamanho e qual está ativo (tela Wallpapers)."""
     current=theme.current_wallpaper()
     resolved=current.resolve() if current else None
     images=[]
-    for path in theme.images():
+    for path in theme.wallpapers():
         thumb=thumb_path(path)
-        images.append({'path':str(path),'name':path.name,'active':path.resolve()==resolved,
-                       'thumb':str(thumb) if thumb.exists() else None,
-                       'bytes':path.stat().st_size,'size':image_size(path)})
+        entry={'path':str(path),'name':path.name,'active':path.resolve()==resolved,
+               'thumb':str(thumb) if thumb.exists() else None,'bytes':path.stat().st_size}
+        entry.update(video_info(path) if video.is_video(path) else {'type':'image','size':image_size(path)})
+        images.append(entry)
     return {'folder':str(theme.library()[0]),'current':str(current) if current else None,'images':images}
 
 
@@ -124,7 +142,7 @@ def wallpaper_thumbs():
         except Exception as exc:
             return {'path':str(path),'error':str(exc)}
     from concurrent.futures import ThreadPoolExecutor  # only this command needs it
-    missing=[p for p in theme.images() if not thumb_path(p).exists()]
+    missing=[p for p in theme.wallpapers() if not thumb_path(p).exists()]
     with ThreadPoolExecutor(4) as pool:
         for line in pool.map(build,missing):
             print(json.dumps(line,ensure_ascii=False),flush=True)
@@ -143,13 +161,15 @@ def image_colors(path):
     """A análise de cor de uma imagem (tom do auto, candidatos, fração colorida), com cache.
 
     Calcula na imagem original, como a prévia (a miniatura erra o tom em algumas imagens); o cache
-    tem o nome da miniatura (caminho, tamanho e mtime), em GROUPS/<nome>.json, escrito de forma atômica."""
+    tem o nome da miniatura (caminho, tamanho e mtime), em GROUPS/<nome>.json, escrito de forma atômica.
+    Num vídeo a análise é a do quadro da paleta (o nome da miniatura já muda com o quadro)."""
     target=GROUPS/(thumb_path(path).stem+'.json')
     try:
         return json.loads(target.read_text())
     except (OSError,ValueError):
         pass
-    data={**theme.image_hue(path),'candidates':theme.image_candidates(path)}
+    source=theme.palette_image(path)
+    data={**theme.image_hue(source),'candidates':theme.image_candidates(source)}
     GROUPS.mkdir(parents=True,exist_ok=True)
     handle,temporary=tempfile.mkstemp(dir=GROUPS,suffix='.tmp')
     try:
@@ -222,8 +242,8 @@ def wallpaper_quick():
 def wallpaper_apply(path):
     """Aplica um wallpaper e gera a paleta nova; avisa se a cor falhou ou se outro wallpaper ficou ativo."""
     # Absoluto: o Waypaper guarda o caminho como recebe, e um nome relativo deixa de ser achado
-    # fora da pasta de onde o comando rodou. Vídeo e o que não for imagem param aqui, antes do Waypaper.
-    path=theme.image_file(path)
+    # fora da pasta de onde o comando rodou. O que não for imagem nem vídeo para aqui, antes do Waypaper.
+    path=theme.wallpaper_file(path)
     uninterruptible()
     result=theme.apply_choice(path)
     effective=theme.current_wallpaper()
@@ -271,7 +291,7 @@ def accent_candidates(path,palette):
 
 def wallpaper_accent(path,hue):
     """Guarda o destaque de um wallpaper ("auto" ou um tom em graus); vale no próximo apply ou prévia."""
-    path=theme.image_file(path)
+    path=theme.wallpaper_file(path)
     if hue == 'auto':
         value=None
     else:
@@ -295,7 +315,7 @@ def wallpaper_preview(path):
     Também deixa o desenho da transição em cache; se ele falhar, a prévia sai igual, com aviso."""
     import time
     started=time.monotonic()
-    path=theme.image_file(path)
+    path=theme.wallpaper_file(path)
     palette,cached=preview_palette(path)
     colors=palette['colors']
     terminal=theme.terminal_colors(palette)
@@ -306,7 +326,7 @@ def wallpaper_preview(path):
         current_accent=None
     warnings=[]
     try:
-        drawing_data=drawing.prepare(path,theme.monitor_size())
+        drawing_data=drawing.prepare(theme.palette_image(path),theme.monitor_size())
     except Exception as exc:
         drawing_data=None
         warnings.append(f'O desenho da transição não pôde ser calculado: {exc}')
@@ -315,8 +335,9 @@ def wallpaper_preview(path):
     swatches=[('fundo',colors['background']),('superfície',theme.mix(colors['background'],colors['foreground'],.07)),
               ('contorno',colors['muted']),('texto',colors['foreground']),('destaque',colors['accent']),
               ('primário',terminal['accent']),('terciário',terminal['cyan'])]
-    return {'accents':accent_candidates(path,palette),'accent_choice':theme.accent_choice(path),
-            'wallpaper':str(path),
+    still=theme.palette_image(path)
+    return {'accents':accent_candidates(still,palette),'accent_choice':theme.accent_choice(path),
+            'wallpaper':str(path),'type':'video' if still!=path else 'image','still':str(still),
             'same':published.get('fingerprint')==palette.get('fingerprint'),
             'swatches':[{'name':n,'color':c} for n,c in swatches],
             'terminal':{k:terminal[k] for k in ('red','green','yellow','blue','magenta','cyan','accent')},
@@ -324,6 +345,21 @@ def wallpaper_preview(path):
             'accent':{'current':current_accent,'new':terminal['accent']},
             'colors':colors,'generator':palette.get('generator'),
             'drawing':drawing_data,'cached':cached,'seconds':round(time.monotonic()-started,3)},warnings
+
+
+def wallpaper_frame(path,at):
+    """Escolhe o quadro da paleta de um vídeo ("auto" = o meio); vale no próximo apply ou prévia."""
+    path=theme.wallpaper_file(path)
+    if not video.is_video(path):
+        raise ValueError(f'Só vídeo tem quadro da paleta: {path.name} é imagem')
+    duration=video.probe(path)['duration']
+    seconds=video.seconds(at,duration)
+    with theme.locked(timeout=10):
+        theme.set_frame_choice(path,None if at=='auto' else seconds)
+    frame=video.frame(path,seconds,theme.monitor_size())
+    theme.log_action('wallpaper','OK',f'quadro {"auto" if at=="auto" else f"{seconds:g} s"}: {path.name}')
+    return {'wallpaper':str(path),'at':seconds,'choice':'auto' if at=='auto' else seconds,
+            'duration':duration,'frame':str(frame)}
 
 
 def thumb_of(wallpaper):
@@ -625,8 +661,13 @@ def register(actions,common):
     accent=add(wallpaper,'accent',lambda args: wallpaper_accent(args.path,args.hue))
     accent.add_argument('path')
     accent.add_argument('--hue',required=True)
+    # Quadro da paleta de um vídeo (segundo, ou "auto" = o meio): paleta, prévia, destaque e desenho saem dele.
+    frame=add(wallpaper,'frame',lambda args: wallpaper_frame(args.path,args.at))
+    frame.add_argument('path')
+    frame.add_argument('--at',default='auto')
     # Traços, cor em etapas e máscara da transição desenho (calcula uma vez; depois vem do cache).
-    add(wallpaper,'drawing',lambda args: drawing.prepare(args.path,theme.monitor_size())).add_argument('path')
+    add(wallpaper,'drawing',lambda args: drawing.prepare(theme.palette_image(theme.wallpaper_file(args.path)),
+                                                         theme.monitor_size())).add_argument('path')
     palette=group('palette')
     add(palette,'show',lambda args: palette_show())
     # O esquema escolhido aqui vale também para as próximas trocas de wallpaper.

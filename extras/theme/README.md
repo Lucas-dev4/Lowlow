@@ -44,7 +44,7 @@ Numa troca de verdade, antes, abre o `gui/reveal`: uma camada por cima da tela (
 4. a cor entra como mancha d'água: primeiro a imagem em 6 cores, depois a imagem real;
 5. um zoom lento termina em 1 e a vinheta some; a camada some por cima do wallpaper, que já é a mesma imagem.
 
-O gancho espera até 1,5 s pela cobertura antes de trocar a imagem por baixo. Escolher de novo a imagem atual não anima nem pede a imagem de novo ao Noctalia (que repetiria a transição dele). Se o Noctalia não responder em 2 s, a animação não roda, mas a troca acontece. Só imagem é aceita (PNG, JPG, WebP, BMP, GIF, TIFF): vídeo é recusado antes de a tela mudar, com erro claro. Para desligar a animação:
+O gancho espera até 1,5 s pela cobertura antes de trocar a imagem por baixo. Escolher de novo a imagem atual não anima nem pede a imagem de novo ao Noctalia (que repetiria a transição dele). Se o Noctalia não responder em 2 s, a animação não roda, mas a troca acontece. Imagem (PNG, JPG, WebP, BMP, GIF parado, TIFF) e vídeo (MP4, WebM, MKV, MOV, GIF animado) são aceitos; o resto é recusado antes de a tela mudar, com erro claro. O vídeo tem uma seção própria, abaixo. Para desligar a animação:
 
 ```sh
 touch ~/.local/state/rice-minimal/theme/reveal-off
@@ -60,6 +60,48 @@ lw wallpaper drawing IMAGEM --json
 
 A camada é o `gui/reveal/shell.qml`, com as fases, as cores e os tempos. O desenho aos poucos fica no `gui/reveal/drawing.js`: cada quadro pinta só o pedaço novo de cada traço.
 
+## Wallpaper em vídeo
+
+O Noctalia não mostra vídeo. Quem toca é o **mpvpaper**, que o LW abre ele mesmo (`extras/theme/video.py`); o plugin `noctalia/mpvpaper` fica desligado. O plugin tira o wallpaper do Noctalia com uma função interna dos plugins; por fora, o equivalente é a chave global `wallpaper.enabled`:
+
+```sh
+noctalia msg config-set wallpaper.enabled false
+```
+
+**Quadro da paleta.** Cada vídeo tem um quadro (o meio, no `auto`, ou o segundo escolhido com `lw wallpaper frame VIDEO --at SEGUNDOS`), guardado em `frames.json` como o destaque. O ffmpeg tira o quadro em PNG, já reduzido para cobrir o monitor, em `~/.cache/rice-minimal/video/frames/`. Paleta, destaque, prévia, desenho e miniatura saem dele, e a impressão digital da paleta inclui o segundo.
+
+**Cópia leve.** Quando o vídeo é maior que o monitor nos dois lados (os 4K num monitor 1080p), o mpvpaper toca uma cópia H.264 sem áudio (`libx264 veryfast`, CRF 20), feita uma vez em `~/.cache/rice-minimal/video/<hash>.mp4`. O primeiro apply desse vídeo espera a cópia ficar pronta.
+
+**O apply de um vídeo**, sob a mesma trava:
+
+1. o quadro e a cópia ficam prontos (do cache, depois da primeira vez);
+2. a camada do desenho abre, desenhando o quadro;
+3. com a tela coberta, o Noctalia recebe o quadro como wallpaper (a reserva, se o mpvpaper cair) e o mpvpaper abre por baixo, **pausado nesse quadro** (`pause=yes start=S`), com o socket do mpv em `$XDG_RUNTIME_DIR/rice-video.sock`;
+4. a paleta é gerada e o greeter recebe o quadro (com o wallpaper do Noctalia desligado, o greeter-sync não manda imagem);
+5. `wallpaper.enabled false`: o mpvpaper aparece, no mesmo quadro, sem salto;
+6. um ajudante solto (`theme.py video-play --after PID`) espera o processo da camada sair (no máximo 10 s) e tira a pausa pelo socket. Sem camada (reveal-off, o mesmo vídeo, sem GPU), o vídeo toca na hora.
+
+O que está tocando fica em `$XDG_RUNTIME_DIR/rice-video.json` (vídeo, quadro, arquivo tocado, pid). `current_wallpaper()` e `on_screen()` respondem pelo vídeo quando o mpvpaper está vivo. Aplicar de novo o vídeo que já toca não anima; só gera a paleta outra vez se o quadro mudou.
+
+**Voltar para uma imagem:** com a camada cobrindo, o Noctalia recebe a imagem, volta a desenhar (`wallpaper.enabled true`) e o mpvpaper fecha.
+
+**Login e SYNC ALL:** com um vídeo escolhido no Waypaper, ele abre já tocando. Com uma imagem, o login religa o wallpaper do Noctalia se uma sessão com vídeo o deixou desligado.
+
+**Pausa automática:** `--auto-pause --auto-mode FULL` por padrão (pausa com janela em tela cheia). Escolha em `~/.config/lw/config.toml`; vale no próximo apply de vídeo:
+
+```toml
+[system]
+video_auto_pause = "full"   # "max": também com janela maximizada; "off": nunca pausa
+```
+
+Com o mpvpaper 1.8 (sem `--auto-mode`), só existe o `--auto-pause`, que é a tela cheia. Uma janela lado a lado do Hyprland não conta como maximizada.
+
+Para conferir à mão o que o mpvpaper recebe (o LW monta este comando):
+
+```sh
+mpvpaper --auto-pause --auto-mode FULL -o "no-audio loop-file=inf panscan=1.0 hwdec=auto hr-seek=yes start=9.000 pause=no" '*' VIDEO
+```
+
 ## Onde fica o estado
 
 Em `~/.local/state/rice-minimal/theme/`:
@@ -68,6 +110,7 @@ Em `~/.local/state/rice-minimal/theme/`:
 - Cada pasta tem `palette.json`, `colors.css`, `kitty.conf`, `hyprland.lua`, `colors.fish` e `nvim.lua`.
 - `status.json`: o último resultado do gancho e os erros do gerador, se tiver.
 - `scheme`, `intensity` e `accents.json`: o esquema, a intensidade e o destaque escolhido por wallpaper.
+- `frames.json`: o segundo do quadro da paleta escolhido por vídeo (sem entrada é o meio).
 - `generation.lock`: a trava (o sistema solta quando o processo acaba).
 - `actions.jsonl`: cada passo de cada troca, mostrado no `LOG` do LW.
 

@@ -16,7 +16,9 @@ Na barra lateral fica o ATUAL (wallpaper, cores e perfil de agora), que some qua
 
 ### WALLPAPERS
 
-A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato. Aplicar troca a imagem e gera as cores novas. Na troca, a imagem nova é desenhada na tela em uns 5 s (rascunho, tinta, hachura e cor), sem prender nada: os cliques passam. Para desligar a animação: `touch ~/.local/state/rice-minimal/theme/reveal-off`. Vídeo (`.mp4` e afins) é recusado com erro: o wallpaper precisa ser imagem.
+A grade com os wallpapers da pasta do Waypaper, com miniatura, tamanho e formato. Aplicar troca a imagem e gera as cores novas. Na troca, a imagem nova é desenhada na tela em uns 5 s (rascunho, tinta, hachura e cor), sem prender nada: os cliques passam. Para desligar a animação: `touch ~/.local/state/rice-minimal/theme/reveal-off`.
+
+Vídeo também vale (MP4, WebM, MKV, MOV e GIF animado; o GIF parado continua imagem). A grade mostra o vídeo com a miniatura do **quadro da paleta**: é dele que saem as cores, o destaque, a prévia e o desenho. No apply o vídeo fica parado nesse quadro enquanto o desenho roda em cima, e só volta a tocar quando a camada some. Ele pausa sozinho quando uma janela em tela cheia cobre a tela. Quando o vídeo é maior que o monitor (os 4K), o primeiro apply faz uma cópia 1080p H.264 em `~/.cache/rice-minimal/video/` e demora mais; os seguintes vêm do cache. Voltar para uma imagem fecha o vídeo e devolve o wallpaper ao Noctalia. O que não é imagem nem vídeo é recusado com erro, antes de a tela mudar.
 
 O painel à direita mostra, para a imagem selecionada, a PALETA QUE VAI SAIR (7 amostras e o destaque de agora → o novo, ou "é a paleta que já está na tela") e as CORES DO TERMINAL, com uma mini Waybar e um mini terminal pintados com elas. Ao andar na grade, a prévia é pedida 300 ms depois de parar (`lw wallpaper preview`), cancelando a que ainda estava rodando; enquanto calcula, aparece "calculando…" e a amostra anterior fica esmaecida. Nada é aplicado.
 
@@ -119,10 +121,17 @@ lw status --json
  "lock": {"enabled": false, "tested": false}}, "warnings": []}
 ```
 
-Wallpaper: listar e aplicar.
+Wallpaper: listar e aplicar. A lista traz imagens e vídeos; cada um tem `type` (`image` ou `video`) e `size`, e o vídeo tem também `duration` e `frame` (o segundo do quadro da paleta, também a miniatura).
 
 ```sh
 lw wallpaper list --json
+```
+
+```json
+{"ok": true, "action": "wallpaper", "data": {"folder": "…/Wallpapers", "current": "…/silksong-grove.3840x2160.mp4",
+ "images": [{"path": "…/silksong-grove.3840x2160.mp4", "name": "silksong-grove.3840x2160.mp4", "active": true,
+             "thumb": "…/thumbs/….jpg", "bytes": 16710489, "type": "video", "size": [3840, 2160],
+             "duration": 18.0, "frame": 9.0}, …]}, "warnings": []}
 ```
 
 ```sh
@@ -145,7 +154,7 @@ lw wallpaper preview ~/Imagens/Wallpapers/noite.png --json
  "drawing": {"count": 338, "cached": true, …}}, "warnings": []}
 ```
 
-Grupos por cor (a TROCA RÁPIDA usa): cada wallpaper com o tom da prévia (`hue`), a origem (`vivo`, `grupo`, `suave`, ou `escolhido` para um tom guardado que não é candidato) e o grupo. Cria as miniaturas que faltam. A análise de cor é feita na imagem original uma vez e fica em `~/.cache/rice-minimal/groups/`, pelo nome da miniatura; a escolha de destaque é lida na hora. `groups` só traz as cores que têm wallpaper.
+Grupos por cor (a TROCA RÁPIDA usa; por enquanto só imagens, mas num vídeo a análise já sai do quadro da paleta): cada wallpaper com o tom da prévia (`hue`), a origem (`vivo`, `grupo`, `suave`, ou `escolhido` para um tom guardado que não é candidato) e o grupo. Cria as miniaturas que faltam. A análise de cor é feita na imagem original uma vez e fica em `~/.cache/rice-minimal/groups/`, pelo nome da miniatura; a escolha de destaque é lida na hora. `groups` só traz as cores que têm wallpaper.
 
 ```sh
 lw wallpaper groups --json
@@ -163,6 +172,21 @@ Abre a troca rápida (o que o `Super+W` chama); com ela aberta, fecha:
 
 ```sh
 lw wallpaper quick
+```
+
+Quadro da paleta de um vídeo: um segundo, ou `auto` (o meio do vídeo, o padrão). Fica guardado por vídeo em `~/.local/state/rice-minimal/theme/frames.json`, como o destaque, e vale no próximo apply e na próxima prévia. O PNG fica em `~/.cache/rice-minimal/video/frames/`.
+
+```sh
+lw wallpaper frame ~/Imagens/Wallpapers/silksong-grove.3840x2160.mp4 --at 12.5 --json
+```
+
+```json
+{"ok": true, "action": "wallpaper", "data": {"wallpaper": "…/silksong-grove.3840x2160.mp4", "at": 12.5,
+ "choice": 12.5, "duration": 18.0, "frame": "…/video/frames/….png"}, "warnings": []}
+```
+
+```sh
+lw wallpaper frame ~/Imagens/Wallpapers/silksong-grove.3840x2160.mp4 --at auto
 ```
 
 Destaque de um wallpaper: um tom em graus (de `accents`) ou `auto`. Só guarda; vale no próximo apply e na próxima prévia.
@@ -375,10 +399,10 @@ A `waybar` é obrigatória: o LW desliga a barra do Noctalia (`rice-bar.toml`), 
 Opcionais:
 
 ```sh
-sudo pacman -S --needed wireplumber wl-clipboard
+sudo pacman -S --needed wireplumber wl-clipboard mpvpaper ffmpeg
 ```
 
-`wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETA e BACKUPS). O `lw bt` é do módulo [DISPOSITIVOS](../devices/README.md).
+`wireplumber` (checagem de áudio do doctor), `wl-clipboard` (copiar em PALETA e BACKUPS), `mpvpaper` (toca o wallpaper em vídeo; a 1.9 ou mais nova tem a pausa `max`) e `ffmpeg` (quadro da paleta, miniatura e cópia 1080p dos vídeos). O plugin de vídeo do Noctalia (`noctalia/mpvpaper`) fica desligado: o LW abre o mpvpaper ele mesmo, e os dois brigariam pelo wallpaper. O `lw bt` é do módulo [DISPOSITIVOS](../devices/README.md).
 
 Para ver o que falta, com o comando pronto:
 
@@ -397,6 +421,8 @@ lw modules deps sistema
 ```sh
 lw sync
 ```
+
+**Apliquei um vídeo e a tela ficou só com o quadro parado.** O mpvpaper não abriu ou caiu; o Noctalia ficou com o quadro da paleta como reserva. Veja se ele está instalado (`mpvpaper --help`) e aplique de novo. Se a tela ficou preta depois de uma sessão com vídeo, o wallpaper do Noctalia ficou desligado: `noctalia msg config-set wallpaper.enabled true` (o login e o próximo apply de imagem já fazem isso).
 
 **Fish ou Neovim abertos antes da instalação não mudam de cor.** Abra um novo. No Neovim já aberto, `:source ~/.config/nvim/init.lua` uma vez.
 
@@ -461,10 +487,14 @@ editor = "neovim"     # o padrão; "vscode" troca as dependências do editor (lw
 notifications = "noctalia"  # o padrão; "lw" põe o gui/notifications.qml no lugar (lw notifications set)
 notifications_quiet = ["discord", "steam"]  # o padrão: apps que vão só pro histórico (modo LW)
 wallpapers = "xdg:PICTURES/Wallpapers"  # o padrão: Wallpapers dentro da pasta de imagens (xdg-user-dir PICTURES)
+video_auto_pause = "full"  # o padrão: o vídeo pausa com janela em tela cheia; "max" também com maximizada; "off" nunca
 ```
+
+O `video_auto_pause` vale no próximo apply de vídeo. Uma janela lado a lado do Hyprland não conta como maximizada.
 
 O `wallpapers` só vale quando o Waypaper ainda não tem pasta (`~/.config/waypaper/config.ini` sem `folder`): o `install.py` grava essa pasta nele e a cria se faltar. Depois, quem manda é o Waypaper.
 
 - Notificações (modo LW): histórico em `~/.local/share/lw/notifications.jsonl`, não perturbe em `~/.local/share/lw/notifications-dnd`
 - Estado: `~/.local/state/rice-minimal/theme/` (paletas, `actions.jsonl` do LOG, esquema escolhido) e `~/.local/state/rice-minimal/gui/` (favoritos e descrições de atalhos)
 - Miniaturas: `~/.cache/rice-minimal/thumbs` (pode apagar à vontade)
+- Vídeo: `~/.cache/rice-minimal/video/` (quadros, cópias 1080p e o `probe`; pode apagar, é refeito) e, enquanto toca, `$XDG_RUNTIME_DIR/rice-video.json` e `rice-video.sock`
