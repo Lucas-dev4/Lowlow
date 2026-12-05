@@ -1001,6 +1001,7 @@ def reveal(path, image=None):
 # O que está tocando fica em XDG_RUNTIME_DIR/rice-video.json (some no logout, como o processo).
 VIDEO_RECORD = 'rice-video.json'
 VIDEO_CONTROL = 'rice-video.sock'
+VIDEO_NEXT = 'rice-video-next.json'   # o vídeo que o ajudante abre quando a camada do desenho some
 VIDEO_PLAY_WAIT = 10   # segundos: a camada do desenho tem limite de 9 s
 
 def runtime_dir():
@@ -1059,7 +1060,10 @@ def start_video(path, paused=True):
     size = monitor_size()
     at = frame_seconds(path)
     frame = video.frame(path, at, size)
-    file = video.playable(path, size)
+    # Nunca espera a cópia leve: toca o original (decodificado pela placa) e deixa a cópia para a
+    # próxima vez, feita num processo solto.
+    file = video.best(path, size)
+    video.background_copy(path, size)
     try:
         shown = shown_by_noctalia().resolve()
     except (OSError, subprocess.SubprocessError):
@@ -1080,27 +1084,66 @@ def start_video(path, paused=True):
         raise RuntimeError('O mpvpaper não abriu o vídeo; o quadro ficou como wallpaper')
     return record
 
-def play_after(layer):
-    """Tira a pausa do vídeo quando a camada do desenho (pid `layer`) some; sem camada, na hora."""
+def open_video(path):
+    """Abre o vídeo pausado no quadro, tira o wallpaper do Noctalia e toca. Sem trava: quem chama segura."""
+    start_video(path, paused=True)
+    noctalia_draws(False)
+    return play_video()
+
+def play_after(layer, path):
+    """Abre e toca o vídeo quando a camada do desenho (pid `layer`) some; sem camada, na hora.
+
+    Chamado com a trava do gancho. Até lá o Noctalia mostra o quadro da paleta e a cópia leve
+    vai sendo feita; o mpvpaper só abre no fim, com a cópia se ela ficou pronta."""
     if layer is None:
-        return play_video()
+        return open_video(path)
+    next_file = runtime_dir()/VIDEO_NEXT
+    temporary = runtime_dir()/f'.{VIDEO_NEXT}-{time.time_ns()}'
+    temporary.write_text(json.dumps({'video':str(Path(path).resolve()), 'layer':layer})+'\n')
+    os.replace(temporary, next_file)
     # Um ajudante solto espera a camada: o apply responde à GUI sem esperar os ~5 s do desenho.
     subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'video-play', '--after', str(layer)],
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      start_new_session=True)
     return 'later'
 
-def play_video(after=None):
-    """Tira a pausa do vídeo aberto (esperando antes, no máximo 10 s, o processo `after` sair)."""
-    from theme import video
-    deadline = time.monotonic()+VIDEO_PLAY_WAIT
-    while after and Path(f'/proc/{int(after)}').exists() and time.monotonic() < deadline:
-        try:   # um zumbi já saiu
-            if Path(f'/proc/{int(after)}/stat').read_text().rsplit(')', 1)[1].split()[0] == 'Z':
+def forget_next_video():
+    """Desiste do vídeo que o ajudante ia abrir (outro wallpaper foi escolhido antes)."""
+    (runtime_dir()/VIDEO_NEXT).unlink(missing_ok=True)
+
+def wait_exit(pid, limit=VIDEO_PLAY_WAIT):
+    """Espera o processo `pid` sair (um zumbi já saiu), no máximo `limit` segundos."""
+    deadline = time.monotonic()+limit
+    while pid and Path(f'/proc/{int(pid)}').exists() and time.monotonic() < deadline:
+        try:
+            if Path(f'/proc/{int(pid)}/stat').read_text().rsplit(')', 1)[1].split()[0] == 'Z':
                 break
         except OSError:
             break
         time.sleep(.1)
+
+def video_after_layer(layer):
+    """O ajudante solto: espera a camada `layer` sair e abre o vídeo marcado em VIDEO_NEXT.
+
+    Se outro wallpaper foi aplicado nesse meio tempo, a marca mudou (ou sumiu) e nada abre."""
+    wait_exit(layer)
+    with locked():
+        try:
+            pending = json.loads((runtime_dir()/VIDEO_NEXT).read_text())
+        except (OSError, ValueError):
+            return 'superseded'
+        if not isinstance(pending, dict) or pending.get('layer') != layer:
+            return 'superseded'
+        forget_next_video()
+        try:
+            return open_video(pending['video'])
+        except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
+            log_action('video', 'FAIL', f'não abriu: {exc}')
+            return 'failed'
+
+def play_video():
+    """Tira a pausa do vídeo aberto."""
+    from theme import video
     record = video_record()
     if not record:
         return 'no-video'
@@ -1115,10 +1158,12 @@ def show(path):
     """Mostra um wallpaper sem animação (SYNC ALL, login): imagem pelo Noctalia, vídeo tocando."""
     from theme import video
     if video.is_video(path):
+        forget_next_video()
         start_video(path, paused=False)
         noctalia_draws(False)
     else:
         set_wallpaper(path)
+        forget_next_video()
         stop_video()
 
 def wallpaper_hook(path=None, wait=True):
@@ -1142,6 +1187,8 @@ def wallpaper_hook(path=None, wait=True):
         if on_screen(chosen) is not True:
             set_wallpaper(chosen)
         # Saindo de um vídeo: o Noctalia volta a desenhar (já com a imagem nova) e o mpvpaper fecha.
+        # Um vídeo que ainda esperava a camada anterior para abrir não abre mais.
+        forget_next_video()
         stop_video()
         result = regenerate(chosen)
         # Duplicate Waypaper events land here as 'cached'; nothing new to send.
@@ -1152,26 +1199,31 @@ def wallpaper_hook(path=None, wait=True):
         return result
 
 def video_hook(chosen):
-    # Chamado pelo wallpaper_hook, já com a trava. A cópia leve e o quadro são feitos antes da
-    # camada abrir (a primeira vez de um vídeo 4K demora); o vídeo fica parado no quadro da paleta
-    # enquanto o desenho roda em cima e só toca quando a camada some.
-    """O gancho para um vídeo: desenho no quadro da paleta, mpvpaper pausado por baixo, paleta, play."""
+    # Chamado pelo wallpaper_hook, já com a trava. Só o quadro da paleta (menos de 1 s) vem antes
+    # da camada; a cópia leve de um vídeo 4K é feita num processo solto durante o desenho. O
+    # Noctalia mostra o quadro por baixo da camada; quando ela some, o ajudante abre o mpvpaper
+    # nesse mesmo quadro (com a cópia, se ficou pronta; senão o original) e toca.
+    """O gancho para um vídeo: quadro, desenho em cima, cópia em segundo plano, paleta, e play depois."""
     from theme import video
     if on_screen(chosen) is True:   # o mesmo vídeo de novo: só a paleta (se o quadro mudou)
         return regenerate(chosen)
+    video.tool('mpvpaper')   # sem ele, recusa antes de a tela mudar
     size = monitor_size()
     frame = video.frame(chosen, frame_seconds(chosen), size)
-    video.playable(chosen, size)
+    video.background_copy(chosen, size)
     layer = reveal(chosen, image=frame)
-    start_video(chosen, paused=True)
+    if on_screen(frame) is not True:
+        set_wallpaper(frame)
+    # Saindo de outro vídeo: ele fecha e o Noctalia volta a desenhar, já com o quadro novo.
+    forget_next_video()
+    stop_video()
     result = regenerate(chosen)
     if result != 'cached':
         log_action('wallpaper','OK',Path(chosen).name)
         log_action('palette','WARN' if result == 'kept-last-palette' else 'OK',result)
     # O greeter-sync não manda wallpaper com o do Noctalia desligado: vai antes.
     sync_greeter()
-    noctalia_draws(False)
-    play_after(layer)
+    play_after(layer, chosen)
     return result
 
 def sync_all():
@@ -1277,7 +1329,7 @@ def main():
     parser.add_argument('--after', type=int, help=argparse.SUPPRESS)   # video-play: o pid da camada
     args = parser.parse_args()
     if args.action == 'video-play':
-        result = play_video(args.after)
+        result = video_after_layer(args.after) if args.after else play_video()
     elif args.action == 'wallpaper':
         result = wallpaper_hook(args.path)
     elif args.action == 'apply':

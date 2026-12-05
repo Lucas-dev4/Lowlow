@@ -68,18 +68,25 @@ O Noctalia não mostra vídeo. Quem toca é o **mpvpaper**, que o LW abre ele me
 noctalia msg config-set wallpaper.enabled false
 ```
 
-**Quadro da paleta.** Cada vídeo tem um quadro (o meio, no `auto`, ou o segundo escolhido com `lw wallpaper frame VIDEO --at SEGUNDOS`), guardado em `frames.json` como o destaque. O ffmpeg tira o quadro em PNG, já reduzido para cobrir o monitor, em `~/.cache/rice-minimal/video/frames/`. Paleta, destaque, prévia, desenho e miniatura saem dele, e a impressão digital da paleta inclui o segundo.
+**Quadro da paleta.** Cada vídeo tem um quadro (o meio, no `auto`, ou o segundo escolhido com `lw wallpaper frame VIDEO --at SEGUNDOS`), guardado em `frames.json` como o destaque. O ffmpeg tira o quadro em PNG, já reduzido para a altura do monitor (como a cópia leve), em `~/.cache/rice-minimal/video/frames/`. Paleta, destaque, prévia, desenho e miniatura saem dele, e a impressão digital da paleta inclui o segundo.
 
-**Cópia leve.** Quando o vídeo é maior que o monitor nos dois lados (os 4K num monitor 1080p), o mpvpaper toca uma cópia H.264 sem áudio (`libx264 veryfast`, CRF 20), feita uma vez em `~/.cache/rice-minimal/video/<hash>.mp4`. O primeiro apply desse vídeo espera a cópia ficar pronta.
+**Cópia leve.** Quando o vídeo é mais alto que o monitor (os 4K num monitor 1080p), o mpvpaper toca uma cópia H.264 sem áudio (`-an`, `scale=-2:ALTURA`), feita uma vez em `~/.cache/rice-minimal/video/<hash>.mp4`. Ela sai pela placa (`h264_nvenc -preset p5 -cq 21`) quando o `ffmpeg -encoders` lista o NVENC; se ele não abrir (driver fora de sincronia, sem placa NVIDIA), sai pelo processador (`libx264 -preset veryfast -crf 20`). **Ninguém espera a cópia:** ela roda num processo solto com prioridade baixa (`nice -n 19 ionice -c 3`, `video.py copy`), começa na prévia (`lw wallpaper preview` de um vídeo) ou no apply, e uma trava (`<hash>.mp4.lock`) impede duas cópias do mesmo vídeo. Enquanto ela não fica pronta, o mpvpaper toca o original, decodificado pela placa (`hwdec=auto`); a cópia vale da próxima vez que o vídeo abrir.
+
+Medido com cache vazio num monitor 1080p (o NVENC listado, mas sem abrir aqui; cópia pelo libx264):
+
+| vídeo 4K | antes: até o desenho começar | agora: até o desenho começar | cópia pronta (solta) |
+|---|---|---|---|
+| silksong-grove (18 s) | 5,2 s | 0,4 s | 5,9 s |
+| talia-yang (20 s) | 8,4 s | 0,5 s | 9,1 s |
 
 **O apply de um vídeo**, sob a mesma trava:
 
-1. o quadro e a cópia ficam prontos (do cache, depois da primeira vez);
-2. a camada do desenho abre, desenhando o quadro;
-3. com a tela coberta, o Noctalia recebe o quadro como wallpaper (a reserva, se o mpvpaper cair) e o mpvpaper abre por baixo, **pausado nesse quadro** (`pause=yes start=S`), com o socket do mpv em `$XDG_RUNTIME_DIR/rice-video.sock`;
-4. a paleta é gerada e o greeter recebe o quadro (com o wallpaper do Noctalia desligado, o greeter-sync não manda imagem);
-5. `wallpaper.enabled false`: o mpvpaper aparece, no mesmo quadro, sem salto;
-6. um ajudante solto (`theme.py video-play --after PID`) espera o processo da camada sair (no máximo 10 s) e tira a pausa pelo socket. Sem camada (reveal-off, o mesmo vídeo, sem GPU), o vídeo toca na hora.
+1. sem o mpvpaper instalado, recusa antes de a tela mudar;
+2. o quadro fica pronto (menos de 1 s; do cache, depois da primeira vez) e a cópia leve começa solta, se falta;
+3. a camada do desenho abre, desenhando o quadro;
+4. com a tela coberta, o Noctalia recebe o quadro como wallpaper (a reserva, se o mpvpaper cair); um vídeo anterior fecha e o Noctalia volta a desenhar;
+5. a paleta é gerada e o greeter recebe o quadro (com o wallpaper do Noctalia desligado, o greeter-sync não manda imagem);
+6. o gancho marca o vídeo em `$XDG_RUNTIME_DIR/rice-video-next.json` e um ajudante solto (`theme.py video-play --after PID`) espera o processo da camada sair (no máximo 10 s). Aí, com a trava, ele abre o mpvpaper **pausado no quadro** (`pause=yes start=S`, socket do mpv em `$XDG_RUNTIME_DIR/rice-video.sock`) com a cópia se ela ficou pronta, senão com o original; desliga o wallpaper do Noctalia (`wallpaper.enabled false`: o mpvpaper aparece no mesmo quadro, sem salto) e tira a pausa pelo socket. Se outro wallpaper foi aplicado antes de a camada sumir, a marca mudou e o ajudante não abre nada. Sem camada (reveal-off, sem GPU), isso tudo acontece na hora.
 
 O que está tocando fica em `$XDG_RUNTIME_DIR/rice-video.json` (vídeo, quadro, arquivo tocado, pid). `current_wallpaper()` e `on_screen()` respondem pelo vídeo quando o mpvpaper está vivo. Aplicar de novo o vídeo que já toca não anima; só gera a paleta outra vez se o quadro mudou.
 

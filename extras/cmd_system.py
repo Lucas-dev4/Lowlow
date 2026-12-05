@@ -336,8 +336,15 @@ def wallpaper_preview(path):
               ('contorno',colors['muted']),('texto',colors['foreground']),('destaque',colors['accent']),
               ('primário',terminal['accent']),('terciário',terminal['cyan'])]
     still=theme.palette_image(path)
+    # Um vídeo começa aqui a cópia leve (processo solto, prioridade baixa): no ⏎ ela já existe.
+    copy=None
+    if still!=path:
+        try:
+            copy=video.background_copy(path,theme.monitor_size())
+        except Exception as exc:
+            warnings.append(f'A cópia leve do vídeo não começou: {exc}')
     return {'accents':accent_candidates(still,palette),'accent_choice':theme.accent_choice(path),
-            'wallpaper':str(path),'type':'video' if still!=path else 'image','still':str(still),
+            'wallpaper':str(path),'type':'video' if still!=path else 'image','still':str(still),'copy':copy,
             'same':published.get('fingerprint')==palette.get('fingerprint'),
             'swatches':[{'name':n,'color':c} for n,c in swatches],
             'terminal':{k:terminal[k] for k in ('red','green','yellow','blue','magenta','cyan','accent')},

@@ -7,7 +7,9 @@ from pathlib import Path
 import socket
 import subprocess
 import sys
+import shutil
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -24,6 +26,10 @@ class Adaptive(unittest.TestCase):
         self.old = theme.STATE
         theme.STATE = self.state
         self.addCleanup(setattr, theme, 'STATE', self.old)
+        # O registro do vídeo fica no XDG_RUNTIME_DIR: o real não entra no teste.
+        runtime = patch.dict(os.environ, {'XDG_RUNTIME_DIR': self.temp.name})
+        runtime.start()
+        self.addCleanup(runtime.stop)
 
     def publish(self, accent):
         colors = dict(theme.FALLBACK, accent=accent)
@@ -602,6 +608,100 @@ class MpvpaperControl(unittest.TestCase):
         self.assertEqual(got,[{'command':['set_property','pause',False]}])
 
 
+FAKE_FFMPEG = r"""#!{python}
+# ffmpeg falso: lista os codificadores, recusa o NVENC (placa ausente), grava o quadro na hora e
+# demora {delay} s para gravar a cópia. Cada chamada fica anotada em {log}.
+import sys, time
+args = sys.argv[1:]
+with open({log!r}, 'a') as log:
+    log.write(' '.join(args) + '\n')
+if '-encoders' in args:
+    print(' V....D h264_nvenc   NVIDIA NVENC H.264 encoder')
+    print(' V....D libx264      libx264 H.264')
+    sys.exit(0)
+if 'h264_nvenc' in args:
+    print('No capable devices found', file=sys.stderr)
+    sys.exit(1)
+if 'libx264' in args:
+    time.sleep({delay})
+open(args[-1], 'wb').write(b'copia')
+"""
+FAKE_FFPROBE = r"""#!{python}
+print('{{"streams":[{{"width":3840,"height":2160,"codec_name":"h264"}}],"format":{{"duration":"20.0"}}}}')
+"""
+
+
+class BackgroundCopy(unittest.TestCase):
+    """A cópia 1080p não segura o desenho: começa solta, não duplica e o original toca até ela existir."""
+    DELAY = 2.0
+
+    def setUp(self):
+        from theme import video
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        bin_dir = self.root/'bin'
+        bin_dir.mkdir()
+        self.log = self.root/'ffmpeg.log'
+        for name, text in (('ffmpeg',FAKE_FFMPEG),('ffprobe',FAKE_FFPROBE)):
+            (bin_dir/name).write_text(text.format(python=sys.executable, delay=self.DELAY, log=str(self.log)))
+            (bin_dir/name).chmod(0o755)
+        self.video = self.root/'clipe.mp4'
+        self.video.write_bytes(b'video 4k')
+        cache = self.root/'cache'
+        for patcher in (patch.dict(os.environ,{'PATH':f'{bin_dir}:{os.environ["PATH"]}','XDG_CACHE_HOME':str(cache),
+                                               'XDG_RUNTIME_DIR':str(self.root)}),
+                        patch.object(video,'CACHE',cache/'rice-minimal/video'),
+                        patch.object(theme,'STATE',self.root),
+                        patch.object(theme,'monitor_size',return_value=(1920,1080))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        video.encoders.cache_clear()
+        self.addCleanup(video.encoders.cache_clear)
+
+    def wait_copy(self, target, limit=15):
+        deadline = time.monotonic()+limit
+        while not target.is_file() and time.monotonic() < deadline:
+            time.sleep(.05)
+        return target.is_file()
+
+    def test_hook_starts_the_drawing_while_a_slow_copy_runs(self):
+        from theme import video
+        size = (1920,1080)
+        target = video.copy_target(self.video,size)
+        started = time.monotonic()
+        with patch.object(video,'tool',side_effect=lambda name: name if name == 'mpvpaper' else shutil.which(name)), \
+             patch.object(theme,'selected_wallpaper',return_value=self.video), patch.object(theme,'on_screen',return_value=False), \
+             patch.object(theme,'reveal',return_value=4321) as layer, patch.object(theme,'set_wallpaper'), \
+             patch.object(theme,'stop_video'), patch.object(theme,'regenerate',return_value='matugen'), \
+             patch.object(theme,'sync_greeter'), patch.object(theme,'play_after') as later, patch.object(theme,'log_action'):
+            theme.wallpaper_hook(wait=False)
+        elapsed = time.monotonic()-started
+        self.assertLess(elapsed,self.DELAY)          # o gancho não esperou a cópia
+        layer.assert_called_once()
+        later.assert_called_once_with(4321,self.video)
+        # Enquanto a cópia roda: o original é o que tocaria, e pedir de novo não abre outra cópia.
+        self.assertFalse(target.is_file())
+        self.assertEqual(video.best(self.video,size),self.video)
+        time.sleep(.3)
+        self.assertTrue(video.copying(target))
+        self.assertEqual(video.background_copy(self.video,size),'running')
+        self.assertTrue(self.wait_copy(target))
+        self.assertEqual(video.best(self.video,size),target)
+        self.assertEqual(video.background_copy(self.video,size),'ready')
+        encodes = [line for line in self.log.read_text().splitlines() if '-c:v' in line]
+        # O NVENC listado foi tentado, falhou, e uma só cópia saiu pelo libx264 na altura do monitor.
+        self.assertEqual([line.split('-c:v ')[1].split()[0] for line in encodes],['h264_nvenc','libx264'])
+        self.assertIn('scale=-2:1080:flags=lanczos',encodes[-1])
+        self.assertIn('-an',encodes[-1].split())
+
+    def test_small_video_needs_no_copy(self):
+        from theme import video
+        with patch.object(video,'probe',return_value={'duration':4.0,'width':1920,'height':1080,'codec':'h264'}):
+            self.assertEqual(video.background_copy(self.video,(1920,1080)),'not-needed')
+            self.assertEqual(video.best(self.video,(1920,1080)),self.video)
+
+
 class SameImageAndNonImages(unittest.TestCase):
     """O gancho não reaplica a imagem que já está na tela e recusa o que não é imagem."""
     def setUp(self):
@@ -671,27 +771,83 @@ class SameImageAndNonImages(unittest.TestCase):
         # O ffprobe também passa pelo Popen; a camada do desenho (qs) não pode ter aberto.
         self.assertFalse([c for c in popen.call_args_list if c.args and c.args[0][:1] == ['qs']])
 
-    def test_video_runs_paused_under_the_drawing_and_plays_when_it_is_gone(self):
+    def test_video_hook_draws_on_the_frame_without_waiting_for_the_copy(self):
         from theme import video
         calls = []
         record = lambda name: (lambda *a, **k: calls.append((name, a, k)))
         frame = self.root/'quadro.png'
         with patch.object(video,'is_video',side_effect=lambda p: Path(p).suffix == '.mp4'), \
+             patch.object(video,'tool',return_value='/usr/bin/mpvpaper'), \
              patch.object(video,'probe',return_value={'duration':4.0,'width':640,'height':360,'codec':'h264'}), \
-             patch.object(video,'frame',return_value=frame), patch.object(video,'playable',return_value=self.video), \
+             patch.object(video,'frame',return_value=frame), \
+             patch.object(video,'playable',side_effect=AssertionError('o gancho não espera a cópia')), \
+             patch.object(video,'background_copy',side_effect=record('copy')), \
              patch.object(theme,'selected_wallpaper',return_value=self.video), patch.object(theme,'on_screen',return_value=False), \
              patch.object(theme,'reveal',side_effect=lambda *a, **k: calls.append(('reveal',a,k)) or 4321), \
+             patch.object(theme,'set_wallpaper',side_effect=record('set')), \
+             patch.object(theme,'stop_video',side_effect=record('stop')), \
              patch.object(theme,'start_video',side_effect=record('start')), \
              patch.object(theme,'regenerate',side_effect=lambda *a: calls.append(('regenerate',a,{})) or 'matugen'), \
              patch.object(theme,'sync_greeter',side_effect=record('greeter')), \
              patch.object(theme,'noctalia_draws',side_effect=record('draws')), \
              patch.object(theme,'play_after',side_effect=record('play')), patch.object(theme,'log_action'):
             self.assertEqual(theme.wallpaper_hook(wait=False),'matugen')
-        self.assertEqual([c[0] for c in calls],['reveal','start','regenerate','greeter','draws','play'])
-        self.assertEqual(calls[0][2],{'image':frame})
-        self.assertEqual(calls[1][2],{'paused':True})
-        self.assertEqual(calls[4][1],(False,))
-        self.assertEqual(calls[5][1],(4321,))
+        # A cópia só começa (processo solto); o mpvpaper abre depois, pelo ajudante.
+        self.assertEqual([c[0] for c in calls],['copy','reveal','set','stop','regenerate','greeter','play'])
+        self.assertEqual(calls[1][2],{'image':frame})
+        self.assertEqual(calls[2][1],(frame,))
+        self.assertEqual(calls[6][1],(4321,self.video))
+
+    def test_video_hook_refuses_without_mpvpaper_before_the_screen_changes(self):
+        from theme import video
+        with patch.object(video,'is_video',return_value=True), patch.object(video,'probe',return_value={'duration':4.0}), \
+             patch.object(video,'tool',side_effect=RuntimeError('mpvpaper não está instalado: sudo pacman -S mpvpaper')), \
+             patch.object(theme,'selected_wallpaper',return_value=self.video), patch.object(theme,'on_screen',return_value=False), \
+             patch.object(theme,'reveal') as layer:
+            with self.assertRaisesRegex(RuntimeError,'pacman -S mpvpaper'):
+                theme.wallpaper_hook(wait=False)
+        layer.assert_not_called()
+
+    def test_helper_opens_the_video_when_the_layer_is_gone_unless_superseded(self):
+        order = []
+        with patch.object(theme,'start_video',side_effect=lambda p, paused: order.append(('start',paused))), \
+             patch.object(theme,'noctalia_draws',side_effect=lambda on: order.append(('draws',on))), \
+             patch.object(theme,'play_video',side_effect=lambda: order.append(('play',)) or 'playing'), \
+             patch.object(theme.subprocess,'Popen') as popen:
+            self.assertEqual(theme.play_after(4321,self.video),'later')
+            self.assertEqual(popen.call_args[0][0][-3:],['video-play','--after','4321'])
+            self.assertEqual(order,[])   # nada abre enquanto a camada roda
+            self.assertEqual(theme.video_after_layer(4321),'playing')
+            self.assertEqual(order,[('start',True),('draws',False),('play',)])
+            self.assertFalse((self.root/theme.VIDEO_NEXT).exists())
+            # Outra escolha antes de a camada sumir: o ajudante antigo não abre nada.
+            order.clear()
+            theme.play_after(4321,self.video)
+            theme.play_after(5555,self.video)
+            self.assertEqual(theme.video_after_layer(4321),'superseded')
+            theme.forget_next_video()   # o que o gancho de imagem faz
+            self.assertEqual(theme.video_after_layer(5555),'superseded')
+            self.assertEqual(order,[])
+            # Sem camada (reveal desligado), abre na hora.
+            self.assertEqual(theme.play_after(None,self.video),'playing')
+            self.assertEqual(order,[('start',True),('draws',False),('play',)])
+
+    def test_start_video_plays_the_original_while_the_copy_is_missing(self):
+        from theme import video
+        copy = self.root/'copia.mp4'
+        with patch.object(video,'probe',return_value={'duration':4.0,'width':3840,'height':2160,'codec':'h264'}), \
+             patch.object(video,'frame',return_value=self.root/'quadro.png'), \
+             patch.object(video,'copy_target',return_value=copy), \
+             patch.object(video,'background_copy',return_value='started') as background, \
+             patch.object(video,'start',return_value=99) as start, patch.object(video,'ready',return_value=True), \
+             patch.object(theme,'shown_by_noctalia',return_value=self.root/'quadro.png'), \
+             patch.object(theme,'stop_video'), patch.object(theme,'video_auto_pause',return_value='full'):
+            self.assertEqual(theme.start_video(self.video)['file'],str(self.video))
+            background.assert_called_once()
+            copy.write_bytes(b'x')   # na vez seguinte a cópia existe
+            self.assertEqual(theme.start_video(self.video)['file'],str(copy))
+        self.assertEqual(start.call_args_list[0][0][0],self.video)
+        self.assertEqual(start.call_args_list[1][0][0],copy)
 
     def test_same_video_again_only_regenerates(self):
         from theme import video

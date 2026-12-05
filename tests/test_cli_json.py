@@ -436,6 +436,27 @@ class Videos(Envelope):
         self.assertEqual(cmd_video.playable(self.video,(1920,1080)),self.video)
         self.assertEqual(list((self.state/'video').rglob('.tmp-*')),[])
 
+    def test_preview_of_a_video_starts_the_light_copy_in_the_background(self):
+        palette = ({'colors':theme.FALLBACK.copy(),'generator':'test','fingerprint':'x'},False)
+        with patch.object(cmd_system,'preview_palette',return_value=palette), \
+             patch.object(cmd_video,'background_copy',return_value='started') as background:
+            code, result = self.run_cli('wallpaper','preview',str(self.video),'--json')
+            self.assertEqual(code,0,result)
+            self.assertEqual((result['data']['type'],result['data']['copy']),('video','started'))
+            background.assert_called_once_with(self.video.resolve(),(320,180))
+            background.reset_mock()
+            self.assertIsNone(self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']['copy'])
+            background.assert_not_called()
+        # Sem o mock: a cópia de verdade sai num processo solto e uma segunda prévia não duplica.
+        self.assertEqual(cmd_video.background_copy(self.video,(320,180)),'started')
+        self.assertIn(cmd_video.background_copy(self.video,(320,180)),('running','started','ready'))
+        target = cmd_video.copy_target(self.video,(320,180))
+        deadline = time.monotonic()+30
+        while not target.is_file() and time.monotonic() < deadline:
+            time.sleep(.1)
+        self.assertEqual(cmd_video.best(self.video,(320,180)),target)
+        self.assertEqual(cmd_video.probe(target)['height'],180)
+
     def test_animated_gif_is_video_and_still_gif_is_image(self):
         from PIL import Image
         moving, still = self.folder/'anda.gif', self.folder/'parado.gif'

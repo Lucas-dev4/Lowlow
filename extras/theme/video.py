@@ -7,7 +7,9 @@
 #
 #   probe()     duração, tamanho e codec (ffprobe), com cache
 #   frame()     o quadro da paleta em PNG (ffmpeg), já no tamanho que cobre o monitor
-#   playable()  o próprio arquivo, ou uma cópia H.264 que cobre o monitor quando o original é maior
+#   playable()  o próprio arquivo, ou uma cópia H.264 na altura do monitor quando o original é maior
+#   background_copy()  faz essa cópia num processo solto (nice/ionice), sem duplicar; best() devolve
+#               a cópia se já existe, senão o original: ninguém espera a cópia ficar pronta
 #   start()     abre o mpvpaper (pausado no quadro, ou tocando) com um socket de controle do mpv
 #   play()      tira a pausa pelo socket (JSON IPC do mpv, direto do Python: sem socat)
 #   stop()      fecha o mpvpaper aberto por start()
@@ -15,6 +17,8 @@
 # Cache em ~/.cache/rice-minimal/video/: probe/<hash>.json, frames/<hash>.png e <hash>.mp4. O hash usa
 # o caminho real, o tamanho e a data do arquivo (e o segundo e o tamanho do monitor, quando contam).
 # Tudo é escrito num temporário e renomeado: quem lê nunca vê um arquivo pela metade.
+import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -23,17 +27,24 @@ import shutil
 import signal
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 
-CACHE = Path(os.environ.get('XDG_CACHE_HOME', Path.home()/'.cache'))/'rice-minimal/video'
+# RICE_VIDEO_CACHE: a pasta que o processo da cópia solta herda de quem o abriu.
+CACHE = Path(os.environ.get('RICE_VIDEO_CACHE') or
+             Path(os.environ.get('XDG_CACHE_HOME', Path.home()/'.cache'))/'rice-minimal/video')
 EXTENSIONS = {'.mp4', '.webm', '.mkv', '.mov'}   # e o GIF, quando é animado
 KINDS = ('imagem (PNG, JPG, WebP, BMP, GIF ou TIFF) ou vídeo (MP4, WebM, MKV, MOV ou GIF animado)')
 # Pausa automática do mpvpaper: off, full (janela em tela cheia) ou max (também maximizada).
 AUTO_PAUSE = ('off', 'full', 'max')
-# A cópia leve: H.264 rápido de decodificar, sem áudio (o wallpaper é mudo).
-ENCODE = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p',
-          '-an', '-movflags', '+faststart']
+# A cópia leve: H.264 rápido de decodificar, sem áudio (o wallpaper é mudo). Pela placa NVIDIA
+# (h264_nvenc) quando o ffmpeg a oferece e ela abre; senão libx264 veryfast no processador.
+ENCODERS = {
+    'h264_nvenc': ['-c:v', 'h264_nvenc', '-preset', 'p5', '-rc', 'vbr', '-cq', '21', '-b:v', '0'],
+    'libx264': ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20'],
+}
+ENCODE_COMMON = ['-pix_fmt', 'yuv420p', '-an', '-movflags', '+faststart']
 ENCODE_TIMEOUT = 900   # segundos; um 4K de 30 s leva bem menos
 
 
@@ -130,18 +141,11 @@ def seconds(at, duration):
     return round(min(value, max(0, duration-.05)), 3)
 
 
-def cover(width, height, size):
-    """O tamanho (par) que cobre o monitor mantendo o formato, ou None se o vídeo já não é maior."""
-    if width <= size[0] or height <= size[1]:
-        return None
-    scale = max(size[0]/width, size[1]/height)
-    return int(width*scale)//2*2, int(height*scale)//2*2
-
-
 def scale(info, size):
-    """O filtro de redução do ffmpeg para cobrir o monitor (vazio quando não precisa)."""
-    target = cover(info['width'], info['height'], size)
-    return ['-vf', f'scale={target[0]}:{target[1]}:flags=lanczos'] if target else []
+    """O filtro de redução do ffmpeg para a altura do monitor (vazio se o vídeo não é mais alto)."""
+    if info['height'] <= size[1]:
+        return []
+    return ['-vf', f'scale=-2:{size[1]}:flags=lanczos']
 
 
 def frame(path, at, size):
@@ -155,17 +159,106 @@ def frame(path, at, size):
                                                    *scale(info, size), '-f', 'image2', temporary))
 
 
-def playable(path, size):
-    """O arquivo que o mpvpaper toca: o original, ou a cópia H.264 que cobre o monitor (feita uma vez)."""
+@functools.lru_cache(maxsize=1)
+def encoders():
+    """Os codificadores de ENCODERS que o ffmpeg daqui oferece, na ordem de preferência."""
+    try:
+        listed = subprocess.run([tool('ffmpeg'), '-hide_banner', '-encoders'], capture_output=True,
+                                text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        listed = ''
+    names = {line.split()[1] for line in listed.splitlines() if len(line.split()) > 1}
+    return [name for name in ENCODERS if name in names or name == 'libx264']
+
+
+def copy_target(path, size):
+    """Onde fica a cópia leve do vídeo para este monitor, ou None se o original já serve."""
     path = Path(path)
+    if not scale(probe(path), size):
+        return None
+    return CACHE/(key(path, f'{size[0]}x{size[1]}', 'h264')+'.mp4')
+
+
+def encode(path, size, temporary):
+    """Grava a cópia em `temporary`: tenta cada codificador (o NVENC pode estar listado e não abrir)."""
     filters = scale(probe(path), size)
-    if not filters:
+    failure = None
+    for name in encoders():
+        try:
+            return ffmpeg('-i', path, *filters, *ENCODERS[name], *ENCODE_COMMON, '-f', 'mp4', temporary,
+                          timeout=ENCODE_TIMEOUT)
+        except (RuntimeError, subprocess.TimeoutExpired) as exc:
+            failure = exc
+    raise failure
+
+
+def playable(path, size):
+    """O arquivo que o mpvpaper toca: o original, ou a cópia leve (feita aqui, esperando, se faltar)."""
+    path = Path(path)
+    target = copy_target(path, size)
+    if target is None:
         return path
-    target = CACHE/(key(path, f'{size[0]}x{size[1]}', 'h264')+'.mp4')
     if target.is_file():
         return target
-    return atomic(target, lambda temporary: ffmpeg('-i', path, *filters, *ENCODE, '-f', 'mp4', temporary,
-                                                   timeout=ENCODE_TIMEOUT))
+    return atomic(target, lambda temporary: encode(path, size, temporary))
+
+
+def best(path, size):
+    """A cópia leve se já está pronta, senão o original (o mpv decodifica pela placa: hwdec=auto)."""
+    target = copy_target(path, size)
+    return target if target is not None and target.is_file() else Path(path)
+
+
+def copy_lock(target):
+    """O arquivo de trava de uma cópia: quem segura está fazendo a cópia agora."""
+    return target.with_name(target.name+'.lock')
+
+
+def copying(target):
+    """True se outro processo está fazendo esta cópia (segura a trava dela)."""
+    try:
+        with copy_lock(target).open('a') as stream:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+    return False
+
+
+def background_copy(path, size):
+    """Começa a cópia leve num processo solto e com prioridade baixa (nice/ionice), se faltar.
+
+    Devolve 'not-needed' (o original já serve), 'ready' (já existe), 'running' (outro processo já
+    está fazendo) ou 'started'. Não espera: o desenho e o mpvpaper seguem com o original."""
+    target = copy_target(path, size)
+    if target is None:
+        return 'not-needed'
+    if target.is_file():
+        return 'ready'
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if copying(target):
+        return 'running'
+    low = (['nice', '-n', '19'] if shutil.which('nice') else []) + \
+          (['ionice', '-c', '3'] if shutil.which('ionice') else [])
+    subprocess.Popen([*low, sys.executable, str(Path(__file__).resolve()), 'copy', str(Path(path).resolve()),
+                      str(size[0]), str(size[1])], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL, start_new_session=True, env={**os.environ, 'RICE_VIDEO_CACHE': str(CACHE)})
+    return 'started'
+
+
+def copy_worker(path, size):
+    """O processo solto de background_copy(): segura a trava e faz a cópia (sai se outro já faz)."""
+    target = copy_target(path, size)
+    if target is None or target.is_file():
+        return 0
+    with copy_lock(target).open('a') as stream:
+        try:
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return 0
+        playable(path, size)
+    return 0
 
 
 def pause_flags(mode):
@@ -256,3 +349,10 @@ def play(control):
     if reply.get('error') != 'success':
         raise RuntimeError(f'o mpv recusou tirar a pausa: {reply.get("error")}')
     return True
+
+
+if __name__ == '__main__':
+    # python3 video.py copy VIDEO LARGURA ALTURA  (aberto por background_copy)
+    if len(sys.argv) == 5 and sys.argv[1] == 'copy':
+        sys.exit(copy_worker(sys.argv[2], (int(sys.argv[3]), int(sys.argv[4]))))
+    sys.exit('uso: video.py copy VIDEO LARGURA ALTURA')
