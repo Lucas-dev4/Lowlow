@@ -1263,8 +1263,10 @@ def video_hook(chosen):
     # nesse mesmo quadro (com a cópia, se ficou pronta; senão o original) e toca.
     """O gancho para um vídeo: quadro, desenho em cima, cópia em segundo plano, paleta, e play depois."""
     from theme import video
-    if on_screen(chosen) is True:   # o mesmo vídeo de novo: só a paleta (se o quadro mudou)
-        return regenerate(chosen)
+    if on_screen(chosen) is True:   # o mesmo vídeo de novo: só a paleta (se o quadro mudou) e o bloqueio
+        result = regenerate(chosen)
+        sync_lock(chosen)
+        return result
     video.tool('mpvpaper')   # sem ele, recusa antes de a tela mudar
     size = monitor_size()
     frame = still_image(chosen)   # o quadro da paleta, numa cópia estável fora do cache

@@ -941,10 +941,11 @@ class SameImageAndNonImages(unittest.TestCase):
         with patch.object(video,'is_video',return_value=True), patch.object(video,'probe',return_value={'duration':4.0}), \
              patch.object(theme,'selected_wallpaper',return_value=self.video), patch.object(theme,'on_screen',return_value=True), \
              patch.object(theme,'regenerate',return_value='cached'), patch.object(theme,'reveal') as layer, \
-             patch.object(theme,'start_video') as start:
+             patch.object(theme,'start_video') as start, patch.object(theme,'sync_lock') as lock:
             self.assertEqual(theme.wallpaper_hook(wait=False),'cached')
         layer.assert_not_called()
         start.assert_not_called()
+        lock.assert_called_once_with(self.video.resolve())   # o bloqueio é conferido mesmo assim
 
     def test_image_after_video_gives_the_wallpaper_back_to_noctalia(self):
         from theme import video
