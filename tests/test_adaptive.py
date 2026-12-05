@@ -10,6 +10,7 @@ import sys
 import shutil
 import tempfile
 import time
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -702,6 +703,88 @@ class BackgroundCopy(unittest.TestCase):
             self.assertEqual(video.best(self.video,(1920,1080)),self.video)
 
 
+class LockUsesTheVideoFrame(unittest.TestCase):
+    """Com vídeo aplicado, o bloqueio (e o greeter, pelo Noctalia) mostram o quadro numa cópia estável."""
+    def setUp(self):
+        from PIL import Image
+        from theme import video
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.state = self.root/'state'
+        self.state.mkdir()
+        cache = self.root/'cache'
+        cache.mkdir()
+        self.frames = {}
+        for name, color in (('a','red'),('b','blue')):
+            clip = self.root/f'{name}.mp4'
+            clip.write_bytes(b'video '+name.encode())
+            frame = cache/f'quadro-{name}.png'
+            Image.new('RGB',(64,36),color).save(frame)
+            self.frames[clip] = frame
+        self.image = self.root/'foto.png'
+        Image.new('RGB',(64,36),'green').save(self.image)
+        for patcher in (patch.object(theme,'STATE',self.state),
+                        patch.dict(os.environ,{'XDG_RUNTIME_DIR':str(self.root)}),
+                        patch.object(video,'is_video',side_effect=lambda p: Path(p).suffix == '.mp4'),
+                        patch.object(theme,'palette_image',side_effect=lambda p: self.frames.get(Path(p),Path(p)))):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def publish(self, wallpaper, **extra):
+        theme.publish(dict({'colors':theme.FALLBACK.copy(),'generator':'test','wallpaper':str(wallpaper)},**extra))
+        return tomllib.loads((self.state/'current/lockscreen.toml').read_text())['lockscreen']['wallpaper']
+
+    def test_video_lock_points_to_an_existing_png_that_changes_with_the_video(self):
+        clip_a, clip_b = self.frames
+        first = Path(self.publish(clip_a))
+        self.assertEqual(first.parent,self.state/'stills')
+        self.assertEqual(first.suffix,'.png')
+        self.assertEqual(first.read_bytes(),self.frames[clip_a].read_bytes())
+        self.assertEqual(json.loads((self.state/'current/palette.json').read_text())['still'],str(first))
+        # Limpar o cache não tira a imagem do bloqueio.
+        self.frames[clip_a].unlink()
+        self.assertTrue(first.is_file())
+        second = Path(self.publish(clip_b))
+        self.assertNotEqual(second,first)
+        self.assertEqual(second.read_bytes(),self.frames[clip_b].read_bytes())
+        # Imagem: igual a antes, o próprio arquivo e sem "still".
+        self.assertEqual(self.publish(self.image),str(self.image))
+        self.assertNotIn('still',json.loads((self.state/'current/palette.json').read_text()))
+
+    def test_old_palette_with_a_video_and_no_still_gets_the_frame_when_republished(self):
+        clip_b = list(self.frames)[1]
+        lock = self.publish(clip_b, still=str(self.root/'sumiu.png'))
+        self.assertEqual(Path(lock).parent,self.state/'stills')
+        self.assertTrue(Path(lock).is_file())
+
+    def test_lock_check_refuses_what_is_not_an_image(self):
+        import lockscreen
+        clip_a = list(self.frames)[0]
+        self.publish(self.image)
+        candidate = self.state/'current/lockscreen.toml'
+        text = candidate.read_text().replace(json.dumps(str(self.image)),json.dumps(str(clip_a)))
+        candidate.unlink()
+        candidate.write_text(text)
+        with patch.object(theme,'command') as command:
+            with self.assertRaisesRegex(ValueError,'não é imagem: a.mp4'):
+                lockscreen.validate()
+            command.assert_not_called()
+            self.publish(clip_a)
+            self.assertIn('OK',lockscreen.validate())
+
+    def test_every_apply_syncs_the_lock_even_when_the_palette_is_kept(self):
+        clip_a, clip_b = self.frames
+        self.publish(self.image)
+        with patch.object(theme,'reload_components',return_value=[]), patch.object(theme,'log_action'):
+            self.assertTrue(theme.sync_lock(clip_b))   # paleta mantida: o bloqueio ainda mostrava a foto
+            lock = tomllib.loads((self.state/'current/lockscreen.toml').read_text())['lockscreen']['wallpaper']
+            self.assertEqual(Path(lock),theme.still_image(clip_b))
+            self.assertFalse(theme.sync_lock(clip_b))  # já mostra: nada a republicar
+            self.assertTrue(theme.sync_lock(self.image))
+        self.assertEqual(json.loads((self.state/'current/palette.json').read_text())['wallpaper'],str(self.image.resolve()))
+
+
 class SameImageAndNonImages(unittest.TestCase):
     """O gancho não reaplica a imagem que já está na tela e recusa o que não é imagem."""
     def setUp(self):
@@ -776,6 +859,8 @@ class SameImageAndNonImages(unittest.TestCase):
         calls = []
         record = lambda name: (lambda *a, **k: calls.append((name, a, k)))
         frame = self.root/'quadro.png'
+        frame.write_bytes(b'png')
+        still = self.root/'stills'/'quadro.png'   # a cópia estável, fora do cache
         with patch.object(video,'is_video',side_effect=lambda p: Path(p).suffix == '.mp4'), \
              patch.object(video,'tool',return_value='/usr/bin/mpvpaper'), \
              patch.object(video,'probe',return_value={'duration':4.0,'width':640,'height':360,'codec':'h264'}), \
@@ -794,8 +879,9 @@ class SameImageAndNonImages(unittest.TestCase):
             self.assertEqual(theme.wallpaper_hook(wait=False),'matugen')
         # A cópia só começa (processo solto); o mpvpaper abre depois, pelo ajudante.
         self.assertEqual([c[0] for c in calls],['copy','reveal','set','stop','regenerate','greeter','play'])
-        self.assertEqual(calls[1][2],{'image':frame})
-        self.assertEqual(calls[2][1],(frame,))
+        self.assertEqual(calls[1][2],{'image':still})
+        self.assertEqual(calls[2][1],(still,))
+        self.assertEqual(still.read_bytes(),b'png')
         self.assertEqual(calls[6][1],(4321,self.video))
 
     def test_video_hook_refuses_without_mpvpaper_before_the_screen_changes(self):
@@ -835,12 +921,13 @@ class SameImageAndNonImages(unittest.TestCase):
     def test_start_video_plays_the_original_while_the_copy_is_missing(self):
         from theme import video
         copy = self.root/'copia.mp4'
-        with patch.object(video,'probe',return_value={'duration':4.0,'width':3840,'height':2160,'codec':'h264'}), \
+        (self.root/'quadro.png').write_bytes(b'png')
+        with patch.object(video,'is_video',return_value=True), patch.object(video,'probe',return_value={'duration':4.0,'width':3840,'height':2160,'codec':'h264'}), \
              patch.object(video,'frame',return_value=self.root/'quadro.png'), \
              patch.object(video,'copy_target',return_value=copy), \
              patch.object(video,'background_copy',return_value='started') as background, \
              patch.object(video,'start',return_value=99) as start, patch.object(video,'ready',return_value=True), \
-             patch.object(theme,'shown_by_noctalia',return_value=self.root/'quadro.png'), \
+             patch.object(theme,'shown_by_noctalia',return_value=self.root/'stills'/'quadro.png'), \
              patch.object(theme,'stop_video'), patch.object(theme,'video_auto_pause',return_value='full'):
             self.assertEqual(theme.start_video(self.video)['file'],str(self.video))
             background.assert_called_once()

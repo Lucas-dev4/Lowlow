@@ -588,6 +588,39 @@ def palette_image(path):
         return path
     return video.frame(path, frame_seconds(path), monitor_size())
 
+def still_image(path):
+    """A imagem estável de um wallpaper: a própria imagem, ou uma cópia do quadro do vídeo fora do cache.
+
+    O bloqueio, o greeter e o Noctalia guardam o caminho; limpar ~/.cache não pode deixá-los sem
+    imagem. A cópia fica em STATE/stills/, uma por vídeo e quadro (o nome é o do PNG do cache)."""
+    from theme import video
+    path = Path(path)
+    if not video.is_video(path):
+        return path
+    frame = palette_image(path)
+    target = STATE/'stills'/frame.name
+    if not target.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(f'.{target.name}-{time.time_ns()}')
+        shutil.copyfile(frame, temporary)
+        os.replace(temporary, target)
+    return target
+
+def with_still(palette):
+    """A paleta com "still" (a imagem estável do bloqueio) quando o wallpaper é vídeo; imagem fica igual."""
+    from theme import video
+    wallpaper = palette.get('wallpaper')
+    if not wallpaper or not Path(wallpaper).is_file() or not video.is_video(wallpaper):
+        return palette
+    still = palette.get('still')
+    if still and Path(still).is_file():
+        return palette
+    return dict(palette, still=str(still_image(wallpaper)))
+
+def lock_image(palette):
+    """O que o bloqueio mostra: o quadro estável de um vídeo, ou o próprio wallpaper."""
+    return palette.get('still') or palette.get('wallpaper', '')
+
 def fingerprint(path):
     """Identidade de wallpaper+esquema+intensidade+destaque: se não mudou, a paleta em cache é reaproveitada."""
     stat = path.stat()
@@ -797,6 +830,8 @@ def prune(keep, limit=20):
 
 def publish(palette):
     """Cria uma geração nova com os arquivos, valida e aponta "current" para ela."""
+    # Um vídeo vira, para o bloqueio, o quadro estável (inclusive numa paleta antiga, sem "still").
+    palette = with_still(palette)
     folder = Path(tempfile.mkdtemp(prefix='palette-', dir=STATE))
     for name, content in render(palette).items():
         (folder/name).write_text(content)
@@ -870,6 +905,27 @@ def activate(palette, reload=True):
             raise
         return warnings
     return []
+
+def sync_lock(chosen):
+    """O bloqueio mostra o wallpaper aplicado, mesmo quando a paleta não foi gerada de novo.
+
+    Com a paleta em cache ou mantida (o gerador falhou), a geração atual pode apontar outro
+    wallpaper: republica as mesmas cores com o novo. A impressão digital fica a antiga, então o
+    próximo apply desse wallpaper tenta gerar a paleta outra vez. True se republicou."""
+    if not (STATE/'current/palette.json').is_file():
+        return False
+    expected = Path(still_image(chosen)).resolve()
+    try:
+        shown = tomllib.loads((STATE/'current/lockscreen.toml').read_text())['lockscreen']['wallpaper']
+        if Path(shown).resolve() == expected:
+            return False
+    except (OSError, ValueError, KeyError):
+        pass
+    palette = dict(read_palette(), wallpaper=str(Path(chosen).resolve()))
+    palette.pop('still', None)
+    activate(palette)
+    log_action('lock', 'OK', f'bloqueio com {expected.name}')
+    return True
 
 def save_status(**values):
     """Grava o status.json (resultado da última mudança)."""
@@ -1059,7 +1115,8 @@ def start_video(path, paused=True):
     from theme import video
     size = monitor_size()
     at = frame_seconds(path)
-    frame = video.frame(path, at, size)
+    video.frame(path, at, size)
+    frame = still_image(path)   # a cópia estável do quadro: o Noctalia e o greeter guardam o caminho
     # Nunca espera a cópia leve: toca o original (decodificado pela placa) e deixa a cópia para a
     # próxima vez, feita num processo solto.
     file = video.best(path, size)
@@ -1191,6 +1248,7 @@ def wallpaper_hook(path=None, wait=True):
         forget_next_video()
         stop_video()
         result = regenerate(chosen)
+        sync_lock(chosen)
         # Duplicate Waypaper events land here as 'cached'; nothing new to send.
         if result != 'cached':
             log_action('wallpaper','OK',Path(chosen).name)
@@ -1209,7 +1267,7 @@ def video_hook(chosen):
         return regenerate(chosen)
     video.tool('mpvpaper')   # sem ele, recusa antes de a tela mudar
     size = monitor_size()
-    frame = video.frame(chosen, frame_seconds(chosen), size)
+    frame = still_image(chosen)   # o quadro da paleta, numa cópia estável fora do cache
     video.background_copy(chosen, size)
     layer = reveal(chosen, image=frame)
     if on_screen(frame) is not True:
@@ -1218,6 +1276,7 @@ def video_hook(chosen):
     forget_next_video()
     stop_video()
     result = regenerate(chosen)
+    sync_lock(chosen)
     if result != 'cached':
         log_action('wallpaper','OK',Path(chosen).name)
         log_action('palette','WARN' if result == 'kept-last-palette' else 'OK',result)

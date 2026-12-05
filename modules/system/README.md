@@ -72,6 +72,8 @@ Cada backup que existe, com o tipo e o comando certo para restaurar. Perfil e pa
 
 A prévia da tela de bloqueio com as cores atuais, o escurecimento do fundo (55 a 85%) e o teste real. Senha e PAM nunca mudam.
 
+O fundo do bloqueio acompanha todo apply, de imagem ou de vídeo, mesmo quando a paleta vem do cache ou o gerador falhou e as cores antigas ficaram. Com vídeo aplicado, o bloqueio e a tela de login mostram o **quadro da paleta** (o Noctalia não abre vídeo como imagem), numa cópia em `~/.local/state/rice-minimal/theme/stills/` que não some se o cache for limpo. A checagem do candidato (`lw lock-check`) recusa um fundo que não seja imagem.
+
 **Exemplo:** o bloqueio ficou claro demais. `←`/`→` sobem o escurecimento; `t` faz um teste de verdade (a tela trava, a senha é a de sempre). Só depois de um teste no layout atual de monitores o `ATIVAR` libera.
 
 ### LOGIN
@@ -497,4 +499,5 @@ O `wallpapers` só vale quando o Waypaper ainda não tem pasta (`~/.config/waypa
 - Notificações (modo LW): histórico em `~/.local/share/lw/notifications.jsonl`, não perturbe em `~/.local/share/lw/notifications-dnd`
 - Estado: `~/.local/state/rice-minimal/theme/` (paletas, `actions.jsonl` do LOG, esquema escolhido) e `~/.local/state/rice-minimal/gui/` (favoritos e descrições de atalhos)
 - Miniaturas: `~/.cache/rice-minimal/thumbs` (pode apagar à vontade)
+- Quadro estável dos vídeos para o bloqueio, o greeter e o Noctalia: `~/.local/state/rice-minimal/theme/stills/` (um PNG por vídeo e quadro escolhido; um apagado é refeito no próximo apply)
 - Vídeo: `~/.cache/rice-minimal/video/` (quadros, cópias 1080p com a trava `.lock` de cada uma e o `probe`; pode apagar, é refeito) e, enquanto toca, `$XDG_RUNTIME_DIR/rice-video.json` e `rice-video.sock` (`rice-video-next.json` enquanto o desenho roda)

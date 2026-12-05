@@ -85,10 +85,12 @@ Medido com cache vazio num monitor 1080p (o NVENC listado, mas sem abrir aqui; c
 2. o quadro fica pronto (menos de 1 s; do cache, depois da primeira vez) e a cópia leve começa solta, se falta;
 3. a camada do desenho abre, desenhando o quadro;
 4. com a tela coberta, o Noctalia recebe o quadro como wallpaper (a reserva, se o mpvpaper cair); um vídeo anterior fecha e o Noctalia volta a desenhar;
-5. a paleta é gerada e o greeter recebe o quadro (com o wallpaper do Noctalia desligado, o greeter-sync não manda imagem);
+5. a paleta é gerada e o greeter recebe o quadro (com o wallpaper do Noctalia desligado, o greeter-sync não manda imagem). O bloqueio também: o `lockscreen.toml` da geração aponta para o quadro;
 6. o gancho marca o vídeo em `$XDG_RUNTIME_DIR/rice-video-next.json` e um ajudante solto (`theme.py video-play --after PID`) espera o processo da camada sair (no máximo 10 s). Aí, com a trava, ele abre o mpvpaper **pausado no quadro** (`pause=yes start=S`, socket do mpv em `$XDG_RUNTIME_DIR/rice-video.sock`) com a cópia se ela ficou pronta, senão com o original; desliga o wallpaper do Noctalia (`wallpaper.enabled false`: o mpvpaper aparece no mesmo quadro, sem salto) e tira a pausa pelo socket. Se outro wallpaper foi aplicado antes de a camada sumir, a marca mudou e o ajudante não abre nada. Sem camada (reveal-off, sem GPU), isso tudo acontece na hora.
 
 O que está tocando fica em `$XDG_RUNTIME_DIR/rice-video.json` (vídeo, quadro, arquivo tocado, pid). `current_wallpaper()` e `on_screen()` respondem pelo vídeo quando o mpvpaper está vivo. Aplicar de novo o vídeo que já toca não anima; só gera a paleta outra vez se o quadro mudou.
+
+**Quadro estável.** O Noctalia, o greeter e o bloqueio guardam o caminho da imagem, então o quadro que eles recebem é uma cópia do PNG do cache em `STATE/stills/` (`still_image()`). A paleta de um vídeo leva esse caminho em `still`, e `publish()` o acrescenta a uma paleta antiga que não o tenha. Depois de gerar a paleta, todo apply chama `sync_lock()`: se a paleta veio do cache ou ficou a anterior (o gerador falhou) e o bloqueio ainda aponta outro wallpaper, as mesmas cores são publicadas de novo com o wallpaper novo.
 
 **Voltar para uma imagem:** com a camada cobrindo, o Noctalia recebe a imagem, volta a desenhar (`wallpaper.enabled true`) e o mpvpaper fecha.
 
