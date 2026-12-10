@@ -65,7 +65,7 @@ class Emulators(unittest.TestCase):
         pcsx2 = self.file('.config/PCSX2/inis/PCSX2.ini', '[UI]\nStartFullscreen = true\n')
         self.file('.config/dolphin-emu/Dolphin.ini', '[Display]\nFullscreen = True\n')
         retro = self.file('.config/retroarch/retroarch.cfg', 'video_fullscreen = "true"\n')
-        eden = self.file('.config/eden/qt-config.ini', '[Renderer]\nresolution_setup\\default=true\nresolution_setup=3\nuse_vsync\\default=true\nuse_vsync=2\n')
+        ryu = self.file('.config/Ryujinx/Config.json', json.dumps({'version': 72, 'res_scale': 1, 'vsync_mode': 0, 'start_fullscreen': True}))
         e = self.by_id()
         self.assertEqual({s['key']: s['value'] for s in e['retroarch']['settings']}, {'fullscreen': True, 'vsync': True, 'fps': False})
         self.assertEqual(e['shadps4']['settings'], [])
@@ -78,13 +78,10 @@ class Emulators(unittest.TestCase):
         self.assertEqual((self.home/'.config/dolphin-emu/GFX.ini').read_text(), '[Settings]\nInternalResolution = 2\n')
         emulators.set_value('retroarch', 'vsync', 'false')
         self.assertIn('video_vsync = "false"', retro.read_text())
-        emulators.set_value('eden', 'vsync', 'false')
-        emulators.set_value('eden', 'res', '5')
-        text = eden.read_text()
-        for line in ('resolution_setup = 5', 'resolution_setup\\default = false', 'use_vsync = 0', 'use_vsync\\default = false'):
-            self.assertIn(line, text)
-        with self.assertRaises(ValueError):
-            emulators.set_value('eden', 'res', '2')
+        emulators.set_value('ryujinx', 'vsync', 'false')
+        emulators.set_value('ryujinx', 'res', '2')
+        doc = json.loads(ryu.read_text())
+        self.assertEqual((doc['vsync_mode'], doc['enable_vsync'], doc['res_scale'], doc['version']), (1, False, 2, 72))
         with self.assertRaises(ValueError):
             emulators.set_value('pcsx2', 'res', '7')
         with self.assertRaises(ValueError):
@@ -108,7 +105,7 @@ class Emulators(unittest.TestCase):
         self.assertIn('Buttons/A = `Button S`', pad)
         self.assertIn('[Core]\nSIDevice0 = 6', dolphin.read_text())
         with self.assertRaises(ValueError):
-            emulators.apply_pad('eden')
+            emulators.apply_pad('ryujinx')
 
     def test_pads_guid_mapping_and_battery(self):
         self.assertEqual(emulators.sdl_guid(3, 0x3537, 0x1041, 0x0111), '03000000373500004110000011010000')

@@ -684,7 +684,7 @@ class Games(unittest.TestCase):
         self.assertTrue(found['Monster Hunter Freedom Unite']['launch'].startswith('PPSSPPSDL '))
         self.assertIn('mednafen_psx_hw_libretro.so', found['Crash']['launch'])
         self.assertTrue(found['Crash']['launch'].endswith('Crash (USA).cue\''))
-        self.assertTrue(found['MHGU']['launch'].startswith('eden -f -g '))
+        self.assertTrue(found['MHGU']['launch'].startswith('ryujinx '))
         self.assertEqual((found['God of War']['system'], found['God of War']['system_name']), ('ps2', 'PlayStation 2'))
 
 
