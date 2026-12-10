@@ -89,9 +89,14 @@ def read_tags(path):
     return (tags.get('artist') or '').strip(), (tags.get('title') or '').strip()
 
 
+# Caracteres que o Android (e o Windows) não aceitam em nome de arquivo → a versão de largura total,
+# a mesma troca que o yt-dlp faz. Assim a pasta pode ser sincronizada com o celular.
+ANDROID = str.maketrans({':': '：', '|': '｜', '*': '＊', '?': '？', '"': '＂', '<': '＜', '>': '＞', '\\': '＼'})
+
+
 def safe(text):
-    """Nome de arquivo válido: sem '/', sem espaços sobrando."""
-    return ' '.join(text.replace('/', '⧸').replace('\0', '').split()).strip(' .') or 'Sem título'
+    """Nome de arquivo válido também no Android: sem '/', sem : | * ? " < > \\, sem espaços sobrando."""
+    return ' '.join(text.replace('/', '⧸').replace('\0', '').translate(ANDROID).split()).strip(' .') or 'Sem título'
 
 
 def describe(path):
