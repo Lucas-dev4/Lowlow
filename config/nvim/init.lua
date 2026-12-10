@@ -156,10 +156,37 @@ vim.api.nvim_create_autocmd({ "BufEnter", "FocusGained" }, {
 	end,
 })
 
+-- Modo PLACA: a pasta do projeto PlatformIO (ESP32, Arduino...) deste arquivo, ou nil.
+-- O arquivo decide: um .py dentro do projeto continua rodando como Python.
+local board_types = { c = true, cpp = true, arduino = true }
+local function board_root(file, buf)
+	if file:match("^%w+://") then return nil end
+	if not board_types[vim.bo[buf].filetype] and vim.fs.basename(file) ~= "platformio.ini" then return nil end
+	return vim.fs.root(file, "platformio.ini")
+end
+
+-- Portas USB das placas ligadas agora (CP210x/CH340 viram ttyUSB; USB nativo, ttyACM).
+local function board_ports()
+	local ports = vim.fn.glob("/dev/ttyUSB*", true, true)
+	return vim.list_extend(ports, vim.fn.glob("/dev/ttyACM*", true, true))
+end
+
+vim.api.nvim_create_autocmd({ "BufEnter", "FileType" }, {
+	callback = function(args)
+		local name = vim.api.nvim_buf_get_name(args.buf)
+		if name ~= "" and vim.bo[args.buf].buftype == "" then
+			vim.b[args.buf].rice_board = board_root(name, args.buf)
+		end
+	end,
+})
+
 function _G.rice_statusline()
 	local mode = mode_names[vim.fn.mode():sub(1, 1)] or { vim.fn.mode(), "RiceModeNormal" }
 	local parts = { "%#" .. mode[2] .. "# " .. mode[1] .. " %*" }
 	if vim.b.rice_branch and vim.b.rice_branch ~= "" then table.insert(parts, " " .. vim.b.rice_branch .. " |") end
+	if vim.b.rice_board then
+		table.insert(parts, " PLACA " .. vim.fn.fnamemodify(board_ports()[1] or "sem USB", ":t") .. " |")
+	end
 	table.insert(parts, " %f%m%r %=")
 	local count = vim.diagnostic.count(0)
 	local errors, warns = count[vim.diagnostic.severity.ERROR] or 0, count[vim.diagnostic.severity.WARN] or 0
@@ -740,7 +767,117 @@ local function run_tests(cmd, file, tests, gen)
 	case(1)
 end
 
-local function run_file()
+-- Modo PLACA: compila e grava pelo PlatformIO e mostra o serial no painel.
+-- what: "upload" (Ctrl+R: grava e abre o serial), "build" (só compila) ou "monitor" (só o serial).
+local BOARD_MAX_LINES = 5000    -- o serial pode ficar horas aberto; as linhas antigas saem
+
+-- Recebe os pedaços da saída e escreve linhas limpas. Uma linha sem \n no fim
+-- (Serial.print) já aparece e é reescrita quando chega o resto.
+local function board_output()
+	local rest, shown = "", false
+	local function clean(line)
+		-- O Neovim entrega o byte NUL como \n dentro da linha.
+		line = line:gsub("\27%[[%d;?]*[%a]", ""):gsub("\r+$", ""):gsub("^.*\r", "")
+		return (line:gsub("[%z\1-\8\10-\31]", ""))
+	end
+	return function(_, data)
+		if not data or not vim.api.nvim_buf_is_valid(run.buf) then return end
+		data[1] = rest .. data[1]
+		rest = table.remove(data)
+		local lines = vim.tbl_map(clean, data)
+		local tail = clean(rest)
+		if shown then
+			vim.bo[run.buf].modifiable = true
+			vim.api.nvim_buf_set_lines(run.buf, -2, -1, false, {})
+			vim.bo[run.buf].modifiable = false
+		end
+		shown = tail ~= ""
+		if shown then table.insert(lines, tail) end
+		if #lines > 0 then write(lines) end
+		local extra = vim.api.nvim_buf_line_count(run.buf) - BOARD_MAX_LINES
+		if extra > 0 then
+			vim.bo[run.buf].modifiable = true
+			vim.api.nvim_buf_set_lines(run.buf, 0, extra, false, {})
+			vim.bo[run.buf].modifiable = false
+		end
+	end
+end
+
+local function run_board(root, what)
+	run.gen = (run.gen or 0) + 1
+	local gen = run.gen
+	if run.job then
+		-- Espera o serial antigo soltar a porta antes de gravar.
+		vim.fn.jobstop(run.job)
+		vim.fn.jobwait({ run.job }, 2000)
+		run.job = nil
+	end
+	panel()
+	if not has("pio") then
+		return write({ "[ !! ] PlatformIO não está instalado: sudo pacman -S platformio-core" }, "WarningMsg")
+	end
+	local ini = "\n" .. table.concat(vim.fn.readfile(root .. "/platformio.ini"), "\n")
+	local upload, monitor = { "pio", "run", "-t", "upload" }, { "pio", "device", "monitor" }
+	-- Sem monitor_speed o PlatformIO usa 9600, e o ESP32 fala a 115200.
+	if not ini:match("\nmonitor_speed%s*=") then vim.list_extend(monitor, { "-b", "115200" }) end
+
+	-- Porta escrita no platformio.ini (ou gravação por Wi-Fi): quem decide é o PlatformIO.
+	local port = board_ports()[1]
+	local problem
+	if not port then
+		problem = "nenhuma placa na USB (o cabo precisa ser de dados)"
+	elseif vim.fn.filewritable(port) == 0 then
+		problem = "sem permissão em " .. port .. ": sudo usermod -aG uucp $USER e entre de novo na sessão"
+	end
+	local can_upload = not problem or ini:match("\nupload_port%s*=") or ini:match("\nupload_protocol%s*=")
+	local can_monitor = not problem or ini:match("\nmonitor_port%s*=")
+
+	local steps
+	if what == "build" then
+		steps, problem = { { "pio", "run" } }, nil
+	elseif what == "monitor" then
+		steps = can_monitor and { monitor } or {}
+		if can_monitor then problem = nil end
+	elseif can_upload then
+		steps = can_monitor and { upload, monitor } or { upload }
+		problem = nil
+	else
+		steps = { { "pio", "run" } }    -- sem placa, pelo menos confere se compila
+	end
+	if problem then write({ "[ !! ] " .. problem }, "WarningMsg") end
+
+	local function step(index)
+		local cmd = steps[index]
+		if not cmd then return end
+		local started = vim.uv.hrtime()
+		write({ "$ " .. table.concat(cmd, " ") }, "Comment")
+		-- O serial do PlatformIO exige um terminal (pty); a largura limita as linhas de ===== ao painel.
+		local job = vim.fn.jobstart(cmd, {
+			cwd = root,
+			pty = true,
+			width = 60,
+			env = { PLATFORMIO_NO_ANSI = "true", TERM = "dumb" },
+			on_stdout = (function()
+				local output = board_output()
+				return function(id, data) if run.gen == gen then output(id, data) end end
+			end)(),
+			on_exit = function(_, code)
+				if run.gen ~= gen then return end
+				run.job = nil
+				if code == 0 and index < #steps then return step(index + 1) end
+				if cmd == monitor then return write({ "", "[ serial fechado ]" }, "Comment") end
+				write({ "", string.format("[ %s ] saiu com %d em %.2f s", code == 0 and "OK" or "FAIL", code,
+					(vim.uv.hrtime() - started) / 1e9) }, code == 0 and "DiagnosticOk" or "DiagnosticError")
+			end,
+		})
+		if job <= 0 then return write({ "[ FAIL ] não foi possível executar " .. cmd[1] }, "DiagnosticError") end
+		run.job = job
+	end
+	step(1)
+end
+
+-- O arquivo a rodar, já salvo, e o buffer dele.
+local function saved_code()
 	local file = code_file()
 	if not file then return vim.notify("Salve o arquivo antes de rodar", vim.log.levels.WARN) end
 	local buf = find_buf(file)
@@ -748,6 +885,23 @@ local function run_file()
 	run.last_file = file
 	vim.cmd("silent! update")
 	vim.api.nvim_buf_call(buf, function() vim.cmd("silent! update") end)
+	return file, buf
+end
+
+-- Só compilar / só serial (menu do Espaço): valem apenas no modo PLACA.
+local function board_only(what)
+	local file, buf = saved_code()
+	if not file then return end
+	local root = board_root(file, buf)
+	if not root then return vim.notify("Este arquivo não é de um projeto de placa (falta o platformio.ini)", vim.log.levels.WARN) end
+	run_board(root, what)
+end
+
+local function run_file()
+	local file, buf = saved_code()
+	if not file then return end
+	local root = board_root(file, buf)
+	if root then return run_board(root, "upload") end
 	local steps, reason = steps_for(file, buf)
 	-- Prioridade: caixas (entrada com --- ou saída esperada preenchida), depois
 	-- exemplos a1.in/a1.out da pasta; sem nada disso, uma execução comum.
@@ -966,7 +1120,16 @@ end
 
 vim.api.nvim_create_autocmd("VimEnter", {
 	callback = function()
-		if runnable[vim.bo.filetype] and is_code(0) then vim.schedule(open_all) end
+		if not is_code(0) then return end
+		if board_root(vim.api.nvim_buf_get_name(0), 0) then
+			-- Placa: só a saída; a caixa de entrada não serve para o serial.
+			vim.schedule(function()
+				panel()
+				write({ "Ctrl+R grava na placa e abre o serial" }, "Comment")
+			end)
+		elseif runnable[vim.bo.filetype] then
+			vim.schedule(open_all)
+		end
 	end,
 })
 
@@ -1002,6 +1165,8 @@ map("n", "<leader>s", "<Cmd>update<CR>", { desc = "Salvar" })
 map("n", "<leader>q", "<Cmd>confirm qa<CR>", { desc = "Sair" })
 map("n", "<leader>o", "<Cmd>Org<CR>", { desc = "Organizar a indentação (:Org)" })
 map("n", "<leader>r", run_file, { desc = "Compilar e rodar (Ctrl+R)" })
+map("n", "<leader>b", function() board_only("build") end, { desc = "Placa: só compilar" })
+map("n", "<leader>m", function() board_only("monitor") end, { desc = "Placa: só o serial" })
 map("n", "<leader>i", toggle_input, { desc = "Caixa de entrada (Alt+I)" })
 map("n", "<leader>e", toggle_tests, { desc = "Saída esperada (Alt+O)" })
 map("n", "<leader>1", function() go(1) end, { desc = "Ir para o código" })

@@ -18,7 +18,7 @@
   "config/nemo/nemo.dconf": "b6534dbed5c749e06ef2f015380f5075a4a5ff0396fe3520354079dfa64f3a5a",
   "config/noctalia/rice-bar.toml": "84fb632ecf92fec100b48f8bc519c635674e7d8aa682926a8dd1daf8c65c080a",
   "config/noctalia/rice-notifications.toml": "6cee1e362f3de088f2d1e66a914be6b4b171f5953ae2fd512f9cc355f20e713e",
-  "config/nvim/init.lua": "0b1008a1a73809b3bc7b0dd6f507bd4dbc6fb5308a7e8e739806c425cb7dc2fa",
+  "config/nvim/init.lua": "c9e2dc78815a1270f67ca4047c9bf3336fdc3a541a7e0b18e881a115f1073911",
   "config/nvim/nvim-pack-lock.json": "eef3147970dd3e424af322424648e84f4cef618f6b7d399bba0bc9583953352b",
   "config/systemd/lw-restart.conf": "aa060a4ceee81fe4f3da91e0e0e9198d5fd7c1407c5525f41248d21896be1015",
   "config/waybar/config.jsonc": "457386cdf33531450a66f1656defbd7db756752e1662f48f0ce1fc6bad63a31b",
