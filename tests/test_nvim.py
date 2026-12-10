@@ -115,6 +115,54 @@ class FirstOpen(unittest.TestCase):
         self.assertIn('NORMAL', out)
         self.assertRegex(out, r'TAB \| - \| \d+% \| \d+:\d+')
 
+    def board(self, name, text='', ini='[env:esp32dev]\nmonitor_port = /dev/null\nupload_port = /dev/null\n'):
+        """Projeto PlatformIO com um pio falso, que exige terminal no serial como o de verdade."""
+        (self.home/'proj/src').mkdir(parents=True, exist_ok=True)
+        (self.home/'proj/platformio.ini').write_text(ini)
+        (self.home/'proj/src'/name).write_text(text)
+        (self.home/'bin').mkdir(exist_ok=True)
+        pio = self.home/'bin/pio'
+        pio.write_text('#!/bin/sh\necho "pio: $* em $(basename "$PWD")"\n'
+                       'case "$*" in *monitor*) test -t 0 || exit 9; '
+                       'printf "\\033[32mtemp\\033[0m\\000: "; sleep 0.2; printf "25\\r\\nsem fim";; esac\n')
+        pio.chmod(0o755)
+        return self.home/'proj/src'/name
+
+    def run_key(self, file, lhs, until):
+        env = self.env()
+        env['PATH'] = f"{self.home/'bin'}:{env['PATH']}"
+        lua = ('(function() vim.fn.maparg("%s", "n", false, true).callback(); local t = ""; vim.wait(5000, function() '
+               'for _, b in ipairs(vim.api.nvim_list_bufs()) do if vim.api.nvim_buf_get_name(b):match("%%[saida%%]$") then '
+               't = table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false), "\\n") end end '
+               'return t:find("%s", 1, true) ~= nil end); '
+               'return t .. "\\n## " .. vim.api.nvim_eval_statusline(vim.o.statusline, {}).str end)()' % (lhs, until))
+        p = subprocess.run(['nvim', '--headless', str(file), '-c', 'lua io.stdout:write(' + lua + ')', '-c', 'qa!'],
+                           capture_output=True, text=True, env=env, cwd=self.home, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout
+
+    def test_ctrl_r_in_a_board_project_uploads_and_opens_the_serial(self):
+        out = self.run_key(self.board('main.cpp'), '<C-R>', 'serial fechado')
+        self.assertIn('pio: run -t upload em proj\n', out)
+        self.assertIn('pio: device monitor -b 115200 em proj\n', out)
+        self.assertIn('\ntemp: 25\nsem fim\n', out)
+        self.assertIn('PLACA', out.split('## ')[1])
+
+    def test_the_space_menu_only_builds_or_only_opens_the_serial(self):
+        file = self.board('main.ino', ini='[env:x]\nmonitor_speed = 9600\nmonitor_port = /dev/null\n')
+        out = self.run_key(file, ' b', '[ OK ]')
+        self.assertIn('pio: run em proj', out)
+        self.assertNotIn('monitor', out)
+        out = self.run_key(file, ' m', 'serial fechado')
+        self.assertIn('pio: device monitor em proj', out)
+        self.assertNotIn('pio: run', out)
+
+    def test_python_inside_a_board_project_still_runs_as_python(self):
+        out = self.run_key(self.board('gera.py', 'print(6 * 7)\n'), '<C-R>', '[ OK ]')
+        self.assertIn('\n42\n', out)
+        self.assertNotIn('pio', out.split('## ')[0])
+        self.assertNotIn('PLACA', out)
+
 
 class Files(unittest.TestCase):
     def test_no_lazy_and_the_lockfile_pins_both_plugins(self):

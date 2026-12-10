@@ -22,6 +22,16 @@ Arquivos que o `Ctrl+R` sabe rodar (C, C++, NASM, ARM, Python, Lua, shell) abrem
 
 **Exemplo:** quero testar um exercício com dois exemplos: abro `a.cpp`, escrevo `3 4`, uma linha `---` e `10 20` na entrada; `Alt+O`, escrevo `7`, `---`, `30`; `Ctrl+R`. A saída mostra `caso 1: OK` e `caso 2: OK`.
 
+### PLACA
+
+Arquivos C, C++ e `.ino` numa pasta com `platformio.ini` (ESP32, Arduino) entram neste modo sozinhos: a barra de baixo mostra `PLACA` e a porta USB. O `Ctrl+R` compila, grava na placa e deixa o serial aberto na saída; `Ctrl+R` de novo grava outra vez, e `q` na saída fecha o serial. Sem placa ligada, ele só compila e avisa. No menu do `Espaço`, `b` só compila e `m` só abre o serial. O serial aqui é só leitura.
+
+**Exemplo:** quero começar um projeto de ESP32: no terminal, dentro de uma pasta vazia, rodo o comando abaixo, abro `nvim src/main.cpp`, escrevo o código e aperto `Ctrl+R`.
+
+```sh
+pio project init -b esp32dev -O framework=arduino -O monitor_speed=115200
+```
+
 ### MAPA DE ATALHOS
 
 `F1` mostra todos os atalhos do modo atual, cada um com a descrição. No modo normal, `Espaço` abre um menu curto com o que é mais usado (salvar, rodar, organizar, cores, atualizar plugins).
@@ -33,7 +43,7 @@ Arquivos que o `Ctrl+R` sabe rodar (C, C++, NASM, ARM, Python, Lua, shell) abrem
 | Tecla | Onde | Faz |
 |---|---|---|
 | `F1` | qualquer modo | mapa de atalhos |
-| `Espaço` | modo normal | menu: `s` salvar, `q` sair, `o` organizar, `r` rodar, `i` entrada, `e` saída esperada, `1` `2` `3` código/entrada/saída, `t` terminal, `c` cores, `u` atualizar plugins, `?` todos os atalhos |
+| `Espaço` | modo normal | menu: `s` salvar, `q` sair, `o` organizar, `r` rodar, `b` compilar para a placa, `m` serial da placa, `i` entrada, `e` saída esperada, `1` `2` `3` código/entrada/saída, `t` terminal, `c` cores, `u` atualizar plugins, `?` todos os atalhos |
 | `Ctrl+S` / `Ctrl+Q` | qualquer modo | salva / sai (pergunta se algo não foi salvo) |
 | `Ctrl+Z` / `Ctrl+Y` | qualquer modo | desfaz / refaz |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | qualquer modo | copia / recorta (sem seleção, a linha inteira) / cola, pelo clipboard do sistema |
@@ -42,7 +52,7 @@ Arquivos que o `Ctrl+R` sabe rodar (C, C++, NASM, ARM, Python, Lua, shell) abrem
 | `Shift+setas` | qualquer modo | seleciona; seta sem Shift cancela |
 | `Alt+↑` / `Alt+↓` | código | move a linha ou a seleção |
 | `o` | modo normal | volta para a inserção (não abre linha nova) |
-| `Ctrl+R` | qualquer modo | compila e roda o arquivo |
+| `Ctrl+R` | qualquer modo | compila e roda o arquivo (no modo PLACA, grava e abre o serial) |
 | `Alt+I` / `Alt+O` | qualquer modo | abre, troca ou fecha a caixa de entrada / de saída esperada |
 | `Alt+←` / `Alt+→` | qualquer modo | vai para o código / para a entrada |
 | `Alt+↑` / `Alt+↓` | coluna da direita | vai para a entrada / para a saída |
@@ -86,7 +96,7 @@ Opcionais: o que some sem cada uma.
 sudo pacman -S --needed base-devel wl-clipboard nasm aarch64-linux-gnu-gcc qemu-user python lua
 ```
 
-`base-devel` (o `gcc`/`g++` do `Ctrl+R` em C e C++), `wl-clipboard` (`Ctrl+C`/`Ctrl+V` com os outros programas), `nasm` (Assembly x86-64), `aarch64-linux-gnu-gcc` e `qemu-user` (Assembly ARM), `python` e `lua` (rodar esses arquivos). O `Ctrl+T` usa o `kitty`, que já é do SISTEMA.
+`base-devel` (o `gcc`/`g++` do `Ctrl+R` em C e C++), `wl-clipboard` (`Ctrl+C`/`Ctrl+V` com os outros programas), `nasm` (Assembly x86-64), `aarch64-linux-gnu-gcc` e `qemu-user` (Assembly ARM), `python` e `lua` (rodar esses arquivos). O modo PLACA pede `platformio-core` e o usuário no grupo `uucp`. O `Ctrl+T` usa o `kitty`, que já é do SISTEMA.
 
 ## Problemas comuns
 
