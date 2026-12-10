@@ -132,6 +132,19 @@ package = "wl-clipboard"
 optional = true
 why = "copiar cor em PALETTE e comando em BACKUPS"
 
+# Wallpaper em vídeo (extras/theme/video.py): o mpvpaper toca, o ffmpeg tira o quadro e faz a cópia leve.
+[[dependency]]
+command = "mpvpaper"
+package = "mpvpaper"
+optional = true
+why = "wallpaper em vídeo (MP4, WebM, MKV, MOV, GIF animado)"
+
+[[dependency]]
+command = "ffmpeg"
+package = "ffmpeg"
+optional = true
+why = "quadro da paleta, miniatura e cópia 1080p dos wallpapers em vídeo"
+
 [config.editor]
 default = "neovim"
 description = "Editor do lw setup: neovim ou vscode; decide quais dependências contam"
@@ -147,6 +160,10 @@ description = "Quem mostra as notificações: noctalia (os toasts dele) ou lw (g
 [config.notifications_quiet]
 default = ["discord", "steam"]
 description = "Apps (pedaço do nome) cujas notificações vão só pro histórico, sem toast (modo lw)"
+
+[config.video_auto_pause]
+default = "full"
+description = "Pausa do wallpaper em vídeo: full (janela em tela cheia), max (também maximizada) ou off"
 
 [config.fullscreen]
 default = true

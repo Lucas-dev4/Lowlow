@@ -4,6 +4,7 @@ import json
 import importlib.util
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -24,6 +25,7 @@ import cmd_system
 import notifications
 import terminal
 from theme import theme
+from theme import video as cmd_video
 
 
 def running(pid):
@@ -159,15 +161,17 @@ class Wallpapers(Envelope):
     def test_apply_warns_on_kept_palette_and_other_image(self):
         self.assertEqual(len(self.apply('kept-last-palette',self.other)[0][1]['warnings']),2)
 
-    def test_apply_refuses_video_before_touching_waypaper(self):
-        video = self.folder/'clipe.mp4'
-        video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
-        with patch.object(theme,'apply_choice') as choice:
-            code, result = self.run_cli('wallpaper','apply',str(video),'--json')
-        self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
-        self.assertIn('Não é uma imagem: clipe.mp4',result['error']['message'])
-        self.assertIn('vídeo não é aceito',result['error']['message'])
-        choice.assert_not_called()
+    def test_apply_refuses_what_is_neither_image_nor_video_before_touching_waypaper(self):
+        # Um .mp4 quebrado (o ffprobe não lê) e um texto qualquer: os dois param antes do Waypaper.
+        broken = self.folder/'clipe.mp4'
+        broken.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
+        for path in (broken, self.other):
+            with patch.object(theme,'apply_choice') as choice, patch.object(cmd_video,'CACHE',self.state/'video'):
+                code, result = self.run_cli('wallpaper','apply',str(path),'--json')
+            self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
+            self.assertIn(f'Não é imagem nem vídeo: {path.name}',result['error']['message'])
+            self.assertIn('GIF animado',result['error']['message'])
+            choice.assert_not_called()
 
     def test_apply_hands_waypaper_an_absolute_path(self):
         here = os.getcwd()
@@ -334,12 +338,13 @@ class Drawing(Envelope):
         os.utime(self.image,(1,1))
         self.assertNotEqual(self.run_cli('wallpaper','drawing',str(self.image),'--json')[1]['data']['dir'],first)
 
-    def test_video_is_refused_with_a_clear_error(self):
+    def test_broken_video_is_refused_with_a_clear_error(self):
         video = self.state/'clipe.mp4'
         video.write_bytes(b'\x00\x00\x00\x18ftypmp42\x00\x00\x00\x00mp42isom' + bytes(64))
-        code, result = self.run_cli('wallpaper','drawing',str(video),'--json')
+        with patch.object(cmd_video,'CACHE',self.state/'video'):
+            code, result = self.run_cli('wallpaper','drawing',str(video),'--json')
         self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
-        self.assertIn('Não é uma imagem: clipe.mp4',result['error']['message'])
+        self.assertIn('Não é imagem nem vídeo: clipe.mp4',result['error']['message'])
 
     def test_invalid_and_missing_image_fail_in_envelope(self):
         broken = self.state/'quebrada.png'
@@ -348,6 +353,137 @@ class Drawing(Envelope):
         self.assertEqual((code,result['ok'],result['error']['code']),(1,False,'invalid'))
         self.assertEqual(self.run_cli('wallpaper','drawing','/missing.png','--json')[1]['error']['code'],'not_found')
         self.assertEqual(list(self.cache.glob('*')) if self.cache.exists() else [],[])
+
+
+def synthetic_video(path, size='640x360', seconds=3, rate=10):
+    """Um vídeo de teste do ffmpeg (barras coloridas que mudam com o tempo)."""
+    subprocess.run(['ffmpeg','-v','error','-nostdin','-y','-f','lavfi','-i',f'testsrc=size={size}:rate={rate}',
+                    '-t',str(seconds),'-pix_fmt','yuv420p',str(path)],check=True,timeout=60)
+    return path
+
+
+@unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'),'sem ffmpeg/ffprobe')
+class Videos(Envelope):
+    """Wallpaper em vídeo: lista, quadro da paleta, cópia leve, desenho e prévia a partir do quadro."""
+    def setUp(self):
+        super().setUp()
+        from PIL import Image
+        from theme import drawing
+        self.folder = self.state/'walls'
+        self.folder.mkdir()
+        self.video = synthetic_video(self.folder/'clipe.mp4')
+        self.image = self.folder/'foto.png'
+        Image.new('RGB',(320,180),'green').save(self.image)
+        # Monitor menor que o vídeo: a cópia leve e o quadro saem reduzidos para 320x180.
+        for patcher in (patch.object(cmd_video,'CACHE',self.state/'video'), patch.object(cmd_system,'THUMBS',self.state/'thumbs'),
+                        patch.object(cmd_system,'GROUPS',self.state/'groups'), patch.object(drawing,'CACHE',self.state/'drawing'),
+                        patch.object(theme,'monitor_size',return_value=(320,180)),
+                        patch.object(theme,'library',return_value=(self.folder,False)),
+                        patch.object(theme,'current_wallpaper',return_value=None)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_list_has_videos_with_type_duration_size_and_frame_thumbnail(self):
+        from PIL import Image
+        (self.folder/'nota.txt').write_text('fora da lista')
+        data = self.run_cli('wallpaper','list','--json')[1]['data']
+        clip, photo = data['images']
+        self.assertEqual((clip['name'],clip['type'],clip['size'],clip['duration'],clip['frame']),('clipe.mp4','video',[640,360],3.0,1.5))
+        self.assertEqual((photo['type'],photo['size']),('image',[320,180]))
+        out = StringIO()
+        with redirect_stdout(out):
+            cli.main(['wallpaper','thumbs'])
+        lines = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(len(lines),2)
+        thumb = next(line['thumb'] for line in lines if line['path'] == str(self.video))
+        with Image.open(thumb) as image:
+            self.assertEqual(image.size,(320,180))
+        self.assertEqual(self.run_cli('wallpaper','list','--json')[1]['data']['images'][0]['thumb'],thumb)
+
+    def test_frame_is_kept_per_video_and_changes_thumbnail_and_fingerprint(self):
+        from PIL import Image
+        before_thumb, before_print = cmd_system.thumb_path(self.video), theme.fingerprint(self.video)
+        code, result = self.run_cli('wallpaper','frame',str(self.video),'--at','2','--json')
+        self.assertEqual(code,0,result)
+        data = result['data']
+        self.assertEqual((data['at'],data['choice'],data['duration']),(2.0,2.0,3.0))
+        with Image.open(data['frame']) as frame:
+            self.assertEqual(frame.size,(320,180))
+        self.assertEqual(json.loads((self.state/'frames.json').read_text()),{str(self.video.resolve()):2.0})
+        self.assertEqual(theme.palette_image(self.video),Path(data['frame']))
+        self.assertNotEqual(cmd_system.thumb_path(self.video),before_thumb)
+        self.assertNotEqual(theme.fingerprint(self.video),before_print)
+        auto = self.run_cli('wallpaper','frame',str(self.video),'--at','auto','--json')[1]['data']
+        self.assertEqual((auto['at'],auto['choice']),(1.5,'auto'))
+        self.assertEqual(json.loads((self.state/'frames.json').read_text()),{})
+        self.assertEqual(theme.fingerprint(self.video),before_print)
+
+    def test_frame_refuses_bad_seconds_and_images(self):
+        for at in ('9','-1','meio'):
+            code, result = self.run_cli('wallpaper','frame',str(self.video),'--at',at,'--json')
+            self.assertEqual((code,result['error']['code']),(1,'invalid'),at)
+        code, result = self.run_cli('wallpaper','frame',str(self.image),'--json')
+        self.assertEqual((code,result['error']['code']),(1,'invalid'))
+        self.assertIn('Só vídeo tem quadro',result['error']['message'])
+        self.assertFalse((self.state/'frames.json').exists())
+
+    def test_light_copy_only_when_the_video_is_bigger_than_the_monitor(self):
+        copy = cmd_video.playable(self.video,(320,180))
+        self.assertNotEqual(copy,self.video)
+        self.assertEqual(cmd_video.probe(copy)['width'],320)
+        self.assertEqual(cmd_video.probe(copy)['codec'],'h264')
+        self.assertEqual(cmd_video.playable(self.video,(320,180)),copy)   # do cache
+        self.assertEqual(cmd_video.playable(self.video,(1920,1080)),self.video)
+        self.assertEqual(list((self.state/'video').rglob('.tmp-*')),[])
+
+    def test_preview_of_a_video_starts_the_light_copy_in_the_background(self):
+        palette = ({'colors':theme.FALLBACK.copy(),'generator':'test','fingerprint':'x'},False)
+        with patch.object(cmd_system,'preview_palette',return_value=palette), \
+             patch.object(cmd_video,'background_copy',return_value='started') as background:
+            code, result = self.run_cli('wallpaper','preview',str(self.video),'--json')
+            self.assertEqual(code,0,result)
+            self.assertEqual((result['data']['type'],result['data']['copy']),('video','started'))
+            background.assert_called_once_with(self.video.resolve(),(320,180))
+            background.reset_mock()
+            self.assertIsNone(self.run_cli('wallpaper','preview',str(self.image),'--json')[1]['data']['copy'])
+            background.assert_not_called()
+        # Sem o mock: a cópia de verdade sai num processo solto e uma segunda prévia não duplica.
+        self.assertEqual(cmd_video.background_copy(self.video,(320,180)),'started')
+        self.assertIn(cmd_video.background_copy(self.video,(320,180)),('running','started','ready'))
+        target = cmd_video.copy_target(self.video,(320,180))
+        deadline = time.monotonic()+30
+        while not target.is_file() and time.monotonic() < deadline:
+            time.sleep(.1)
+        self.assertEqual(cmd_video.best(self.video,(320,180)),target)
+        self.assertEqual(cmd_video.probe(target)['height'],180)
+
+    def test_animated_gif_is_video_and_still_gif_is_image(self):
+        from PIL import Image
+        moving, still = self.folder/'anda.gif', self.folder/'parado.gif'
+        frames = [Image.new('RGB',(32,18),c) for c in ('red','blue','green')]
+        frames[0].save(moving,save_all=True,append_images=frames[1:],duration=200,loop=0)
+        Image.new('RGB',(32,18),'red').save(still)
+        self.assertTrue(cmd_video.is_video(moving))
+        self.assertFalse(cmd_video.is_video(still))
+        self.assertEqual(theme.wallpaper_file(moving),moving.resolve())
+        self.assertEqual(theme.palette_image(still),still)
+        self.assertEqual(theme.palette_image(moving).suffix,'.png')
+
+    def test_drawing_and_groups_come_from_the_frame(self):
+        code, result = self.run_cli('wallpaper','drawing',str(self.video),'--json')
+        self.assertEqual(code,0,result)
+        self.assertGreater(result['data']['count'],0)
+        frame = theme.palette_image(self.video)
+        with patch.object(theme,'image_hue',wraps=theme.image_hue) as hue:
+            cmd_system.image_colors(self.video)
+        hue.assert_called_once_with(frame)
+
+    def test_apply_hands_the_video_to_the_hook(self):
+        with patch.object(theme,'apply_choice',return_value='matugen') as choice, \
+             patch.object(cmd_system.signal,'signal'), patch.object(theme,'current_wallpaper',return_value=self.video):
+            code, result = self.run_cli('wallpaper','apply',str(self.video),'--json')
+        self.assertEqual((code,result['warnings']),(0,[]))
+        choice.assert_called_once_with(self.video.resolve())
 
 
 # O Matugen falso: responde no formato do 4.2 e conta as chamadas (prévia sem o Matugen real).

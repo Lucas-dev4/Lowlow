@@ -250,7 +250,7 @@ Depois das checagens de sessão, para cada módulo **ativo** e cada `[[dependenc
 - **Gancho**: `summary`, `sidebar`, `overlay` (fichas e tela de lançamento), `context`, `bootStep`, `started`, `entered`, `exited`, `overlayKey`, `screenLoaded`, `state`, `act`, `openSection`.
 - **Singleton**: `Games`.
 - **Obrigatórias**: nenhuma; a lista abre vazia.
-- **Opcionais**: `wine` · `umu-run` umu-launcher (Proton) · `gamemoderun` gamemode · `mangohud` · `gamescope` · `steam` · `retroarch` · `dolphin-emu` · `ppsspp` · `lspci` pciutils · `zenity`.
+- **Opcionais**: `wine` · `umu-run` umu-launcher (Proton) · `gamemoderun` gamemode · `mangohud` · `gamescope` · `steam` · `retroarch` · `dolphin-emu` · `ppsspp` · `ryujinx` · `lspci` pciutils · `zenity`.
 - **Config**: `rom_dirs`, `ready_dirs`, `emulator_dirs`, `download_dirs`, `prefix_dir`, `retroarch`, `cores_dir`, `emulators`, `compat_list` (caminho do JSON com a lista de jogos; lista longa não vai dentro do `config.toml`; caminho relativo conta a partir do repositório).
 - **Atalhos**: `SUPER + G` (`lw games`).
 

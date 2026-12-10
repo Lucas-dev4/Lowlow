@@ -141,7 +141,7 @@ def effective_dim(palette):
     try:
         from PIL import Image, ImageOps
         c=palette['colors']
-        with Image.open(palette['wallpaper']) as image:
+        with Image.open(theme.lock_image(palette)) as image:
             sample=ImageOps.fit(image.convert('RGB'),(96,54)).crop((24,12,72,42))
             pixels=[theme.hexcolor(v/255 for v in pixel) for pixel in sample.get_flattened_data()]
         while amount < .90:
@@ -156,7 +156,7 @@ def effective_dim(palette):
 def render(palette,profile):
     """Escreve o TOML do visual: wallpaper, escurecimento, transição e a caixa de senha centralizada em cada monitor."""
     refined=profile == 'refined'
-    wallpaper=palette.get('wallpaper','')
+    wallpaper=theme.lock_image(palette)   # num vídeo, o quadro estável (o Noctalia não abre vídeo)
     lines=['# LW lock — generated visual settings only.',
            '[lockscreen]', 'wallpaper = '+json.dumps(wallpaper,ensure_ascii=False),
            'blurred_desktop = false','blur_intensity = 0.0',f'tint_intensity = {effective_dim(palette)}',
@@ -227,6 +227,9 @@ def validate():
     wallpaper=data['lockscreen']['wallpaper']
     if not wallpaper or not Path(wallpaper).is_file():
         raise ValueError('Wallpaper indisponível')
+    from theme import video
+    if Path(wallpaper).suffix.lower() not in theme.IMAGE_EXTENSIONS or video.is_video(wallpaper):
+        raise ValueError(f'O wallpaper do bloqueio não é imagem: {Path(wallpaper).name}')
     theme.command(['noctalia','config','validate',path])
     return '[ OK ] Config do Noctalia válida; autenticação intocada'
 

@@ -26,7 +26,7 @@ Regra (conferida em `tests/test_pacote.py` contra `modules/*/module.toml`):
 - Fora: o `cliamp` (MÚSICA), que é `manual` no manifesto e não tem pacote; o aviso do `.install` aponta o README.
 
 Fora dos repositórios oficiais do Arch (core/extra/multilib), lido do banco local do pacman em 2026-11-28:
-- `waypaper` (obrigatória) e `pokemon-colorscripts-git` (opcional): no CachyOS vêm do repo
+- `waypaper` (obrigatória) e `ryujinx`, `pokemon-colorscripts-git` (opcionais): no CachyOS vêm do repo
   `cachyos`; no Arch puro, do AUR. Por isso, no Arch, instale com um ajudante do AUR (`paru`/`yay`),
   que resolve o `waypaper`; `makepkg -si` sozinho para nele.
 - `cbonsai`: só AUR.

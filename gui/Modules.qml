@@ -23,7 +23,7 @@ Singleton {
             { "name": "LOGIN", "file": "GreeterScreen.qml" }
         ],
         "config": { "editor": "neovim", "wallpapers": "xdg:PICTURES/Wallpapers", "notifications": "noctalia",
-                    "notifications_quiet": ["discord", "steam"], "fullscreen": true }
+                    "notifications_quiet": ["discord", "steam"], "video_auto_pause": "full", "fullscreen": true }
     })
     readonly property var given: parse(Quickshell.env("LW_MODULES"))
     // Cada um: id, name, folder, hook, screens e config (o `data` de `lw modules list`, só os ligados). Nunca vazia.

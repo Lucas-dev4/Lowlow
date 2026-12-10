@@ -70,14 +70,21 @@ def selected_wallpaper():
     return path.absolute() if path and path.is_file() else None
 
 def current_wallpaper():
-    """O wallpaper que o Noctalia está mostrando agora (ou o do Waypaper como reserva)."""
+    """O wallpaper na tela agora: o vídeo tocando, o que o Noctalia mostra, ou o do Waypaper como reserva."""
+    playing = video_playing()
+    if playing:
+        return playing
     try:
-        path = Path(command(['noctalia', 'msg', 'wallpaper-get'])).expanduser()
+        path = shown_by_noctalia()
         if path.is_file():
             return path
     except (subprocess.SubprocessError, OSError):
         pass
     return selected_wallpaper()
+
+def shown_by_noctalia():
+    """O wallpaper guardado no Noctalia (com vídeo tocando, é o quadro da paleta)."""
+    return Path(command(['noctalia', 'msg', 'wallpaper-get'])).expanduser()
 
 def image_file(path):
     """Caminho absoluto de uma imagem de verdade; recusa o resto (vídeo, texto…) com erro claro.
@@ -91,14 +98,27 @@ def image_file(path):
         with Image.open(path):
             pass
     except (UnidentifiedImageError, OSError):
-        raise ValueError(f'Não é uma imagem: {path.name}. O wallpaper precisa ser PNG, JPG, WebP, BMP, GIF ou TIFF; vídeo não é aceito.') from None
+        from theme import video
+        raise ValueError(f'Não é imagem nem vídeo: {path.name}. O wallpaper precisa ser {video.KINDS}.') from None
     return path
+
+def wallpaper_file(path):
+    """Caminho absoluto de uma imagem ou de um vídeo legível (ffprobe); recusa o resto com erro claro."""
+    from theme import video
+    path = Path(path).expanduser().resolve()
+    if path.is_file() and video.is_video(path):
+        video.probe(path)
+        return path
+    return image_file(path)
 
 def on_screen(path):
     """True se o Noctalia já mostra esta imagem, False se mostra outra, None se não deu para saber.
 
     O Noctalia demorando mais de 2 s ou não respondendo dá None: quem pergunta decide o que fazer
-    na dúvida (a animação não roda; a troca acontece)."""
+    na dúvida (a animação não roda; a troca acontece). Com vídeo tocando, compara com o vídeo."""
+    playing = video_playing()
+    if playing:
+        return playing == Path(path).expanduser().resolve()
     try:
         shown = subprocess.run(['noctalia','msg','wallpaper-get'], capture_output=True, text=True, timeout=2).stdout.strip()
     except (OSError, subprocess.SubprocessError):
@@ -118,12 +138,18 @@ def library():
                     for k in ('subfolders', 'all_subfolders'))
     return path, recursive
 
-def images():
+IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif', '.tif', '.tiff'}
+
+def images(extensions=IMAGE_EXTENSIONS):
     """Todas as imagens da pasta de wallpapers, em ordem alfabética."""
     folder, recursive = library()
-    extensions = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif', '.tif', '.tiff'}
     return sorted((p for p in (folder.rglob('*') if recursive else folder.iterdir())
                    if p.is_file() and p.suffix.lower() in extensions), key=lambda p: p.name.casefold())
+
+def wallpapers():
+    """Imagens e vídeos da pasta de wallpapers, em ordem alfabética (a tela WALLPAPERS)."""
+    from theme import video
+    return images(IMAGE_EXTENSIONS | video.EXTENSIONS)
 
 @contextmanager
 def locked(timeout=None):
@@ -511,14 +537,89 @@ def set_accent_choice(path, hue):
         choices.pop(key, None)
     else:
         choices[key] = int(hue)%360
+    save_choices(ACCENTS, choices)
+
+def save_choices(name, choices):
+    """Grava um arquivo de escolhas por wallpaper (accents.json, frames.json) de forma atômica."""
     STATE.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=STATE, prefix='.accents-', suffix='.tmp')
+    handle, temporary = tempfile.mkstemp(dir=STATE, prefix='.'+Path(name).stem+'-', suffix='.tmp')
     try:
         with os.fdopen(handle, 'w') as out:
             json.dump(choices, out, indent=2, ensure_ascii=False)
-        os.replace(temporary, STATE/ACCENTS)
+        os.replace(temporary, STATE/name)
     finally:
         Path(temporary).unlink(missing_ok=True)
+
+# Quadro da paleta de cada vídeo: {caminho real: segundo}; sem entrada é "auto" (o meio do vídeo).
+FRAMES = 'frames.json'
+
+def frame_choices():
+    """Todos os quadros escolhidos (vazio se o arquivo faltar ou estiver corrompido)."""
+    try:
+        data = json.loads((STATE/FRAMES).read_text())
+    except (OSError, ValueError):
+        return {}
+    return {k:float(v) for k, v in data.items() if isinstance(v, (int, float))} if isinstance(data, dict) else {}
+
+def frame_choice(path):
+    """Segundo escolhido para o quadro da paleta do vídeo, ou None (auto)."""
+    return frame_choices().get(str(Path(path).resolve()))
+
+def set_frame_choice(path, at):
+    """Guarda (ou, com None, apaga) o segundo do quadro da paleta de um vídeo; escrita atômica."""
+    choices = frame_choices()
+    key = str(Path(path).resolve())
+    if at is None:
+        choices.pop(key, None)
+    else:
+        choices[key] = float(at)
+    save_choices(FRAMES, choices)
+
+def frame_seconds(path):
+    """O segundo do quadro da paleta: o escolhido, ou o meio do vídeo."""
+    from theme import video
+    return video.seconds(frame_choice(path), video.probe(path)['duration'])
+
+def palette_image(path):
+    """A imagem de onde saem paleta, destaque e desenho: a própria imagem, ou o quadro PNG do vídeo."""
+    from theme import video
+    path = Path(path)
+    if not video.is_video(path):
+        return path
+    return video.frame(path, frame_seconds(path), monitor_size())
+
+def still_image(path):
+    """A imagem estável de um wallpaper: a própria imagem, ou uma cópia do quadro do vídeo fora do cache.
+
+    O bloqueio, o greeter e o Noctalia guardam o caminho; limpar ~/.cache não pode deixá-los sem
+    imagem. A cópia fica em STATE/stills/, uma por vídeo e quadro (o nome é o do PNG do cache)."""
+    from theme import video
+    path = Path(path)
+    if not video.is_video(path):
+        return path
+    frame = palette_image(path)
+    target = STATE/'stills'/frame.name
+    if not target.is_file():
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temporary = target.with_name(f'.{target.name}-{time.time_ns()}')
+        shutil.copyfile(frame, temporary)
+        os.replace(temporary, target)
+    return target
+
+def with_still(palette):
+    """A paleta com "still" (a imagem estável do bloqueio) quando o wallpaper é vídeo; imagem fica igual."""
+    from theme import video
+    wallpaper = palette.get('wallpaper')
+    if not wallpaper or not Path(wallpaper).is_file() or not video.is_video(wallpaper):
+        return palette
+    still = palette.get('still')
+    if still and Path(still).is_file():
+        return palette
+    return dict(palette, still=str(still_image(wallpaper)))
+
+def lock_image(palette):
+    """O que o bloqueio mostra: o quadro estável de um vídeo, ou o próprio wallpaper."""
+    return palette.get('still') or palette.get('wallpaper', '')
 
 def fingerprint(path):
     """Identidade de wallpaper+esquema+intensidade+destaque: se não mudou, a paleta em cache é reaproveitada."""
@@ -530,6 +631,9 @@ def fingerprint(path):
     choice = accent_choice(path)
     if choice is not None:
         parts.append(f'hue{choice}')
+    from theme import video
+    if video.is_video(path):   # o quadro da paleta faz parte da identidade de um vídeo
+        parts.append(f'f{round(frame_seconds(path)*1000)}')
     # v6: o auto usa o tom vivo quando ele tem força (gera de novo uma vez).
     tag = '-'.join(parts)+'-v6'
     if tag == SCHEMES[0]+'-v6':
@@ -537,8 +641,9 @@ def fingerprint(path):
     return hashlib.sha256(f'{path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}:{tag}'.encode()).hexdigest()
 
 def generate(path):
-    """Roda o Matugen na imagem e monta a paleta escura do rice."""
-    raw = command(['matugen', 'image', path, '--config', ROOT/'extras/theme/matugen.toml',
+    """Roda o Matugen na imagem (ou no quadro da paleta do vídeo) e monta a paleta escura do rice."""
+    source = palette_image(path)
+    raw = command(['matugen', 'image', source, '--config', ROOT/'extras/theme/matugen.toml',
                    '--dry-run', '--json', 'hex', '--mode', 'dark',
                    '--type', scheme(), '--source-color-index', '0', '--quiet'])
     data = json.loads(raw)['colors']
@@ -555,16 +660,16 @@ def generate(path):
         colors[key] = subdued(mix(FALLBACK[key], colors['accent'], .18), cap+.02)
     if ratio(colors['foreground'], colors['background']) < 7:
         colors['foreground'] = '#e5e9df'
-    terminal = image_hue(path)
+    terminal = image_hue(source)
     # O destaque: o tom escolhido para este wallpaper, ou o do auto (o mais presente).
     choice = accent_choice(path)
-    terminal.update(auto=terminal['hue'], choice=choice, candidates=image_candidates(path))
+    terminal.update(auto=terminal['hue'], choice=choice, candidates=image_candidates(source))
     if choice is not None:
         terminal['hue'] = choice
     accent = terminal_accent({'colors':colors,'terminal':terminal})
     tints = {'workspace':accent, 'clock':accent, 'cpu':vivid(colors['green']),
              'memory':vivid(colors['yellow']), 'volume':vivid(colors['cyan'])}
-    contrast = bar_contrast(path, colors, monitor_size(), tints)
+    contrast = bar_contrast(source, colors, monitor_size(), tints)
     return dict(colors=colors, terminal=terminal, wallpaper=str(path.resolve()), fingerprint=fingerprint(path),
                 generator=f'matugen 4.2 / {scheme()} / {intensity()} / dark', contrast=contrast,
                 created_ns=time.time_ns())
@@ -725,6 +830,8 @@ def prune(keep, limit=20):
 
 def publish(palette):
     """Cria uma geração nova com os arquivos, valida e aponta "current" para ela."""
+    # Um vídeo vira, para o bloqueio, o quadro estável (inclusive numa paleta antiga, sem "still").
+    palette = with_still(palette)
     folder = Path(tempfile.mkdtemp(prefix='palette-', dir=STATE))
     for name, content in render(palette).items():
         (folder/name).write_text(content)
@@ -799,6 +906,27 @@ def activate(palette, reload=True):
         return warnings
     return []
 
+def sync_lock(chosen):
+    """O bloqueio mostra o wallpaper aplicado, mesmo quando a paleta não foi gerada de novo.
+
+    Com a paleta em cache ou mantida (o gerador falhou), a geração atual pode apontar outro
+    wallpaper: republica as mesmas cores com o novo. A impressão digital fica a antiga, então o
+    próximo apply desse wallpaper tenta gerar a paleta outra vez. True se republicou."""
+    if not (STATE/'current/palette.json').is_file():
+        return False
+    expected = Path(still_image(chosen)).resolve()
+    try:
+        shown = tomllib.loads((STATE/'current/lockscreen.toml').read_text())['lockscreen']['wallpaper']
+        if Path(shown).resolve() == expected:
+            return False
+    except (OSError, ValueError, KeyError):
+        pass
+    palette = dict(read_palette(), wallpaper=str(Path(chosen).resolve()))
+    palette.pop('still', None)
+    activate(palette)
+    log_action('lock', 'OK', f'bloqueio com {expected.name}')
+    return True
+
 def save_status(**values):
     """Grava o status.json (resultado da última mudança)."""
     temporary = STATE/f'.status-{time.time_ns()}'
@@ -822,7 +950,7 @@ def regenerate(path=None, force=False, reload=True):
             return 'kept-last-palette'
         palette = {'colors':FALLBACK.copy(), 'generator':'static-emergency', 'error':error}
         try:
-            palette['contrast'] = bar_contrast(path, palette['colors'], monitor_size())
+            palette['contrast'] = bar_contrast(palette_image(path), palette['colors'], monitor_size())
         except Exception:
             pass
     warnings = activate(palette, reload=reload)
@@ -837,9 +965,11 @@ def set_wallpaper(path):
     command(['noctalia','msg','wallpaper-set',path])
     # IPC acknowledgement is asynchronous. Confirm the effective selection.
     for _ in range(40):
-        current = current_wallpaper()
-        if current and current.resolve() == path:
-            return
+        try:
+            if shown_by_noctalia().resolve() == path:
+                return
+        except (OSError, subprocess.SubprocessError):
+            pass
         time.sleep(.1)
     raise RuntimeError('O Noctalia não confirmou o wallpaper escolhido')
 
@@ -881,40 +1011,217 @@ def greeter_status():
 
 REVEAL = ROOT/'gui/reveal'
 
-def reveal(path):
+def reveal(path, image=None):
     # Draws the new wallpaper on screen (gui/reveal: sketch, ink, hatching, color) and waits,
     # briefly, until the screen is covered so the swap underneath is unseen. The strokes come
     # from drawing.py (cached per image and monitor size); if that fails the layer still opens,
     # with color only. Cosmetic: never fails the change. Touch STATE/reveal-off to disable it.
-    """Transição desenho ao trocar de wallpaper (só enfeite; nunca impede a troca)."""
+    # Para um vídeo, `image` é o quadro da paleta: é ele que se desenha e onde a camada termina.
+    """Transição desenho ao trocar de wallpaper (só enfeite; nunca impede a troca).
+
+    Devolve o pid da camada aberta (o vídeo espera ela sumir para tocar) ou None."""
     try:
         if (STATE/'reveal-off').exists() or not os.environ.get('WAYLAND_DISPLAY'):
-            return
+            return None
         target = Path(path).expanduser().resolve()
         # Only animate when Noctalia confirms another image is shown: the same image again
         # (or a duplicate Waypaper event) and an unknown answer (slow or absent) skip it.
         if on_screen(target) is not False:
-            return
+            return None
+        drawn_image = Path(image).resolve() if image else target
         ready = Path(os.environ.get('XDG_RUNTIME_DIR', '/tmp'))/'rice-reveal.ready'
         ready.unlink(missing_ok=True)
-        env = dict(os.environ, RICE_REVEAL_IMAGE=str(target), RICE_REVEAL_READY=str(ready))
+        env = dict(os.environ, RICE_REVEAL_IMAGE=str(drawn_image), RICE_REVEAL_READY=str(ready))
         try:
             from theme import drawing
-            drawn = drawing.prepare(target, monitor_size())
+            drawn = drawing.prepare(drawn_image, monitor_size())
             env.update(RICE_REVEAL_STROKES=drawn['strokes'], RICE_REVEAL_FLAT=drawn['flat'], RICE_REVEAL_MASK=drawn['mask'])
         except Exception:
             pass  # no strokes: the layer shows the color stages only
         # The GUI runs on the software renderer and its children inherit it; the reveal needs the
         # GPU (MultiEffect) and would only fade the picture in there.
         env.pop('QT_QUICK_BACKEND', None)
-        subprocess.Popen(['qs','-n','-p',str(REVEAL)], env=env, stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        layer = subprocess.Popen(['qs','-n','-p',str(REVEAL)], env=env, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
         for _ in range(15):
             if ready.exists():
-                return
+                break
             time.sleep(.1)
+        return layer.pid
     except Exception:
-        pass
+        return None
+
+# ── Wallpaper em vídeo ──────────────────────────────────────────────────────────────────────────
+# O mpvpaper toca o vídeo numa superfície de fundo própria; o Noctalia guarda o quadro da paleta
+# como wallpaper (a reserva, se o mpvpaper cair) e para de desenhar o dele (wallpaper.enabled).
+# O que está tocando fica em XDG_RUNTIME_DIR/rice-video.json (some no logout, como o processo).
+VIDEO_RECORD = 'rice-video.json'
+VIDEO_CONTROL = 'rice-video.sock'
+VIDEO_NEXT = 'rice-video-next.json'   # o vídeo que o ajudante abre quando a camada do desenho some
+VIDEO_PLAY_WAIT = 10   # segundos: a camada do desenho tem limite de 9 s
+
+def runtime_dir():
+    """XDG_RUNTIME_DIR (onde ficam o registro e o socket do vídeo)."""
+    return Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
+
+def video_record():
+    """O registro do vídeo aberto pelo LW (mesmo se o mpvpaper já caiu), ou None."""
+    try:
+        data = json.loads((runtime_dir()/VIDEO_RECORD).read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+def video_playing():
+    """O caminho do vídeo tocando agora (mpvpaper vivo), ou None."""
+    from theme import video
+    record = video_record()
+    if record and video.running(record.get('pid')) and Path(record.get('video', '')).is_file():
+        return Path(record['video']).resolve()
+    return None
+
+def video_auto_pause():
+    """A pausa automática escolhida em [system] video_auto_pause do config.toml (padrão full)."""
+    from theme import video
+    try:
+        import settings
+        mode = settings.get('system', 'video_auto_pause')
+    except Exception:
+        mode = 'full'
+    return mode if mode in video.AUTO_PAUSE else 'full'
+
+def noctalia_draws(on):
+    """Liga ou desliga o wallpaper do próprio Noctalia (desligado, o mpvpaper aparece)."""
+    command(['noctalia', 'msg', 'config-set', 'wallpaper.enabled', 'true' if on else 'false'])
+
+def stop_video():
+    """Para o vídeo aberto pelo LW (se houver) e devolve o wallpaper ao Noctalia. True se havia vídeo."""
+    from theme import video
+    record = video_record()
+    if record is None:
+        return False
+    noctalia_draws(True)
+    video.stop(record.get('pid'))
+    (runtime_dir()/VIDEO_RECORD).unlink(missing_ok=True)
+    Path(record.get('control') or runtime_dir()/VIDEO_CONTROL).unlink(missing_ok=True)
+    log_action('video', 'OK', 'parado; o wallpaper voltou ao Noctalia')
+    return True
+
+def start_video(path, paused=True):
+    """Abre o vídeo por baixo: o Noctalia recebe o quadro da paleta e o mpvpaper abre nele.
+
+    Pausado (no apply, até a camada do desenho sumir) ou tocando (no login). Ainda não tira o
+    wallpaper do Noctalia: quem chama faz isso com noctalia_draws(False), depois do greeter."""
+    from theme import video
+    size = monitor_size()
+    at = frame_seconds(path)
+    video.frame(path, at, size)
+    frame = still_image(path)   # a cópia estável do quadro: o Noctalia e o greeter guardam o caminho
+    # Nunca espera a cópia leve: toca o original (decodificado pela placa) e deixa a cópia para a
+    # próxima vez, feita num processo solto.
+    file = video.best(path, size)
+    video.background_copy(path, size)
+    try:
+        shown = shown_by_noctalia().resolve()
+    except (OSError, subprocess.SubprocessError):
+        shown = None
+    if shown != frame.resolve():
+        set_wallpaper(frame)
+    # Um vídeo anterior sai antes: o Noctalia volta a desenhar (o quadro novo) por um instante.
+    stop_video()
+    control = runtime_dir()/VIDEO_CONTROL
+    pid = video.start(file, at, paused, video_auto_pause(), control)
+    record = {'video':str(Path(path).resolve()), 'frame':str(frame), 'file':str(file), 'at':at,
+              'pid':pid, 'control':str(control), 'paused':paused}
+    temporary = runtime_dir()/f'.{VIDEO_RECORD}-{time.time_ns()}'
+    temporary.write_text(json.dumps(record)+'\n')
+    os.replace(temporary, runtime_dir()/VIDEO_RECORD)
+    if not video.ready(control, pid):
+        stop_video()
+        raise RuntimeError('O mpvpaper não abriu o vídeo; o quadro ficou como wallpaper')
+    return record
+
+def open_video(path):
+    """Abre o vídeo pausado no quadro, tira o wallpaper do Noctalia e toca. Sem trava: quem chama segura."""
+    start_video(path, paused=True)
+    noctalia_draws(False)
+    return play_video()
+
+def play_after(layer, path):
+    """Abre e toca o vídeo quando a camada do desenho (pid `layer`) some; sem camada, na hora.
+
+    Chamado com a trava do gancho. Até lá o Noctalia mostra o quadro da paleta e a cópia leve
+    vai sendo feita; o mpvpaper só abre no fim, com a cópia se ela ficou pronta."""
+    if layer is None:
+        return open_video(path)
+    next_file = runtime_dir()/VIDEO_NEXT
+    temporary = runtime_dir()/f'.{VIDEO_NEXT}-{time.time_ns()}'
+    temporary.write_text(json.dumps({'video':str(Path(path).resolve()), 'layer':layer})+'\n')
+    os.replace(temporary, next_file)
+    # Um ajudante solto espera a camada: o apply responde à GUI sem esperar os ~5 s do desenho.
+    subprocess.Popen([sys.executable, str(Path(__file__).resolve()), 'video-play', '--after', str(layer)],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True)
+    return 'later'
+
+def forget_next_video():
+    """Desiste do vídeo que o ajudante ia abrir (outro wallpaper foi escolhido antes)."""
+    (runtime_dir()/VIDEO_NEXT).unlink(missing_ok=True)
+
+def wait_exit(pid, limit=VIDEO_PLAY_WAIT):
+    """Espera o processo `pid` sair (um zumbi já saiu), no máximo `limit` segundos."""
+    deadline = time.monotonic()+limit
+    while pid and Path(f'/proc/{int(pid)}').exists() and time.monotonic() < deadline:
+        try:
+            if Path(f'/proc/{int(pid)}/stat').read_text().rsplit(')', 1)[1].split()[0] == 'Z':
+                break
+        except OSError:
+            break
+        time.sleep(.1)
+
+def video_after_layer(layer):
+    """O ajudante solto: espera a camada `layer` sair e abre o vídeo marcado em VIDEO_NEXT.
+
+    Se outro wallpaper foi aplicado nesse meio tempo, a marca mudou (ou sumiu) e nada abre."""
+    wait_exit(layer)
+    with locked():
+        try:
+            pending = json.loads((runtime_dir()/VIDEO_NEXT).read_text())
+        except (OSError, ValueError):
+            return 'superseded'
+        if not isinstance(pending, dict) or pending.get('layer') != layer:
+            return 'superseded'
+        forget_next_video()
+        try:
+            return open_video(pending['video'])
+        except (OSError, ValueError, RuntimeError, KeyError, subprocess.SubprocessError) as exc:
+            log_action('video', 'FAIL', f'não abriu: {exc}')
+            return 'failed'
+
+def play_video():
+    """Tira a pausa do vídeo aberto."""
+    from theme import video
+    record = video_record()
+    if not record:
+        return 'no-video'
+    try:
+        video.play(record['control'])
+    except (OSError, ValueError, KeyError, RuntimeError) as exc:
+        log_action('video', 'FAIL', f'não voltou a tocar: {exc}')
+        return 'failed'
+    return 'playing'
+
+def show(path):
+    """Mostra um wallpaper sem animação (SYNC ALL, login): imagem pelo Noctalia, vídeo tocando."""
+    from theme import video
+    if video.is_video(path):
+        forget_next_video()
+        start_video(path, paused=False)
+        noctalia_draws(False)
+    else:
+        set_wallpaper(path)
+        forget_next_video()
+        stop_video()
 
 def wallpaper_hook(path=None, wait=True):
     # Waypaper starts its hook before finishing its own config save.
@@ -926,20 +1233,59 @@ def wallpaper_hook(path=None, wait=True):
         chosen = latest or (Path(path).expanduser() if path else None)
         if chosen is None:
             raise ValueError('O Waypaper não tem seleção legível')
-        # A video or any non-image (picked in the Waypaper window too) stops here, before the
-        # screen changes: Noctalia would show black.
-        chosen = image_file(chosen)
+        # What is neither an image nor a video (picked in the Waypaper window too) stops here,
+        # before the screen changes.
+        chosen = wallpaper_file(chosen)
+        from theme import video
+        if video.is_video(chosen):
+            return video_hook(chosen)
         reveal(chosen)
         # Asking Noctalia for the image it already shows replays its own transition: skip it.
         if on_screen(chosen) is not True:
             set_wallpaper(chosen)
+        # Saindo de um vídeo: o Noctalia volta a desenhar (já com a imagem nova) e o mpvpaper fecha.
+        # Um vídeo que ainda esperava a camada anterior para abrir não abre mais.
+        forget_next_video()
+        stop_video()
         result = regenerate(chosen)
+        sync_lock(chosen)
         # Duplicate Waypaper events land here as 'cached'; nothing new to send.
         if result != 'cached':
             log_action('wallpaper','OK',Path(chosen).name)
             log_action('palette','WARN' if result == 'kept-last-palette' else 'OK',result)
             sync_greeter()
         return result
+
+def video_hook(chosen):
+    # Chamado pelo wallpaper_hook, já com a trava. Só o quadro da paleta (menos de 1 s) vem antes
+    # da camada; a cópia leve de um vídeo 4K é feita num processo solto durante o desenho. O
+    # Noctalia mostra o quadro por baixo da camada; quando ela some, o ajudante abre o mpvpaper
+    # nesse mesmo quadro (com a cópia, se ficou pronta; senão o original) e toca.
+    """O gancho para um vídeo: quadro, desenho em cima, cópia em segundo plano, paleta, e play depois."""
+    from theme import video
+    if on_screen(chosen) is True:   # o mesmo vídeo de novo: só a paleta (se o quadro mudou) e o bloqueio
+        result = regenerate(chosen)
+        sync_lock(chosen)
+        return result
+    video.tool('mpvpaper')   # sem ele, recusa antes de a tela mudar
+    size = monitor_size()
+    frame = still_image(chosen)   # o quadro da paleta, numa cópia estável fora do cache
+    video.background_copy(chosen, size)
+    layer = reveal(chosen, image=frame)
+    if on_screen(frame) is not True:
+        set_wallpaper(frame)
+    # Saindo de outro vídeo: ele fecha e o Noctalia volta a desenhar, já com o quadro novo.
+    forget_next_video()
+    stop_video()
+    result = regenerate(chosen)
+    sync_lock(chosen)
+    if result != 'cached':
+        log_action('wallpaper','OK',Path(chosen).name)
+        log_action('palette','WARN' if result == 'kept-last-palette' else 'OK',result)
+    # O greeter-sync não manda wallpaper com o do Noctalia desligado: vai antes.
+    sync_greeter()
+    play_after(layer, chosen)
+    return result
 
 def sync_all():
     # One lock for the whole flow; every step below must stay unlocked.
@@ -956,7 +1302,7 @@ def sync_all():
                 raise ValueError('Nenhum wallpaper legível encontrado')
             active = current_wallpaper()
             if not active or active.resolve() != chosen.resolve():
-                set_wallpaper(chosen)
+                show(chosen)
             step('wallpaper','OK',chosen.name)
             result = regenerate(chosen)
             # Nothing was published, so the running components still need refreshing.
@@ -1020,19 +1366,32 @@ def cached(restore_wallpaper=False):
             activate({'colors':FALLBACK.copy(), 'generator':'static-emergency'}, reload=False)
         if restore_wallpaper:
             selected = selected_wallpaper()
-            if selected:
-                set_wallpaper(selected)
+            from theme import video
+            if selected and video.is_video(selected):
+                show(selected)
+            else:
+                # Uma sessão que terminou com vídeo deixa o wallpaper do Noctalia desligado.
+                try:
+                    if command(['noctalia', 'msg', 'config-get', 'wallpaper.enabled']) == 'false':
+                        noctalia_draws(True)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                if selected:
+                    set_wallpaper(selected)
         return read_palette()['generator']
 
 def main():
-    """Linha de comando: wallpaper | regenerate | cached | restore | show | apply."""
+    """Linha de comando: wallpaper | regenerate | cached | restore | show | apply | video-play."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['wallpaper','regenerate','cached','restore','show','apply'])
+    parser.add_argument('action', choices=['wallpaper','regenerate','cached','restore','show','apply','video-play'])
     parser.add_argument('path', nargs='?')
     parser.add_argument('--restore-wallpaper', action='store_true')
     parser.add_argument('--no-reload', action='store_true')
+    parser.add_argument('--after', type=int, help=argparse.SUPPRESS)   # video-play: o pid da camada
     args = parser.parse_args()
-    if args.action == 'wallpaper':
+    if args.action == 'video-play':
+        result = video_after_layer(args.after) if args.after else play_video()
+    elif args.action == 'wallpaper':
         result = wallpaper_hook(args.path)
     elif args.action == 'apply':
         if not args.path:
