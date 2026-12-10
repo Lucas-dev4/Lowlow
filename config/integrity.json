@@ -37,7 +37,7 @@
   "extras/doctor.py": "dd2ff148249ffaf464703a108088a36d0639d4974fa76e2af8b6e04d7bb9428b",
   "extras/emulators.py": "853117bc03a28f69a8dc4a016301400cff34a25b44f67dfc66fa9e2db13c1a96",
   "extras/games-list.json": "a4d839a0d234f08e810dddb107592d19aceb82298de6a09816f8219465b8757c",
-  "extras/games.py": "da8b2448d505d4e014a25f7aedbc47edddb76feda15a26ff8266cde0d5209a3f",
+  "extras/games.py": "dd197e7e3083d53de6878de1dc19fd522ae04cf3a29b8737a621fbfe530e309d",
   "extras/library.py": "bfcc4af2e664e9e33d7430fa022e74a1db163ee8a74680b152d7fdc679ef49fe",
   "extras/lockscreen.py": "990371a698c2ac1efa07c0f65012fe15b6fb13e93b773ebc18a38ca1d0ca117f",
   "extras/lw-sys.py": "cd5b58096e8225ca684044875faf6088587d04b062217b55397ed4f7209b085a",

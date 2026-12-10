@@ -251,24 +251,248 @@ def scan_steam():
 
 
 # ---- Hydra Launcher (best effort: only entries that name an executable) ---------------
+_LDB_MAGIC = b'\x57\xfb\x80\x8b\x24\x75\x47\xdb'
+_HYDRA_RE = re.compile(r'\{(?:[^{}]|\{[^{}]*\})*?"executablePath":"([^"]+)"(?:[^{}]|\{[^{}]*\})*\}')
+
+
+def _varint(buf, pos):
+    """Lê um inteiro LEB128 sem sinal em buf[pos:]."""
+    res = shift = 0
+    while pos < len(buf):
+        b = buf[pos]
+        pos += 1
+        res |= (b & 0x7f) << shift
+        if not (b & 0x80):
+            return res, pos
+        shift += 7
+        if shift > 63:
+            raise ValueError('varint overflow')
+    raise ValueError('truncated varint')
+
+
+def _unsnappy(src):
+    """Descomprime um bloco Snappy (usado nos .ldb do LevelDB)."""
+    target_len, pos = _varint(src, 0)
+    out = bytearray()
+    while pos < len(src):
+        tag = src[pos]
+        pos += 1
+        kind = tag & 3
+        if kind == 0:
+            n = tag >> 2
+            if n < 60:
+                length = n + 1
+            else:
+                bcount = n - 59
+                if pos + bcount > len(src):
+                    raise ValueError('truncated literal length')
+                length = int.from_bytes(src[pos:pos + bcount], 'little') + 1
+                pos += bcount
+            if pos + length > len(src):
+                raise ValueError('truncated literal')
+            out.extend(src[pos:pos + length])
+            pos += length
+        else:
+            if kind == 1:
+                if pos >= len(src):
+                    raise ValueError('truncated copy1')
+                length = ((tag >> 2) & 7) + 4
+                offset = ((tag >> 5) << 8) | src[pos]
+                pos += 1
+            elif kind == 2:
+                if pos + 2 > len(src):
+                    raise ValueError('truncated copy2')
+                length = (tag >> 2) + 1
+                offset = int.from_bytes(src[pos:pos + 2], 'little')
+                pos += 2
+            else:
+                if pos + 4 > len(src):
+                    raise ValueError('truncated copy4')
+                length = (tag >> 2) + 1
+                offset = int.from_bytes(src[pos:pos + 4], 'little')
+                pos += 4
+            if offset == 0 or offset > len(out):
+                raise ValueError('invalid snappy offset')
+            if offset >= length:
+                start = len(out) - offset
+                out.extend(out[start:start + length])
+            else:
+                for _ in range(length):
+                    out.append(out[-offset])
+    if len(out) != target_len:
+        raise ValueError('snappy length mismatch')
+    return bytes(out)
+
+
+def _ldb_block(data, offset, size):
+    """Lê e descomprime (se Snappy) um bloco de dados/índice de um .ldb."""
+    if offset + size + 5 > len(data):
+        raise ValueError('truncated ldb block')
+    payload = data[offset:offset + size]
+    btype = data[offset + size]
+    if btype == 0:
+        return payload
+    if btype == 1:
+        return _unsnappy(payload)
+    raise ValueError(f'unsupported ldb block type {btype}')
+
+
+def _ldb_entries(block):
+    """Itera os pares (chave, valor) com compressão de prefixo de um bloco LevelDB."""
+    if len(block) < 4:
+        raise ValueError('truncated ldb block')
+    restarts = int.from_bytes(block[-4:], 'little')
+    limit = len(block) - 4 - restarts * 4
+    if limit < 0:
+        raise ValueError('invalid ldb restart array')
+    pos, key = 0, b''
+    while pos < limit:
+        shared, pos = _varint(block, pos)
+        unshared, pos = _varint(block, pos)
+        vlen, pos = _varint(block, pos)
+        if shared > len(key) or pos + unshared + vlen > limit:
+            raise ValueError('corrupt ldb entry')
+        key = key[:shared] + block[pos:pos + unshared]
+        pos += unshared
+        val = block[pos:pos + vlen]
+        pos += vlen
+        yield key, val
+
+
+def _hydra_put(records, ukey, seq, vtype, val):
+    """Guarda apenas a versão mais recente (maior seq) de cada chave do LevelDB."""
+    prev = records.get(ukey)
+    if prev is None or seq > prev[0]:
+        records[ukey] = (seq, vtype, val)
+
+
+def _hydra_ldb(data, records):
+    """Lê uma SSTable .ldb do LevelDB (incluindo blocos comprimidos com Snappy)."""
+    if len(data) < 48 or data[-8:] != _LDB_MAGIC:
+        return False
+    footer = data[-48:-8]
+    _, pos = _varint(footer, 0)
+    _, pos = _varint(footer, pos)
+    idx_off, pos = _varint(footer, pos)
+    idx_size, _ = _varint(footer, pos)
+    for _, handle in _ldb_entries(_ldb_block(data, idx_off, idx_size)):
+        boff, hpos = _varint(handle, 0)
+        bsize, _ = _varint(handle, hpos)
+        for dk, dv in _ldb_entries(_ldb_block(data, boff, bsize)):
+            if len(dk) >= 8:
+                _hydra_put(records, dk[:-8], int.from_bytes(dk[-7:], 'little'), dk[-8], dv)
+    return True
+
+
+def _hydra_log(data, records):
+    """Lê um WAL .log do LevelDB (blocos de 32 KB com registros WriteBatch)."""
+    if not data:
+        return True
+    pos, buf, parsed = 0, bytearray(), 0
+    while pos + 7 <= len(data):
+        rem = 32768 - (pos % 32768)
+        if rem < 7:
+            pos += rem
+            continue
+        length = int.from_bytes(data[pos + 4:pos + 6], 'little')
+        rtype = data[pos + 6]
+        pos += 7
+        if rtype == 0:
+            if parsed == 0 and data[:7] != b'\x00' * 7:
+                return False
+            break
+        if rtype not in (1, 2, 3, 4) or pos + length > len(data):
+            return parsed > 0
+        chunk = data[pos:pos + length]
+        pos += length
+        if rtype == 1:
+            rec = chunk
+        elif rtype == 2:
+            buf = bytearray(chunk)
+            continue
+        elif rtype == 3:
+            buf.extend(chunk)
+            continue
+        else:
+            buf.extend(chunk)
+            rec = bytes(buf)
+            buf = bytearray()
+        if len(rec) < 12:
+            return False
+        seq = int.from_bytes(rec[:8], 'little')
+        count = int.from_bytes(rec[8:12], 'little')
+        rpos = 12
+        for i in range(count):
+            if rpos >= len(rec):
+                return False
+            vtype = rec[rpos]
+            rpos += 1
+            if vtype not in (0, 1):
+                return False
+            klen, rpos = _varint(rec, rpos)
+            if rpos + klen > len(rec):
+                return False
+            ukey = rec[rpos:rpos + klen]
+            rpos += klen
+            if vtype == 1:
+                vlen, rpos = _varint(rec, rpos)
+                if rpos + vlen > len(rec):
+                    return False
+                val = rec[rpos:rpos + vlen]
+                rpos += vlen
+            else:
+                val = b''
+            _hydra_put(records, ukey, seq + i, vtype, val)
+        if rpos != len(rec):
+            return False
+        parsed += 1
+    return parsed > 0 or data[:7] == b'\x00' * 7
+
+
+def _hydra_add(found, title, exe, prefix):
+    """Registra uma entrada do Hydra se o executável .exe existir no disco."""
+    if not (isinstance(title, str) and title and isinstance(exe, str)):
+        return
+    exe = exe.replace('\\\\', '\\')
+    if exe.lower().endswith('.exe') and Path(exe).is_file():
+        pfx = prefix if isinstance(prefix, str) and prefix else None
+        found[exe] = wine_entry(exe, pfx, title, source='hydra')
+
+
+def _hydra_raw(data, found):
+    """Fallback textual para logs sintéticos ou arquivos sem cabeçalho LevelDB válido."""
+    text = data.decode('utf-8', 'replace')
+    # Newer Hydra versions nest small objects in a record ("catalogueGame":{...},
+    # "collectionPositions":{}), so one level of {...} inside is allowed.
+    for m in _HYDRA_RE.finditer(text):
+        record = m.group(0)
+        title = re.search(r'"title":"([^"]+)"', record)
+        if title and '"isDeleted":true' not in record:
+            prefix = re.search(r'"winePrefixPath":"([^"]+)"', record)
+            _hydra_add(found, title.group(1), m.group(1), prefix.group(1) if prefix else None)
+
+
 def scan_hydra():
     """Jogos do Hydra Launcher que têm executável (lidos do banco de dados dele)."""
     db = home()/'.config'/'hydralauncher'/'hydra-db'
-    found = {}
-    for part in sorted(db.glob('*.log')) + sorted(db.glob('*.ldb')):
-        text = part.read_bytes().decode('utf-8', 'replace')
-        # Newer Hydra versions nest small objects in a record ("catalogueGame":{...},
-        # "collectionPositions":{}), so one level of {...} inside is allowed.
-        for m in re.finditer(r'\{(?:[^{}]|\{[^{}]*\})*?"executablePath":"([^"]+)"(?:[^{}]|\{[^{}]*\})*\}', text):
-            record = m.group(0)
-            title = re.search(r'"title":"([^"]+)"', record)
-            exe = m.group(1).replace('\\\\', '\\')
-            # The .ldb files are Snappy-compressed: a record read raw can come out with
-            # compression bytes in the middle of the path. Only a path that exists is real.
-            if (title and '"isDeleted":true' not in record and exe.lower().endswith('.exe')
-                    and Path(exe).is_file()):
-                prefix = re.search(r'"winePrefixPath":"([^"]+)"', record)
-                found[exe] = wine_entry(exe, prefix.group(1) if prefix else None, title.group(1), source='hydra')
+    found, records = {}, {}
+    for part in sorted(db.glob('*.ldb')) + sorted(db.glob('*.log')):
+        data = part.read_bytes()
+        try:
+            ok = _hydra_ldb(data, records) if part.suffix == '.ldb' else _hydra_log(data, records)
+        except (ValueError, IndexError):
+            ok = False
+        if not ok:
+            _hydra_raw(data, found)
+    for _, vtype, val in records.values():
+        if vtype != 1 or b'"executablePath"' not in val:
+            continue
+        try:
+            obj = json.loads(val.decode('utf-8', 'replace'))
+        except ValueError:
+            continue
+        if isinstance(obj, dict) and not obj.get('isDeleted'):
+            _hydra_add(found, obj.get('title'), obj.get('executablePath'), obj.get('winePrefixPath'))
     return list(found.values())
 
 
@@ -441,12 +665,17 @@ SCANNED = {'steam': scan_steam, 'hydra': scan_hydra, 'rom': scan_roms}
 REFRESH = ('title', 'launch', 'cover', 'hours_source', 'exe', 'prefix', 'workdir', 'rom', 'system', 'system_name')
 
 
-def merge(data, fresh, skip_known=False):
+def same_exe(exe):
+    """Caminho real do executável: o mesmo arquivo por atalho ou por ".." conta como um só."""
+    return os.path.realpath(os.path.expanduser(exe))
+
+
+def merge(data, fresh):
     """Junta o resultado do scan com a biblioteca: acrescenta novos, atualiza só campos da fonte, marca sumidos."""
     by_id = {g['id']: g for g in data['games']}
     # An executable already in the library (added by hand, or from another source) is not
     # added again: the Hydra copy of a game you play through LW would be a duplicate.
-    known_exes = {g.get('exe') for g in data['games'] if g.get('exe')}
+    known_exes = {same_exe(g['exe']) for g in data['games'] if g.get('exe')}
     new = 0
     next_order = max([g.get('order', 0) for g in data['games']] + [0]) + 1
     for entry in fresh:
@@ -456,13 +685,15 @@ def merge(data, fresh, skip_known=False):
                 if key in entry and entry[key] is not None and not (key == 'title' and game.get('title_edited')):
                     game[key] = entry[key]
             game['missing'] = False
-        elif skip_known and entry.get('exe') and entry['exe'] in known_exes:
+        elif entry.get('exe') and same_exe(entry['exe']) in known_exes:
             continue
         else:
             entry['order'] = next_order
             next_order += 1
             data['games'].append(entry)
             by_id[entry['id']] = entry
+            if entry.get('exe'):
+                known_exes.add(same_exe(entry['exe']))
             new += 1
     return new
 
@@ -478,7 +709,7 @@ def scan():
             except Exception as exc:  # one broken source must not stop the others
                 errors[source] = str(exc)
         seen = {g['id'] for g in fresh}
-        new = merge(data, fresh, skip_known=True)
+        new = merge(data, fresh)
         for game in data['games']:
             source = game.get('source')
             if source in SCANNED and source not in errors:
@@ -500,8 +731,11 @@ def add(exe, prefix=None, title=None, args=''):
     with locked():
         data = load()
         entry = wine_entry(exe, prefix, title, args)
-        if any(g['id'] == entry['id'] for g in data['games']):
-            raise ValueError('já está na biblioteca: ' + entry['title'])
+        # By file, not only by id: hydra:X and wine:X are the same game with different ids.
+        twin = next((g for g in data['games'] if g['id'] == entry['id']
+                     or (g.get('exe') and same_exe(g['exe']) == same_exe(entry['exe']))), None)
+        if twin:
+            raise ValueError(f"já está na biblioteca: {twin['title']} ({twin['source']})")
         merge(data, [entry])
         save(data)
     return {'added': entry}

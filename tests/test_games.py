@@ -150,6 +150,116 @@ class Games(unittest.TestCase):
         self.assertEqual([g['title'] for g in found], ['Need For Speed: Hot Pursuit', 'Cuphead'])
         self.assertEqual(found[0]['source'], 'hydra')
 
+    def test_hydra_reads_snappy_ldb_and_respects_newer_log_seq(self):
+        def varint(n):
+            out = bytearray()
+            while True:
+                b = n & 0x7f
+                n >>= 7
+                if n:
+                    out.append(b | 0x80)
+                else:
+                    out.append(b)
+                    return bytes(out)
+
+        def snappy_compress(raw):
+            # Emite literais e backreferences (copy1) sempre que um trecho de 6+ bytes já apareceu,
+            # exatamente como os .ldb reais do Hydra quebram o executablePath no texto cru.
+            out = bytearray(varint(len(raw)))
+            lit_start, i = 0, 0
+            def flush_lit(end):
+                nonlocal lit_start
+                chunk = raw[lit_start:end]
+                if not chunk:
+                    return
+                n = len(chunk) - 1
+                if n < 60:
+                    out.append(n << 2)
+                else:
+                    b = n.to_bytes((n.bit_length() + 7) // 8, 'little')
+                    out.append((59 + len(b)) << 2)
+                    out.extend(b)
+                out.extend(chunk)
+                lit_start = end
+            while i < len(raw):
+                best_off, best_len = 0, 0
+                for back in range(1, min(i, 2047) + 1):
+                    l = 0
+                    while l < 11 and i + l < len(raw) and raw[i - back + l] == raw[i + l]:
+                        l += 1
+                    if l >= 4 and l > best_len:
+                        best_off, best_len = back, l
+                if best_len:
+                    flush_lit(i)
+                    out.append(((best_off >> 8) << 5) | ((best_len - 4) << 2) | 1)
+                    out.append(best_off & 0xff)
+                    i += best_len
+                    lit_start = i
+                else:
+                    i += 1
+            flush_lit(len(raw))
+            return bytes(out)
+
+        def ldb_block(pairs):
+            raw = bytearray()
+            prev = b''
+            for k, v in pairs:
+                shared = 0
+                while shared < len(prev) and shared < len(k) and prev[shared] == k[shared]:
+                    shared += 1
+                raw.extend(varint(shared) + varint(len(k) - shared) + varint(len(v)))
+                raw.extend(k[shared:] + v)
+                prev = k
+            raw.extend((0).to_bytes(4, 'little') + (1).to_bytes(4, 'little'))
+            return bytes(raw)
+
+        def write_ldb(path, entries):
+            data_raw = ldb_block(entries)
+            data_cmp = snappy_compress(data_raw)
+            idx_handle = varint(0) + varint(len(data_cmp))
+            idx_raw = ldb_block([(entries[-1][0], idx_handle)])
+            idx_off = len(data_cmp) + 5
+            idx_block = idx_raw + b'\x00\x00\x00\x00\x00'
+            footer = varint(0) + varint(0) + varint(idx_off) + varint(len(idx_raw))
+            footer = footer.ljust(40, b'\x00') + b'\x57\xfb\x80\x8b\x24\x75\x47\xdb'
+            path.write_bytes(data_cmp + b'\x01\x00\x00\x00\x00' + idx_block + footer)
+
+        db = self.home/'.config/hydralauncher/hydra-db'
+        db.mkdir(parents=True)
+        cup = self.home/'Downloads/hydra_Jogos/Cuphead-SteamGG.NET/Cuphead-SteamGG.NET/Cuphead.exe'
+        nfs = self.home/'Games/NFS/NFS11.exe'
+        ds = self.home/'Downloads/hydra_Jogos/Cuphead-SteamGG.NET/DarkSouls.exe'
+        for p in (cup, nfs, ds):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b'MZ')
+
+        # No texto cru do .ldb, "Cuphead-SteamGG.NET/Cuphead.exe" sai comprimido com backreferences.
+        cup_json = json.dumps({'title': 'Cuphead', 'executablePath': str(cup), 'isDeleted': False}).encode()
+        nfs_json = json.dumps({'title': 'NFS', 'executablePath': str(nfs), 'isDeleted': False}).encode()
+        write_ldb(db/'000076.ldb', [
+            (b'!games!steam:268910' + bytes([1]) + (10).to_bytes(7, 'little'), cup_json),
+            (b'!games!steam:47870' + bytes([1]) + (11).to_bytes(7, 'little'), nfs_json),
+        ])
+        # Garante que o texto cru do .ldb NÃO tem o caminho inteiro sem descomprimir.
+        self.assertNotIn(str(cup).encode(), (db/'000076.ldb').read_bytes())
+
+        # O .log apaga o NFS (seq=12) e inclui Dark Souls num registro partido na fronteira de 32 KB.
+        pad_rec = (12).to_bytes(8, 'little') + (1).to_bytes(4, 'little') + b'\x00' + varint(18) + b'!games!steam:47870'
+        filler_val = b'a' * 32600
+        filler = (1).to_bytes(8, 'little') + (1).to_bytes(4, 'little') + b'\x01' + varint(1) + b'x' + varint(len(filler_val)) + filler_val
+        ds_json = json.dumps({'title': 'Dark Souls', 'executablePath': str(ds), 'isDeleted': False}).encode()
+        ds_rec = (13).to_bytes(8, 'little') + (1).to_bytes(4, 'little') + b'\x01' + varint(19) + b'!games!steam:570940' + varint(len(ds_json)) + ds_json
+        def log_chunk(rtype, payload):
+            return b'\x00\x00\x00\x00' + len(payload).to_bytes(2, 'little') + bytes([rtype]) + payload
+        part1 = 32768 - (7 + len(filler) + 7 + len(pad_rec) + 7)
+        self.assertGreater(part1, 0)
+        self.assertLess(part1, len(ds_rec))
+        wal = log_chunk(1, filler) + log_chunk(1, pad_rec) + log_chunk(2, ds_rec[:part1]) + log_chunk(4, ds_rec[part1:])
+        (db/'000075.log').write_bytes(wal)
+
+        found = games.scan_hydra()
+        self.assertEqual({g['title'] for g in found}, {'Cuphead', 'Dark Souls'})
+
     def test_switch_updates_and_dlc_are_not_listed_as_games(self):
         roms = self.home/'ROMs/switch'
         roms.mkdir(parents=True)
@@ -170,6 +280,33 @@ class Games(unittest.TestCase):
                                       + b'","catalogueGame":{"shop":"steam"},"isDeleted":false}')
         self.cli('scan')
         self.assertEqual([g['id'] for g in games.load()['games']], [gid])
+
+    def test_an_exe_from_another_source_is_not_added_again_by_hand(self):
+        exe = self.home/'Games/Cuphead/Cuphead.exe'
+        exe.parent.mkdir(parents=True)
+        exe.write_bytes(b'MZ')
+        atalho = self.home/'atalho'
+        atalho.symlink_to(exe.parent)
+        db = self.home/'.config/hydralauncher/hydra-db'
+        db.mkdir(parents=True)
+        (db/'000001.log').write_bytes(b'{"title":"Cuphead","executablePath":"' + str(exe).encode()
+                                      + b'","catalogueGame":{"shop":"steam"},"isDeleted":false}')
+        self.cli('scan')
+        before = games.load()['games']
+        self.assertEqual([g['source'] for g in before], ['hydra'])
+        for path in (exe, atalho/'Cuphead.exe'):
+            code, result = self.cli('add', '--exe', str(path), '--prefix', str(self.home/'Games/outro/pfx'))
+            self.assertEqual(code, 1)
+            self.assertIn('já está na biblioteca: Cuphead (hydra)', result['error'])
+        self.assertRaises(ValueError, games.add_ready, str(exe), 'Cuphead')
+        self.assertEqual(games.load()['games'], before)
+
+    def test_one_scan_never_adds_the_same_exe_twice(self):
+        exe = self.home/'Jogo/jogo.exe'
+        data = {'games': []}
+        fresh = [games.wine_entry(str(exe), source=s) for s in ('hydra', 'wine')]
+        self.assertEqual(games.merge(data, fresh), 1)
+        self.assertEqual([g['source'] for g in data['games']], ['hydra'])
 
     def test_running_finds_lw_launches_and_steam_games(self):
         proc = self.home/'proc'
