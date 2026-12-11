@@ -25,3 +25,4 @@ diagnostico/
 propostas/
 super/
 diagnostico/
+.claude/settings.local.json

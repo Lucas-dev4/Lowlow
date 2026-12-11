@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LW wallpaper desenho</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: o próprio LW — terminal discreto, sem enfeite fora da animação.
+   IDEA: a tela de WALLPAPERS de verdade sobre o desktop; ao aplicar, uma camada por cima de tudo (o gui/reveal) desenha o wallpaper novo.
+   PICTURE: canvas do desktop em tela cheia + Waybar falsa + a camada do desenho.
+   COLOUR and TYPE: tudo vem da paleta tirada do wallpaper; JetBrains Mono como no LW.
+   LAYOUT: barra · janela (nav | grade | painel com paleta e terminal) · rodapé de teclas · notas abaixo. */
+:root{--bg:#12100e;--panel:#171513;--raise:#1d1a17;--line:#2a2622;--line2:#3a342e;--fg:#c9c1b6;--dim:#6f675e;--faint:#4a443e;
+  --accent:#e8a46b;--ok:#b5d97a;--warn:#e86b6b;--yel:#e8c86b;--font:"JetBrains Mono","JetBrainsMono Nerd Font Mono",monospace}
+*{box-sizing:border-box;min-width:0;margin:0;padding:0}
+.win,.win *,.bar,.notes,.notes *{transition:background-color .6s,border-color .6s,color .6s}
+html,body{background:#000}
+body{font:12.5px/1.55 var(--font);color:var(--fg);-webkit-font-smoothing:antialiased;overflow-x:clip}
+button{background:none;border:0;font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,label:focus-within{outline:1px solid var(--accent);outline-offset:2px}
+#desk{position:fixed;inset:0;width:100%;height:100%;z-index:0}
+#over{position:fixed;inset:0;width:100%;height:100%;z-index:10;pointer-events:none;display:none}
+.bar{position:fixed;top:0;left:0;right:0;height:28px;z-index:3;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:12px;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+.bar .ws span{margin-right:10px;color:var(--dim)}.bar .ws .on{color:var(--t-accent);font-weight:800}.bar .r span{margin-left:14px}
+.stage{position:relative;z-index:1;min-height:100vh;display:grid;place-items:center;padding:48px 16px 28px}
+.win{width:min(1220px,100%);height:740px;background:color-mix(in srgb,var(--bg) 94%,transparent);border:1px solid var(--line);display:grid;grid-template-columns:200px minmax(0,1fr) 340px;grid-template-rows:minmax(0,1fr) 36px;position:relative;box-shadow:0 40px 90px -20px rgba(0,0,0,.6)}
+.win::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(transparent 0 2px,rgba(0,0,0,.07) 2px 3px)}
+.side{background:var(--panel);border-right:1px solid var(--line);padding:26px 0 18px;display:flex;flex-direction:column}
+.logo{padding:0 20px;color:var(--accent);font-weight:800;font-size:30px;line-height:1}.sub{padding:6px 20px 0;color:var(--dim);font-size:11px}
+.lab{color:var(--faint);font-size:10.5px;letter-spacing:1.5px;margin:20px 0 8px;display:flex;justify-content:space-between}
+.side .lab{padding:0 20px}
+.nav li{list-style:none;padding:5px 20px;color:var(--dim);display:flex;justify-content:space-between}
+.nav li.on{color:var(--accent);font-weight:600;background:color-mix(in srgb,var(--accent) 10%,transparent);border-left:2px solid var(--accent);padding-left:18px}
+.nav li i{font-style:normal;color:var(--faint)}
+.side-foot{margin-top:auto;padding:0 20px}.side-foot canvas{width:100%;aspect-ratio:16/9;display:block;border:1px solid var(--line2)}
+.side-foot p{color:var(--dim);font-size:11px;margin-top:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.main{padding:22px 22px 12px;display:flex;flex-direction:column;overflow:hidden}
+.head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.title{font-weight:800;font-size:14px;letter-spacing:1px}.title b{color:var(--accent)}
+#q{background:var(--raise);border:1px solid var(--line);color:var(--fg);font:inherit;padding:4px 8px;width:170px}
+.pick{border:1px dashed var(--line2);color:var(--dim);padding:3px 9px;cursor:pointer;font-size:11.5px}.pick:hover{color:var(--accent);border-color:var(--accent)}
+.grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-content:start;padding:16px 4px 4px}
+.tile{display:block;text-align:left;opacity:.78}.tile canvas{width:100%;aspect-ratio:16/10;display:block;border:1px solid var(--line)}
+.tile .nm{display:flex;justify-content:space-between;gap:6px;margin-top:5px;font-size:11.5px;color:var(--dim)}.tile .nm i{font-style:normal;color:var(--ok);font-size:10.5px}
+.tile.sel{opacity:1}.tile.sel canvas{outline:1px solid var(--accent);outline-offset:3px}.tile.sel .nm b{color:var(--accent)}
+.panel{background:var(--panel);border-left:1px solid var(--line);padding:18px;overflow:auto}
+.panel .lab:first-child{margin-top:0}
+#pv{width:100%;aspect-ratio:16/10;display:block;border:1px solid var(--line2)}
+.meta{display:flex;justify-content:space-between;margin-top:8px;gap:8px}.meta b{color:var(--fg)}.meta span{color:var(--dim);font-size:11px}
+.busy{color:var(--yel);font-size:10.5px;letter-spacing:0}
+.sw{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px}.sw span{aspect-ratio:1;border:1px solid rgba(255,255,255,.07)}
+.ansi{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:3px}.ansi span{height:12px}
+.delta{margin-top:7px;font-size:11px;color:var(--dim)}.delta b{font-weight:600}
+.shot{margin-top:10px;border:1px solid rgba(255,255,255,.07);transition:opacity .25s}.shot.wait{opacity:.35}
+.mb{display:flex;justify-content:space-between;padding:4px 9px;font-size:10.5px}
+.term{padding:8px 10px;font-size:11px;line-height:1.65;white-space:pre}
+.row{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line2);padding:6px 10px;font-size:11.5px}.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--bg);font-weight:600}
+.chip{border:1px solid var(--line2);padding:3px 9px;color:var(--dim);font-size:11px}.chip.on{border-color:var(--accent);color:var(--accent)}
+.foot{grid-column:1/-1;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:14px;padding:0 16px;font-size:11px;overflow:hidden}
+#st{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.keys{color:var(--faint);white-space:nowrap}.keys b{color:var(--dim);font-weight:600}
+.notes{position:relative;z-index:1;width:min(1220px,calc(100% - 32px));margin:0 auto 60px;background:var(--bg);border:1px solid var(--line);padding:clamp(18px,3vw,32px)}
+.notes h2{font-size:16px;margin-bottom:6px}.notes p{color:var(--dim);max-width:85ch;margin:6px 0}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px}
+.steps div{border:1px solid var(--line);padding:10px;color:var(--dim);font-size:11.5px}.steps b{display:block;color:var(--accent);margin-bottom:4px;font-size:12px}
+code{color:var(--t-cyan);overflow-wrap:anywhere}
+/* espiar e menu por cor */
+.win{transition:opacity .2s,transform .25s}
+.win.ghost{opacity:0;pointer-events:none}.win.away{opacity:0;transform:translateY(14px) scale(.985);pointer-events:none}
+.peek{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:4;background:rgba(0,0,0,.55);color:#ddd;padding:5px 12px;font-size:11.5px;display:none;text-shadow:none}
+.peek b{color:var(--t-accent)}.peek.on{display:block}
+.quick{position:fixed;left:0;right:0;bottom:0;z-index:5;padding:60px 0 26px;background:linear-gradient(transparent,rgba(0,0,0,.78) 35%);display:none}
+.quick.on{display:block}
+.qhead{text-align:center;font-size:12px;color:#bbb;margin-bottom:14px;text-shadow:0 1px 3px #000}.qhead b{color:var(--t-accent)}
+.hues{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-bottom:16px;padding:0 16px}
+.hue{display:flex;align-items:center;gap:7px;padding:4px 10px;border:1px solid rgba(255,255,255,.14);color:#aaa;font-size:11.5px;background:rgba(0,0,0,.4)}
+.hue i{width:12px;height:12px;display:inline-block;border-radius:50%}.hue em{font-style:normal;color:#777}
+.hue.on{border-color:var(--hc);color:#fff;box-shadow:0 0 0 1px var(--hc)}
+.strip{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:12px 50vw;scrollbar-width:none}
+.qc{flex:none;width:180px;scroll-snap-align:center;transition:transform .18s,opacity .18s;opacity:.5;text-align:center;color:#ddd;font-size:11px}
+.qc canvas{width:100%;aspect-ratio:16/10;display:block;border:1px solid rgba(255,255,255,.18);margin-bottom:6px}
+.qc.on{transform:scale(1.15);opacity:1;color:var(--hc)}.qc.on canvas{border-color:var(--hc);box-shadow:0 0 0 1px var(--hc),0 12px 30px -8px #000}
+.qc .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:1px}
+@media(max-width:1000px){.win{grid-template-columns:minmax(0,1fr);height:auto}.side{display:none}.grid{max-height:420px}.panel{border-left:0;border-top:1px solid var(--line)}.foot{height:auto;padding:8px 14px;flex-wrap:wrap}.keys{white-space:normal}}
+@media(prefers-reduced-motion:reduce){.win,.win *{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="desk"></canvas>
+<canvas id="over"></canvas>
+<div class="bar"><div class="ws"><span>1</span><span class="on">2</span><span>3</span><span>4</span></div><div id="clock" style="color:var(--t-accent)">16:40</div><div class="r"><span style="color:var(--t-green)">CPU 12%</span><span style="color:var(--t-yellow)">RAM 41%</span><span style="color:var(--t-cyan)">VOL 60%</span></div></div>
+
+<main class="stage">
+<div class="win" id="win">
+  <aside class="side">
+    <div class="logo">LW</div><div class="sub">lowlow · v1.1</div>
+    <div class="lab">SISTEMA</div>
+    <ul class="nav"><li class="on">WALLPAPERS<i>1</i></li><li>PALETA<i>2</i></li><li>PERFIS<i>3</i></li><li>BLOQUEIO<i>4</i></li><li>ATALHOS<i>5</i></li></ul>
+    <div class="side-foot"><div class="lab">NA TELA</div><canvas id="mini" width="192" height="108"></canvas><p id="curname"></p></div>
+  </aside>
+  <section class="main">
+    <div class="head"><span class="title">LW // <b>WALLPAPERS</b></span>
+      <span style="display:flex;gap:8px;align-items:center"><label class="pick"><input type="file" id="file" accept="image/*" multiple hidden>o · abrir imagem</label><input id="q" placeholder="/ buscar" autocomplete="off"></span></div>
+    <div class="grid" id="grid"></div>
+  </section>
+  <aside class="panel">
+    <div class="lab">PRÉVIA</div>
+    <canvas id="pv" width="320" height="200"></canvas>
+    <div class="meta"><b id="pname"></b><span id="pmeta"></span></div>
+    <div class="lab">PALETA QUE VAI SAIR <span class="busy" id="busy"></span></div>
+    <div class="sw" id="sw"></div>
+    <p class="delta" id="delta"></p>
+    <div class="lab">CORES DO TERMINAL</div>
+    <div class="ansi" id="ansi"></div>
+    <div class="shot" id="shot"><div class="mb" id="mb"></div><div class="term" id="term"></div></div>
+    <div class="lab">AO APLICAR</div>
+    <div class="row" style="margin-top:0"><button class="chip on" id="anim">desenho · 5 s</button><button class="chip" id="animoff">sem animação</button></div>
+    <div class="row"><button class="btn pri" id="apply">⏎ aplicar</button><button class="btn" id="undo">u desfazer</button><button class="btn" id="qbtn">⇥ por cor</button></div>
+  </aside>
+  <footer class="foot"><span id="st">[ OK ] serra-ambar na tela</span><span class="keys"><b>←↑↓→</b> mover · <b>⏎</b> aplicar · <b>␣</b> espiar · <b>⇥</b> por cor · <b>u</b> desfazer · <b>/</b> buscar · <b>o</b> abrir</span></footer>
+</div>
+</main>
+
+<div class="peek" id="peekl"><b>␣</b> espiando <b id="peekn"></b> · solte para voltar</div>
+<div class="quick" id="quick">
+  <div class="qhead"><b>TROCA RÁPIDA</b> · por cor dominante · ↑↓ cor · ←→ wallpaper · ⏎ aplicar · esc voltar</div>
+  <div class="hues" id="hues"></div>
+  <div class="strip" id="strip"></div>
+</div>
+<section class="notes">
+  <h2>O que acontece ao apertar ⏎</h2>
+  <p>A camada do desenho cobre a tela inteira, inclusive o LW, como o <code>gui/reveal</code> faz hoje. Por baixo dela o wallpaper é trocado e a paleta é gerada; quando a camada some, tudo já está nas cores novas.</p>
+  <div class="steps">
+    <div><b>1 · rascunho</b>traço claro e tremido, rápido, como o primeiro esboço; some quando a tinta passa.</div>
+    <div><b>2 · tinta</b>8 canetas; cada traço afina nas pontas e engrossa no meio (pressão). Contorno longo é mais grosso.</div>
+    <div><b>3 · sombra</b>hachura discreta nas áreas escuras, cruzada nas mais escuras.</div>
+    <div><b>4 · cor chapada</b>a imagem reduzida a 6 cores entra em manchas com a borda mais escura, como aquarela.</div>
+    <div><b>5 · cor real</b>a imagem de verdade entra por cima, depois os traços somem e a camada sai.</div>
+  </div>
+  <h2 style="margin-top:22px">Espiar e troca rápida por cor</h2>
+  <p><b>Segurar espaço</b> esconde o LW e mostra o wallpaper selecionado em tela cheia, já com as cores que ele vai gerar na barra; soltar volta. No LW isso é uma camada por cima da tela (como o reveal) — o wallpaper de verdade não muda.</p>
+  <p><b>⇥ (no LW, também um atalho do Hyprland)</b> abre a troca rápida sem a janela: os wallpapers separados pela cor dominante (a mesma tonalidade que o <code>image_hue()</code> do tema já calcula), a imagem aparece na tela enquanto você anda e as cores só são geradas no ⏎, com o desenho.</p>
+  <p style="margin-top:14px">As imagens desta página são desenhadas por ela mesma; abra as suas com <b>o</b> (ficam só no seu navegador). As cores aqui são uma estimativa em JS — no LW quem gera é o Matugen, e as cores do terminal saem do <code>terminal_colors()</code> que o tema já tem.</p>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s),root=document.documentElement,TAU=Math.PI*2;
+const R=i=>{const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+const clamp=v=>v<0?0:v>1?1:v,sstep=v=>{v=clamp(v);return v*v*(3-2*v)};
+const mk=(w,h)=>{const c=document.createElement('canvas');if(w){c.width=w;c.height=h}return c};
+function lin(c,h,st){const g=c.createLinearGradient(0,0,0,h);st.forEach((s,i)=>g.addColorStop(i/(st.length-1),s));return g}
+function bg(c,w,h,st){c.fillStyle=lin(c,h,st);c.fillRect(0,0,w,h)}
+function ridge(c,w,h,base,amp,seed,col){c.fillStyle=col;c.beginPath();c.moveTo(0,h);for(let i=0;i<=60;i++){const u=i/60;c.lineTo(u*w,base*h-amp*h*(Math.sin(u*6+seed)*.5+Math.sin(u*13+seed*2)*.3+Math.sin(u*29+seed*3)*.2))}c.lineTo(w,h);c.closePath();c.fill()}
+function disc(c,x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,TAU);c.fill()}
+const cover=(c,w,h,src,sw,sh)=>{const sc=Math.max(w/sw,h/sh),iw=sw*sc,ih=sh*sc;c.drawImage(src,(w-iw)/2,(h-ih)/2,iw,ih)};
+
+/* ---------- wallpapers de exemplo (desenhados aqui) ---------- */
+const L=[
+ {n:'serra-ambar',res:'2560x1440',f(c,w,h){bg(c,w,h,['#f2a35e','#c85f78','#3a2848']);disc(c,w*.62,h*.42,h*.13,'#ffd9a0');ridge(c,w,h,.62,.12,1,'#6a3a55');ridge(c,w,h,.74,.1,4,'#432645');ridge(c,w,h,.88,.08,7,'#1f1426')}},
+ {n:'mata-fria',res:'2560x1440',f(c,w,h){bg(c,w,h,['#a9d2c0','#47766a']);const cols=['#2f5a4d','#21443a','#122822'];for(let r=0;r<3;r++){const n=16+r*4,base=h*(.6+r*.15),tw=w/n;c.fillStyle=cols[r];for(let i=0;i<n;i++){const x=(i+R(i+r*50))*tw,th=h*(.18+R(i*3+r)*.14)*(1+r*.2);c.beginPath();c.moveTo(x,base-th);c.lineTo(x+tw*.6,base);c.lineTo(x-tw*.6,base);c.fill()}c.fillRect(0,base-1,w,h-base+1)}}},
+ {n:'concreto',res:'1920x1080',f(c,w,h){bg(c,w,h,['#6b7689','#2b313c']);const n=16,bw=w/n,ws=Math.max(1.5,w/170);for(let i=0;i<n;i++){const bh=h*(.25+R(i)*.55),x=i*bw;c.fillStyle=i%2?'#1d222b':'#252b35';c.fillRect(x,h-bh,bw*.94,bh);let j=0;for(let y=h-bh+ws*2;y<h-ws*2;y+=ws*3,j++)for(let k=0;k<3;k++)if(R(i*131+j*7+k)>.62){c.fillStyle='#f3d68c';c.fillRect(x+bw*(.16+k*.26),y,ws,ws)}}}},
+ {n:'mare-baixa',res:'2560x1440',f(c,w,h){bg(c,w,h,['#0a1630','#1b3a66']);c.fillStyle='rgba(255,255,255,.7)';for(let i=0;i<50;i++)c.fillRect(R(i)*w,R(i+7)*h*.55,Math.max(1,w/640),Math.max(1,w/640));disc(c,w*.7,h*.26,h*.08,'#e9eefc');c.fillStyle='#081325';c.fillRect(0,h*.62,w,h*.38);for(let k=0;k<14;k++){const ww=w*(.05+.03*R(k));c.fillStyle=`rgba(233,238,252,${.5-k*.03})`;c.fillRect(w*.7-ww/2+(R(k+3)-.5)*w*.02,h*.64+k*h*.025,ww,Math.max(1,h*.006))}}},
+ {n:'neon',res:'1920x1080',f(c,w,h){bg(c,w,h,['#0c0818','#1d1032']);for(let i=0;i<12;i++){const bh=h*(.3+R(i+40)*.4);c.fillStyle='#0a0712';c.fillRect(i*w/12,h-bh,w/12*.95,bh)}[[.18,.5,'#ff3fa4'],[.55,.42,'#3fe0ff'],[.8,.58,'#ff3fa4']].forEach(([x,y,col])=>{c.fillStyle=col;c.globalAlpha=.3;c.fillRect(w*x-w*.02,h*y-h*.03,w*.12,h*.085);c.globalAlpha=1;c.fillRect(w*x,h*y,w*.08,h*.025)});c.strokeStyle='rgba(170,200,255,.35)';c.lineWidth=Math.max(1,w/640);c.beginPath();for(let i=0;i<140;i++){const y=R(i+9)*h,x=R(i)*w;c.moveTo(x,y);c.lineTo(x-w*.006,y+h*.05)}c.stroke()}},
+ {n:'aurora',res:'2560x1440',f(c,w,h){bg(c,w,h,['#020a12','#08222c']);[150,175,285].forEach((hu,i)=>{for(let k=0;k<64;k++){const y0=h*(.16+i*.1)+Math.sin(k/64*5+i*2)*h*.07,hh=h*(.3+.08*Math.sin(k/64*9+i)),g=c.createLinearGradient(0,y0,0,y0+hh);g.addColorStop(0,`hsla(${hu},85%,62%,0)`);g.addColorStop(.3,`hsla(${hu},85%,62%,.35)`);g.addColorStop(1,`hsla(${hu},85%,55%,0)`);c.fillStyle=g;c.fillRect(k/64*w,y0,w/64+1,hh)}});ridge(c,w,h,.92,.06,2,'#02060a')}},
+ {n:'brasa',res:'1920x1080',f(c,w,h){bg(c,w,h,['#2a0705','#5a120a']);c.globalCompositeOperation='lighter';for(let i=0;i<8;i++){const x=w*(.12+.76*R(i)),y=h*(.2+.75*R(i+4)),r=h*(.12+.12*R(i+2)),g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'rgba(255,90,40,.9)');g.addColorStop(1,'rgba(255,40,20,0)');c.fillStyle=g;c.fillRect(x-r,y-r,r*2,r*2)}c.globalCompositeOperation='source-over';ridge(c,w,h,.9,.05,4,'#140302')}},
+ {n:'neblina',res:'2560x1440',f(c,w,h){bg(c,w,h,['#c9cbcc','#8d9194']);ridge(c,w,h,.55,.1,2,'rgba(110,115,118,.6)');ridge(c,w,h,.7,.08,5,'rgba(80,84,88,.75)');ridge(c,w,h,.86,.06,8,'#3d4043')}},
+ {n:'campo',res:'3840x2160',f(c,w,h){bg(c,w,h,['#9fd3ff','#e8f4ff']);disc(c,w*.8,h*.2,h*.08,'#fffbe6');ridge(c,w,h,.62,.08,1,'#7fae4a');ridge(c,w,h,.75,.07,3,'#5c8f2e');ridge(c,w,h,.9,.05,6,'#3e6b1d')}},
+ {n:'duna-cobre',res:'3840x2160',f(c,w,h){bg(c,w,h,['#f6dfb0','#e9a96f']);disc(c,w*.3,h*.3,h*.1,'#fff3d6');ridge(c,w,h,.6,.05,2,'#d98c58');ridge(c,w,h,.75,.05,5,'#bb6a40');ridge(c,w,h,.9,.04,8,'#8c4a2b')}}
+];
+let cur=0,prev=null,sel=0,search='',shown=[],cand=null,curPal=null,animOn=true,trans=null,pending=null;
+
+/* ---------- paleta (estimativa) e cores do terminal ---------- */
+const off=mk(48,27),ox=off.getContext('2d',{willReadFrequently:true});
+function hex(h,s,l){h=((h%360)+360)%360;s/=100;l/=100;const k=n=>(n+h/30)%12,a=s*Math.min(l,1-l),f=n=>l-a*Math.max(-1,Math.min(k(n)-3,9-k(n),1));return '#'+[f(0),f(8),f(4)].map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('')}
+function pal(e){
+  e.f(ox,48,27);const d=ox.getImageData(0,0,48,27).data,b=new Array(24).fill(0);let tot=0;
+  for(let i=0;i<d.length;i+=4){const r=d[i]/255,g=d[i+1]/255,bl=d[i+2]/255,mx=Math.max(r,g,bl),mn=Math.min(r,g,bl),c=mx-mn;if(c<.04)continue;let hh=mx===r?((g-bl)/c)%6:mx===g?(bl-r)/c+2:(r-g)/c+4;hh=(hh*60+360)%360;b[Math.floor(hh/15)%24]+=c;tot+=c}
+  const pick=ex=>{let best=-1,bv=0;b.forEach((v,i)=>{if(ex.some(j=>Math.min(Math.abs(i-j),24-Math.abs(i-j))<4))return;if(v>bv){bv=v;best=i}});return best<0?(ex[0]??0):best};
+  const b1=pick([]),H=(b1+.5)*15,q=tot/(48*27)<.05?.15:1;
+  /* destaque do terminal: o tom mais presente, longe do vermelho (comando não pode parecer erro) */
+  let th=H;if(th>=345||th<3)th=340;else if(th<25)th=25;
+  const mixH=(a)=>a+(((H-a+540)%360)-180)*.18,t=x=>hex(mixH(x),68*q+10,70);
+  return {hue:H,gray:q<1,bg:hex(H,16*q,7),panel:hex(H,15*q,9),raise:hex(H,14*q,12),line:hex(H,12*q,17),line2:hex(H,11*q,23),fg:hex(H,14*q,81),dim:hex(H,9*q,50),faint:hex(H,8*q,33),accent:hex(H,62*q,68),
+    't-accent':hex(th,q<1?40:70,68),'t-red':hex(0,85,66),'t-green':t(120),'t-yellow':t(50),'t-blue':t(215),'t-magenta':t(300),'t-cyan':t(185)};
+}
+function setTheme(P){for(const k in P)if(typeof P[k]==='string')root.style.setProperty('--'+k,P[k])}
+function say(s,col){const e=$('#st');e.textContent=s;e.style.color=col||'var(--dim)'}
+
+/* ---------- grade e painel ---------- */
+function renderGrid(){shown=L.map((e,i)=>({e,i})).filter(o=>o.e.n.includes(search.toLowerCase()));sel=Math.min(sel,Math.max(0,shown.length-1));
+  $('#grid').innerHTML=shown.map((o,k)=>`<button class="tile${k===sel?' sel':''}" data-k="${k}"><canvas width="192" height="120"></canvas><span class="nm"><b>${o.e.n}</b><i>${o.i===cur?'ATIVO':''}</i></span></button>`).join('')||'<p style="color:var(--faint)">nada aqui</p>';
+  document.querySelectorAll('.tile canvas').forEach((cv,k)=>shown[k].e.f(cv.getContext('2d'),cv.width,cv.height))}
+function moveSel(k){if(!shown.length)return;sel=Math.max(0,Math.min(shown.length-1,k));document.querySelectorAll('.tile').forEach((t,i)=>t.classList.toggle('sel',i===sel));document.querySelector('.tile.sel')?.scrollIntoView({block:'nearest'});renderPanel()}
+/* como no LW: ao navegar, espera 300 ms antes de pedir a prévia (o Matugen não roda a cada tecla) */
+function renderPanel(){const o=shown[sel];if(!o)return;const e=o.e,pv=$('#pv');e.f(pv.getContext('2d'),pv.width,pv.height);
+  $('#pname').textContent=e.n;$('#pmeta').textContent='png · '+e.res;
+  $('#busy').textContent='calculando…';$('#shot').classList.add('wait');clearTimeout(pending);
+  pending=setTimeout(()=>{cand=pal(e);showPal(cand,o.i);$('#busy').textContent='';$('#shot').classList.remove('wait')},300)}
+function showPal(P,i){
+  $('#sw').innerHTML=['bg','raise','line2','dim','fg','accent','t-accent'].map(k=>`<span title="${k} ${P[k]}" style="background:${P[k]}"></span>`).join('');
+  $('#ansi').innerHTML=['t-red','t-green','t-yellow','t-blue','t-magenta','t-cyan','t-accent'].map(k=>`<span title="${k.slice(2)} ${P[k]}" style="background:${P[k]}"></span>`).join('');
+  $('#delta').innerHTML=i===cur?'é a paleta que já está na tela':`destaque <b style="color:${curPal['t-accent']}">${curPal['t-accent']}</b> → <b style="color:${P['t-accent']}">${P['t-accent']}</b>`;
+  $('#mb').style.cssText=`background:${P.bg};color:${P.dim}`;
+  $('#mb').innerHTML=`<span><b style="color:${P['t-accent']}">2</b> 3 4</span><span style="color:${P['t-accent']}">16:40</span><span><span style="color:${P['t-green']}">CPU</span> <span style="color:${P['t-yellow']}">RAM</span> <span style="color:${P['t-cyan']}">VOL</span></span>`;
+  const c=k=>`<span style="color:${P[k]}">`;
+  $('#term').style.cssText=`background:${P.bg};color:${P.fg}`;
+  $('#term').innerHTML=`${c('t-green')}lucas</span>@lowlow ${c('t-accent')}~/Projetos/lowlow</span> ${c('t-magenta')}(main)</span> ❯ ls\n${c('t-blue')}extras/  gui/</span>  README.md  ${c('t-green')}instalar.sh</span>\n❯ lw doctor\n${c('t-cyan')}[ OK ]</span> matugen   ${c('t-yellow')}[WARN]</span> cava\n${c('t-red')}[FAIL]</span> ytdl: não encontrado\n❯ <span style="background:${P.fg}"> </span>`}
+
+/* ---------- desktop (o wallpaper de verdade) ---------- */
+const desk=$('#desk'),dx=desk.getContext('2d'),over=$('#over'),vx=over.getContext('2d');
+let W,H;function size(){W=desk.width=over.width=innerWidth;H=desk.height=over.height=innerHeight;drawDesk()}
+function drawDesk(){L[cur].f(dx,W,H);const m=$('#mini');m.getContext('2d').drawImage(desk,0,0,m.width,m.height);$('#curname').textContent=L[cur].n}
+addEventListener('resize',size);
+
+/* ---------- traços: o que o drawing.py vai calcular uma vez e guardar em cache ---------- */
+const lum=(r,g,b)=>(r*.3+g*.59+b*.11)/255;
+function ink(r,g,b){const m=Math.max(r,g,b,1),k=Math.max(1,215/m);return [Math.min(255,r*k)|0,Math.min(255,g*k)|0,Math.min(255,b*k)|0]}
+function trace(e){
+  const ew=640,eh=Math.round(ew*H/W),sx=W/ew,sy=H/eh,E=mk(ew,eh),ex=E.getContext('2d',{willReadFrequently:true});e.f(ex,ew,eh);
+  const d=ex.getImageData(0,0,ew,eh).data,n=ew*eh,Lm=new Float32Array(n),Lb=new Float32Array(n),M=new Float32Array(n),Dq=new Uint8Array(n);
+  let lo=1,hi=0;for(let k=0;k<n;k++){const l=lum(d[k*4],d[k*4+1],d[k*4+2]);Lm[k]=l;if(l<lo)lo=l;if(l>hi)hi=l}
+  for(let k=0;k<n;k++)Lm[k]=Math.pow((Lm[k]-lo)/Math.max(.05,hi-lo),.55);
+  for(let y=1;y<eh-1;y++)for(let x=1;x<ew-1;x++){const k=y*ew+x;Lb[k]=(Lm[k]*4+Lm[k-1]+Lm[k+1]+Lm[k-ew]+Lm[k+ew])/8}
+  for(let y=2;y<eh-2;y++)for(let x=2;x<ew-2;x++){const k=y*ew+x,gx=Lb[k-ew+1]+2*Lb[k+1]+Lb[k+ew+1]-Lb[k-ew-1]-2*Lb[k-1]-Lb[k+ew-1],gy=Lb[k+ew-1]+2*Lb[k+ew]+Lb[k+ew+1]-Lb[k-ew-1]-2*Lb[k-ew]-Lb[k-ew+1];
+    M[k]=Math.hypot(gx,gy);let a=Math.atan2(gy,gx);if(a<0)a+=Math.PI;Dq[k]=Math.round(a/(Math.PI/4))%4}
+  const smp=[];for(let k=0;k<n;k+=7)smp.push(M[k]);smp.sort((u,v)=>u-v);
+  const strong=Math.max(.08,smp[Math.floor(smp.length*.88)]),weak=Math.max(.04,smp[Math.floor(smp.length*.68)]);
+  const NB=[[1,0],[1,1],[0,1],[-1,1]],ed=new Uint8Array(n);
+  for(let y=2;y<eh-2;y++)for(let x=2;x<ew-2;x++){const k=y*ew+x;if(M[k]<weak)continue;const [a,b]=NB[Dq[k]],o=b*ew+a;if(M[k]>=M[k+o]&&M[k]>=M[k-o])ed[k]=1}
+  const DIRS=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]],ORD=[0,1,7,2,6,3,5,4],paths=[];
+  const walk=(k,pts)=>{let x=k%ew,y=(k/ew)|0,last=0;for(;;){let f=-1;for(let s=0;s<8;s++){const di=(last+ORD[s])%8,[a,b]=DIRS[di],nk=(y+b)*ew+x+a;if(ed[nk]===1){f=di;ed[nk]=2;x+=a;y+=b;pts.push(x,y);last=di;break}}if(f<0)break}};
+  for(let k=0;k<n;k++){if(ed[k]!==1||M[k]<strong)continue;ed[k]=2;const a=[k%ew,(k/ew)|0];walk(k,a);const b=[];walk(k,b);const pts=[];for(let i=b.length-2;i>=0;i-=2)pts.push(b[i],b[i+1]);pts.push(...a);if(pts.length>=24)paths.push(pts)}
+  paths.sort((u,v)=>v.length-u.length);paths.length=Math.min(paths.length,2600);
+  const smooth=p=>{let q=p.slice();for(let r=0;r<3;r++){const t=q.slice();for(let j=2;j<q.length-2;j++)t[j]=(q[j-2]+2*q[j]+q[j+2])/4;q=t}const o=[];for(let j=0;j<q.length;j+=4)o.push(q[j],q[j+1]);if((q.length-2)%4)o.push(q[q.length-2],q[q.length-1]);return o};
+  const lw=Math.max(1.1,W/1250),big=W*.22;
+  const strokes=paths.map(raw=>{const p=smooth(raw),sp=[],cum=[0];let len=0;for(let j=0;j<p.length;j+=2){sp.push(p[j]*sx,p[j+1]*sy);if(j){len+=Math.hypot(sp[j]-sp[j-2],sp[j+1]-sp[j-1]);cum.push(len)}}
+    const ch=Math.hypot(sp[sp.length-2]-sp[0],sp[sp.length-1]-sp[1]);if(len<big*.35&&len/Math.max(1,ch)>2.1)return null;
+    const m=(p.length>>2)<<1,o=(Math.round(p[m+1])*ew+Math.round(p[m]))*4,c=ink(d[o],d[o+1],d[o+2]);
+    /* rascunho: o mesmo traço com um tremor leve (de onde veio o esboço) */
+    const jit=sp.map((v,j)=>v+(R(j*3.7+len)-.5)*lw*3.2);
+    return {sp,jit,cum,len,w:lw*(.7+Math.min(1,len/big)*1.2),col:`rgb(${c})`}}).filter(Boolean);
+  const PENS=8,pens=Array.from({length:PENS},()=>({list:[],total:0})),pool=Array.from({length:PENS},()=>[]);strokes.forEach((s,i)=>pool[i%PENS].push(s));
+  pool.forEach((rest,pi)=>{const pen=pens[pi];if(!rest.length)return;let c0=rest.shift();pen.list.push(c0);
+    while(rest.length){const ex0=c0.sp[c0.sp.length-2],ey0=c0.sp[c0.sp.length-1];let bi=0,bd=1e18,rev=false;
+      for(let i=0;i<rest.length;i++){const s=rest[i],a=(s.sp[0]-ex0)**2+(s.sp[1]-ey0)**2,b=(s.sp[s.sp.length-2]-ex0)**2+(s.sp[s.sp.length-1]-ey0)**2,bo=1+(1-Math.min(1,s.len/big))*2;if(a*bo<bd){bd=a*bo;bi=i;rev=false}if(b*bo<bd){bd=b*bo;bi=i;rev=true}}
+      c0=rest.splice(bi,1)[0];if(rev){const flip=a=>{const r=[];for(let j=a.length-2;j>=0;j-=2)r.push(a[j],a[j+1]);return r};c0.sp=flip(c0.sp);c0.jit=flip(c0.jit);c0.cum=c0.cum.map(v=>c0.len-v).reverse()}pen.list.push(c0)}
+    pen.total=pen.list.reduce((a,s)=>a+s.len,0)});
+  const hatch=[],st=9;
+  for(let y=st;y<eh-st;y+=st)for(let x0=st;x0<ew-st;x0+=st){const jx=Math.round((R(x0*3+y)-.5)*st),jy=Math.round((R(x0+y*5)-.5)*st),k=(y+jy)*ew+x0+jx,v=Lm[k],o=k*4;if(v>.4||v<.07||R(k+9)<.35)continue;
+    const c=ink(d[o],d[o+1],d[o+2]),col=`rgba(${c},${.1+(.4-v)*.45})`,hl=st*(.7+R(k+2)*.6),a=-Math.PI/4+(R(k+5)-.5)*.35;hatch.push({x:(x0+jx)*sx,y:(y+jy)*sy,a,l:hl*sx,col,o:x0+y+R(k+3)*40});
+    if(v<.16&&R(k+11)<.5)hatch.push({x:(x0+jx)*sx,y:(y+jy)*sy,a:a+Math.PI/2,l:hl*sx*.7,col,o:x0+y+50+R(k+4)*40})}
+  hatch.sort((u,v)=>u.o-v.o);
+  /* cor em etapas: a imagem reduzida a 6 cores (k-means pequeno), ampliada suave */
+  const fw=240,fh=Math.round(fw*H/W),F=mk(fw,fh),fx=F.getContext('2d',{willReadFrequently:true});e.f(fx,fw,fh);const fd=fx.getImageData(0,0,fw,fh);
+  let cen=[];for(let i=0;i<6;i++){const o=Math.floor(R(i*17+3)*fw*fh)*4;cen.push([fd.data[o],fd.data[o+1],fd.data[o+2]])}
+  for(let it=0;it<6;it++){const acc=cen.map(()=>[0,0,0,0]);for(let o=0;o<fd.data.length;o+=16){let bi=0,bd=1e9;cen.forEach((c,i)=>{const dd=(c[0]-fd.data[o])**2+(c[1]-fd.data[o+1])**2+(c[2]-fd.data[o+2])**2;if(dd<bd){bd=dd;bi=i}});const a=acc[bi];a[0]+=fd.data[o];a[1]+=fd.data[o+1];a[2]+=fd.data[o+2];a[3]++}
+    cen=cen.map((c,i)=>acc[i][3]?[acc[i][0]/acc[i][3],acc[i][1]/acc[i][3],acc[i][2]/acc[i][3]]:c)}
+  for(let o=0;o<fd.data.length;o+=4){let bi=0,bd=1e9;cen.forEach((c,i)=>{const dd=(c[0]-fd.data[o])**2+(c[1]-fd.data[o+1])**2+(c[2]-fd.data[o+2])**2;if(dd<bd){bd=dd;bi=i}});fd.data[o]=cen[bi][0];fd.data[o+1]=cen[bi][1];fd.data[o+2]=cen[bi][2]}
+  fx.putImageData(fd,0,0);
+  return {pens,hatch,flat:F}}
+
+/* ---------- a camada do desenho (o novo gui/reveal) ---------- */
+const MK=mk(96,54),mkx=MK.getContext('2d'),RG=mk(96,54),rgx=RG.getContext('2d'),TB=mk(),tbx=TB.getContext('2d'),SK=mk(),skx=SK.getContext('2d'),IK=mk(),ikx=IK.getContext('2d'),GR=mk(),GL=mk(),GL2=mk();
+function mask(w,seed){const im=mkx.createImageData(96,54),d=im.data,rim=rgx.createImageData(96,54),rd=rim.data;
+  for(let j=0;j<54;j++)for(let i=0;i<96;i++){const nz=.5+.22*Math.sin(i*.21+j*.13+seed)+.15*Math.sin(i*.07-j*.19+1.3+seed*2)+.08*R(i*7+j*3+seed),dc=Math.hypot(i/96-.5,(j/54-.5)*.56)*1.3,v=nz*.55+dc*.45,e=w*1.25-v,o=(j*96+i)*4;
+    d[o+3]=clamp(e*3.5)*255;rd[o+3]=clamp(1-Math.abs(e-.06)*12)*255*(1-w)}
+  mkx.putImageData(im,0,0);rgx.putImageData(rim,0,0)}
+function wash(src,w,seed,rim){if(w<=0)return;mask(w,seed);TB.width=W;TB.height=H;tbx.imageSmoothingEnabled=true;tbx.drawImage(src,0,0,W,H);tbx.globalCompositeOperation='destination-in';tbx.drawImage(MK,0,0,W,H);tbx.globalCompositeOperation='source-over';vx.drawImage(TB,0,0);
+  if(rim){TB.width=W;TB.height=H;tbx.fillStyle='rgba(10,6,4,.55)';tbx.fillRect(0,0,W,H);tbx.globalCompositeOperation='destination-in';tbx.drawImage(RG,0,0,W,H);tbx.globalCompositeOperation='source-over';vx.drawImage(TB,0,0)}}
+/* desenha os traços até `amount` do comprimento de cada caneta; com pressão, cada pedaço tem a sua espessura */
+function strokesTo(c,pens,amount,useJit,press,colOf,tips){
+  c.lineCap='round';
+  for(const pen of pens){let budget=amount*pen.total;
+    for(const s of pen.list){if(budget<=0)break;const P=useJit?s.jit:s.sp,upto=Math.min(s.len,budget);budget-=s.len;c.strokeStyle=colOf(s);
+      if(!press){c.lineWidth=s.w*.45;c.beginPath();c.moveTo(P[0],P[1]);for(let i=2;i<P.length;i+=2){if(s.cum[i/2]>upto){const f=(upto-s.cum[i/2-1])/Math.max(.01,s.cum[i/2]-s.cum[i/2-1]);c.lineTo(P[i-2]+(P[i]-P[i-2])*f,P[i-1]+(P[i+1]-P[i-1])*f);break}c.lineTo(P[i],P[i+1])}c.stroke();continue}
+      for(let i=2;i<P.length;i+=2){const a=s.cum[i/2-1],b=s.cum[i/2];if(a>=upto)break;const f=Math.min(1,(upto-a)/Math.max(.01,b-a)),u=(a+b)/2/s.len;
+        c.lineWidth=s.w*(.3+.95*Math.sin(Math.PI*Math.min(1,u)));c.beginPath();c.moveTo(P[i-2],P[i-1]);const x2=P[i-2]+(P[i]-P[i-2])*f,y2=P[i-1]+(P[i+1]-P[i-1])*f;c.lineTo(x2,y2);c.stroke();
+        if(f<1&&tips)tips.push([x2,y2])}}}}
+function grain(){if(GR.width===W>>1&&GR.height===H>>1)return;GR.width=W>>1;GR.height=H>>1;const g=GR.getContext('2d'),im=g.createImageData(GR.width,GR.height),d=im.data;for(let i=0;i<d.length;i+=4){const v=Math.random()*255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=14}g.putImageData(im,0,0)}
+function overlay(p){
+  const tr=trans.tr,zs=1+.035*(1-sstep(p));vx.setTransform(zs,0,0,zs,W/2*(1-zs),H/2*(1-zs));grain();
+  vx.fillStyle='#0d0c0b';vx.fillRect(0,0,W,H);vx.drawImage(GR,0,0,W,H);
+  /* 4 e 5 · cor chapada (com borda de aquarela) e depois a real */
+  wash(tr.flat,sstep((p-.42)/.3),0,true);
+  wash(trans.full,sstep((p-.62)/.28),3.1,false);
+  /* 1 · rascunho */
+  SK.width=W;SK.height=H;strokesTo(skx,tr.pens,sstep((p-.02)/.32),true,false,()=>'rgba(236,228,214,.75)');
+  vx.globalAlpha=.8*(1-sstep((p-.42)/.2));vx.drawImage(SK,0,0);vx.globalAlpha=1;
+  /* 3 · hachura e 2 · tinta com pressão */
+  IK.width=W;IK.height=H;ikx.lineCap='round';const nh=Math.floor(sstep((p-.3)/.28)*tr.hatch.length);ikx.lineWidth=Math.max(.8,W/1900);
+  for(let i=0;i<nh;i++){const h=tr.hatch[i],c=Math.cos(h.a)*h.l/2,s=Math.sin(h.a)*h.l/2;ikx.strokeStyle=h.col;ikx.beginPath();ikx.moveTo(h.x-c,h.y-s);ikx.lineTo(h.x+c,h.y+s);ikx.stroke()}
+  const tips=[],dq=sstep((p-.12)/.46);strokesTo(ikx,tr.pens,dq,false,true,s=>s.col,tips);
+  if(dq<1)for(const [a,b] of tips){ikx.fillStyle='#fff';ikx.beginPath();ikx.arc(a,b,Math.max(1.6,W/700),0,TAU);ikx.fill()}
+  const la=p>.8?1-sstep((p-.8)/.17):1;vx.globalAlpha=la;vx.drawImage(IK,0,0);
+  GL.width=W>>2;GL.height=H>>2;GL2.width=W>>3;GL2.height=H>>3;GL.getContext('2d').drawImage(IK,0,0,GL.width,GL.height);GL2.getContext('2d').drawImage(GL,0,0,GL2.width,GL2.height);
+  vx.save();vx.globalCompositeOperation='lighter';vx.globalAlpha=la*.45;vx.drawImage(GL,0,0,W,H);vx.globalAlpha=la*.35;vx.drawImage(GL2,0,0,W,H);vx.restore();
+  const vg=vx.createRadialGradient(W/2,H/2,H*.35,W/2,H/2,Math.hypot(W,H)*.6);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,`rgba(0,0,0,${.45*(1-sstep((p-.6)/.4))})`);vx.fillStyle=vg;vx.fillRect(0,0,W,H);
+  vx.globalAlpha=1;vx.setTransform(1,0,0,1,0,0)}
+
+/* ---------- aplicar: cobre, troca por baixo, gera a paleta, desenha e sai ---------- */
+function apply(i){if(trans||i==null)return;if(i===cur){say('[ -- ] '+L[i].n+' já está na tela');return}
+  const e=L[i],P=pal(e);prev=cur;
+  if(!animOn){cur=i;curPal=P;setTheme(P);drawDesk();renderGrid();renderPanel();say('[ OK ] '+e.n+' aplicado · u desfaz','var(--ok)');return}
+  const t0=performance.now();const tr=trace(e),full=mk(W,H);e.f(full.getContext('2d'),W,H);
+  say(`[ .. ] desenhando ${e.n} · traços em ${Math.round(performance.now()-t0)} ms`,'var(--yel)');
+  trans={i,tr,full,P,start:performance.now()/1000,swapped:false};over.style.display='block';over.style.opacity=0;
+  requestAnimationFrame(step)}
+function step(ms){if(!trans)return;const t=ms/1000-trans.start,p=Math.min(1,t/5);
+  /* cobre em 300 ms; com a tela coberta, o wallpaper e a paleta mudam por baixo (o LW já fica nas cores novas) */
+  over.style.opacity=Math.min(1,t/.3);
+  if(t>.3&&!trans.swapped){trans.swapped=true;cur=trans.i;curPal=trans.P;setTheme(trans.P);drawDesk();renderGrid();renderPanel()}
+  overlay(p);
+  if(p<1){requestAnimationFrame(step);return}
+  /* a imagem da camada é a mesma do desktop por baixo: sumir é invisível */
+  let k=0;const out=()=>{k+=.06;over.style.opacity=Math.max(0,1-k);if(k<1)requestAnimationFrame(out);else{over.style.display='none';say('[ OK ] '+L[cur].n+' aplicado · u desfaz','var(--ok)');trans=null}};requestAnimationFrame(out)}
+
+/* ---------- espiar (segurar espaço) ---------- */
+let peeking=false;
+function peekOn(){const o=shown[sel];if(!o||trans||quickOn||peeking)return;peeking=true;const e=o.e;e.f(dx,W,H);setTheme(cand||pal(e));
+  $('#win').classList.add('ghost');$('#peekn').textContent=e.n;$('#peekl').classList.add('on')}
+function peekOff(){if(!peeking)return;peeking=false;drawDesk();setTheme(curPal);$('#win').classList.remove('ghost');$('#peekl').classList.remove('on')}
+
+/* ---------- troca rápida por cor dominante ---------- */
+const GROUPS=[['vermelho',345,15,'#e8524a'],['laranja',15,45,'#e8924a'],['amarelo',45,70,'#e8cf4a'],['verde',70,160,'#6cc24a'],['ciano',160,200,'#4ac8d0'],['azul',200,255,'#4a7fe8'],['roxo',255,290,'#9a5ae8'],['rosa',290,345,'#e85aa8'],['neutro',0,0,'#9a9a9a']];
+const groupOf=e=>{if(!e._pal)e._pal=pal(e);const P=e._pal;if(P.gray)return 8;const h=P.hue;return GROUPS.findIndex(([,a,b],i)=>i<8&&(a>b?h>=a||h<b:h>=a&&h<b))};
+let quickOn=false,qg=0,qi=0,qlist=[];
+function openQuick(){if(trans)return;peekOff();quickOn=true;qg=groupOf(L[cur]);fillQuick(L[cur]);$('#win').classList.add('away');$('#quick').classList.add('on')}
+function closeQuick(keep){quickOn=false;$('#quick').classList.remove('on');$('#win').classList.remove('away');if(!keep)drawDesk()}
+function fillQuick(prefer){const groups=GROUPS.map((g,i)=>({g,i,items:L.filter(e=>groupOf(e)===i)})).filter(o=>o.items.length);
+  if(!groups.some(o=>o.i===qg))qg=groups[0].i;
+  $('#hues').innerHTML=groups.map(o=>`<button class="hue${o.i===qg?' on':''}" data-g="${o.i}" style="--hc:${o.g[3]}"><i style="background:${o.g[3]}"></i>${o.g[0]} <em>${o.items.length}</em></button>`).join('');
+  qlist=groups.find(o=>o.i===qg).items;qi=Math.max(0,qlist.indexOf(prefer));const hc=GROUPS[qg][3];$('#strip').style.setProperty('--hc',hc);
+  $('#strip').innerHTML=qlist.map((e,i)=>`<button class="qc${i===qi?' on':''}" data-q="${i}"><canvas width="192" height="120"></canvas><span class="dot" style="background:${e._pal['t-accent']}"></span>${e.n}</button>`).join('');
+  document.querySelectorAll('.qc canvas').forEach((cv,i)=>qlist[i].f(cv.getContext('2d'),cv.width,cv.height));qShow('auto')}
+/* a imagem aparece na tela enquanto anda; as cores só no ⏎ */
+function qShow(b){document.querySelectorAll('.qc').forEach((c,i)=>c.classList.toggle('on',i===qi));document.querySelector('.qc.on')?.scrollIntoView({inline:'center',block:'nearest',behavior:b||'smooth'});qlist[qi].f(dx,W,H)}
+function qMove(d){qi=(qi+d+qlist.length)%qlist.length;qShow()}
+function qGroup(d){const gs=GROUPS.map((g,i)=>i).filter(i=>L.some(e=>groupOf(e)===i));const k=gs.indexOf(qg);qg=gs[(k+d+gs.length)%gs.length];fillQuick(null)}
+function qOk(){const e=qlist[qi],i=L.indexOf(e);closeQuick(true);drawDesk();apply(i)}
+$('#hues').addEventListener('click',ev=>{const b=ev.target.closest('.hue');if(b){qg=+b.dataset.g;fillQuick(null)}});
+$('#strip').addEventListener('click',ev=>{const b=ev.target.closest('.qc');if(b){qi=+b.dataset.q;qShow()}});
+$('#strip').addEventListener('dblclick',ev=>{if(ev.target.closest('.qc'))qOk()});
+$('#qbtn').onclick=openQuick;
+
+/* ---------- eventos ---------- */
+$('#grid').addEventListener('click',ev=>{const b=ev.target.closest('.tile');if(b)moveSel(+b.dataset.k)});
+$('#grid').addEventListener('dblclick',ev=>{const b=ev.target.closest('.tile');if(b)apply(shown[+b.dataset.k].i)});
+$('#apply').onclick=()=>shown[sel]&&apply(shown[sel].i);
+$('#undo').onclick=()=>prev!=null?apply(prev):say('[ -- ] nada para desfazer');
+$('#anim').onclick=()=>{animOn=true;$('#anim').classList.add('on');$('#animoff').classList.remove('on')};
+$('#animoff').onclick=()=>{animOn=false;$('#animoff').classList.add('on');$('#anim').classList.remove('on')};
+$('#q').addEventListener('input',ev=>{search=ev.target.value;sel=0;renderGrid();renderPanel()});
+$('#q').addEventListener('keydown',ev=>{if(ev.key==='Escape'||ev.key==='Enter'){ev.target.blur();ev.stopPropagation()}});
+function addFiles(list){const a=[...list].filter(f=>f.type.startsWith('image/'));let left=a.length;a.forEach(file=>{const img=new Image();img.onload=()=>{
+  L.push({n:file.name.replace(/\.[^.]+$/,'').slice(0,20),res:img.width+'x'+img.height,f(c,w,h){cover(c,w,h,img,img.width,img.height)}});
+  if(--left===0){search='';$('#q').value='';renderGrid();moveSel(shown.length-1)}};img.src=URL.createObjectURL(file)})}
+$('#file').onchange=e=>addFiles(e.target.files);
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();addFiles(e.dataTransfer.files)});
+document.addEventListener('keyup',ev=>{if(ev.key===' ')peekOff()});
+document.addEventListener('keydown',ev=>{if(document.activeElement===$('#q')||trans)return;
+  if(quickOn){const k=ev.key;if(k==='ArrowLeft'||k==='h')qMove(-1);else if(k==='ArrowRight'||k==='l')qMove(1);else if(k==='ArrowUp'||k==='k')qGroup(-1);else if(k==='ArrowDown'||k==='j')qGroup(1);else if(k==='Enter')qOk();else if(k==='Escape'||k==='Tab')closeQuick();else return;ev.preventDefault();return}
+  if(ev.key===' '){ev.preventDefault();if(!ev.repeat)peekOn();return}
+  if(ev.key==='Tab'){ev.preventDefault();openQuick();return}
+  const k=ev.key,c=getComputedStyle($('#grid')).gridTemplateColumns.split(' ').length;
+  switch(k){case 'ArrowLeft':moveSel(sel-1);break;case 'ArrowRight':moveSel(sel+1);break;case 'ArrowUp':moveSel(sel-c);break;case 'ArrowDown':moveSel(sel+c);break;
+    case 'Enter':shown[sel]&&apply(shown[sel].i);break;case 'u':$('#undo').onclick();break;case '/':$('#q').focus();break;case 'o':$('#file').click();break;default:return}ev.preventDefault()});
+setInterval(()=>{const d=new Date();$('#clock').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')},10000);
+
+curPal=pal(L[cur]);setTheme(curPal);size();renderGrid();renderPanel();
+}
+</script>
+</body>
+</html>
