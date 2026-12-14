@@ -1090,22 +1090,6 @@ local function trim_tail(lines)
 	return out
 end
 
--- Exemplos ao lado do código: a.cpp -> a1.in/a1.out, a2.in/a2.out... em ordem numérica.
-local function find_tests(file)
-	local dir, name = vim.fn.fnamemodify(file, ":h"), vim.fn.fnamemodify(file, ":t:r")
-	local tests = {}
-	for entry, kind in vim.fs.dir(dir) do
-		local n = kind ~= "directory" and entry:sub(1, #name) == name and entry:sub(#name + 1):match("^(%d+)%.in$")
-		if n then
-			local base = dir .. "/" .. name .. n
-			local out = vim.fn.filereadable(base .. ".out") == 1 and vim.fn.readfile(base .. ".out") or nil
-			table.insert(tests, { n = tonumber(n), label = name .. n, input = vim.fn.readfile(base .. ".in"), output = out })
-		end
-	end
-	table.sort(tests, function(a, b) return a.n < b.n end)
-	return tests
-end
-
 -- Caixas de entrada (Alt+I) e de saída esperada (Alt+O): vários casos separados
 -- por uma linha só com --- (três ou mais traços). Linhas em branco nas pontas são ignoradas.
 local function split_cases(lines)
@@ -1621,8 +1605,8 @@ local function run_file(mode)
 		if #info.sources > 1 then vim.cmd("silent! wall") end
 		file = info.target
 	end
-	-- Prioridade: caixas (entrada com --- ou saída esperada preenchida), depois
-	-- exemplos a1.in/a1.out da pasta; sem nada disso, uma execução comum.
+	-- Casos só das caixas (entrada com --- ou saída esperada preenchida); sem isso,
+	-- uma execução comum. Arquivos a1.in/a1.out da pasta não são usados.
 	local ins, outs = split_cases(box_lines(input_path(file))), split_cases(box_lines(expected_path(file)))
 	local tests, mismatch = {}, nil
 	if #outs > 0 or #ins > 1 then
@@ -1632,8 +1616,6 @@ local function run_file(mode)
 		if #outs > 0 and #ins ~= #outs then
 			mismatch = string.format("[ !! ] entrada tem %d casos e saída esperada tem %d", #ins, #outs)
 		end
-	else
-		tests = find_tests(file)
 	end
 	if mode == "mem" then
 		-- Memória: uma execução só, com o primeiro caso da caixa de entrada.
@@ -1923,8 +1905,8 @@ map({ "n", "i", "x" }, "<C-t>", external_terminal, { desc = "Terminal externo em
 -- 10b. Ferramentas de C/C++ e Assembly
 -- -----------------------------------------------------------------------------
 -- :Alterna (Alt+H) troca .c <-> .h; :Prototipos atualiza o .h pelas funções do .c;
--- :Asm mostra o Assembly que o gcc gera; :Memoria roda no valgrind; :Caso salva as
--- caixas como a1.in/a1.out; arquivo novo já abre com um modelo.
+-- :Asm mostra o Assembly que o gcc gera; :Memoria roda no valgrind; arquivo novo
+-- já abre com um modelo.
 
 local function readable(path) return vim.fn.filereadable(path) == 1 or find_buf(path) ~= -1 end
 
@@ -2250,32 +2232,9 @@ vim.api.nvim_create_autocmd("BufWritePost", {
 	end,
 })
 
--- ---- :Memoria e :Caso ----------------------------------------------------------
+-- ---- :Memoria ------------------------------------------------------------------
 vim.api.nvim_create_user_command("Memoria", function() run_file("mem") end,
 	{ desc = "Roda no valgrind: vazamentos e acessos errados de memória" })
-
--- Salva a entrada e a saída esperada atuais como a1.in/a1.out, a2... (nunca sobrescreve).
-vim.api.nvim_create_user_command("Caso", function()
-	local file = code_file()
-	if not file then return end
-	local ins, outs = split_cases(box_lines(input_path(file))), split_cases(box_lines(expected_path(file)))
-	if #ins == 0 and #outs == 0 then
-		return vim.notify("Caso: as caixas estão vazias (Alt+I entrada, Alt+O saída esperada)", vim.log.levels.WARN)
-	end
-	local dir, name = vim.fn.fnamemodify(file, ":h"), vim.fn.fnamemodify(file, ":t:r")
-	local n, saved = 0, {}
-	for i = 1, math.max(#ins, #outs) do
-		repeat
-			n = n + 1
-		until vim.fn.filereadable(dir .. "/" .. name .. n .. ".in") == 0 and vim.fn.filereadable(dir .. "/" .. name .. n .. ".out") == 0
-		local base = dir .. "/" .. name .. n
-		vim.fn.writefile(ins[i] or {}, base .. ".in")
-		if outs[i] then vim.fn.writefile(outs[i], base .. ".out") end
-		table.insert(saved, name .. n)
-	end
-	vim.notify("Caso: salvos " .. table.concat(saved, ", ") .. " (.in/.out) ao lado de " .. vim.fn.fnamemodify(file, ":t") ..
-		"\nCom as caixas vazias, o Ctrl+R passa a usar esses arquivos.")
-end, { desc = "Salva as caixas como a1.in/a1.out" })
 
 -- ---- Modelos para arquivo novo -----------------------------------------------
 -- Só para arquivo que ainda não existe. Fica "sem mudanças": se nada for digitado,
@@ -2558,7 +2517,6 @@ map("n", "<leader>a", function()
 	if asmv.win and vim.api.nvim_win_is_valid(asmv.win) then asm_close() else asm_open() end
 end, { desc = "Ver o Assembly gerado (:Asm)" })
 map("n", "<leader>v", function() run_file("mem") end, { desc = "Procurar erros de memória (:Memoria)" })
-map("n", "<leader>n", "<Cmd>Caso<CR>", { desc = "Salvar as caixas como a1.in/a1.out (:Caso)" })
 map("n", "<leader>z", fold("zM"), { desc = "Encolher todos os blocos" })
 map("n", "<leader>Z", fold("zR"), { desc = "Abrir todos os blocos" })
 

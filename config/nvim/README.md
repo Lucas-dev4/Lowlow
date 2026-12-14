@@ -40,13 +40,12 @@ Para trabalhos com vários arquivos (`main.c` + `b.c` + `b.h`):
 - **`:Prototipos`** (`Espaço`, `p`): lê as funções do `.c` pelo treesitter e deixa o `.h` igual: corrige declaração com assinatura diferente, acrescenta as que faltam antes do `#endif` e deixa de fora as `static` e o `main`. Nunca apaga: uma declaração do `.h` sem função no `.c` só é avisada (pode estar em outro arquivo). Volta com `Ctrl+Z` no `.h`. Só C.
 - **`:Asm`** (`Espaço`, `a`): abre à direita o Assembly que o gcc gera para o arquivo, em sintaxe Intel (a do NASM), sem as diretivas internas. As instruções da linha do cursor ficam destacadas e o asm se atualiza ao salvar. `:Asm` usa `-O0`; `:Asm 2` usa `-O2`, para comparar. `q` fecha.
 - **`:Memoria`** (`Espaço`, `v`): compila sem otimização e roda uma vez com a caixa de entrada, procurando vazamento de `malloc`, acesso fora do vetor, uso depois do `free` e `free` duplo, com o arquivo e a linha de cada erro. Usa o valgrind quando ele funciona; no CachyOS ele não inicia (o glibc vem sem os símbolos que ele exige), e o `:Memoria` usa o sanitizer de endereço do gcc, que acha os mesmos erros.
-- **`:Caso`** (`Espaço`, `n`): salva a entrada e a saída esperada das caixas como os próximos `a1.in`/`a1.out`, `a2.in`/`a2.out`… livres ao lado do arquivo (cada caso separado por `---` vira um par). Nunca sobrescreve.
 
 **Exemplo:** mudei os parâmetros de `inserir` no `b.c`: `Espaço`, `p` corrige o `b.h`; `Ctrl+R` compila `main.c` + `b.c`; deu erro no `b.h`: `Alt+E` abre a lista e `Enter` me leva até a linha.
 
 ### ENTRADA e SAÍDA
 
-Arquivos que o `Ctrl+R` sabe rodar (C, C++, NASM, ARM, Python, Lua, shell) abrem com uma coluna à direita: a entrada do programa em cima e a saída embaixo. Não é um terminal: o que o programa lê vem da caixa de entrada, que fica guardada por arquivo. Com vários casos separados por uma linha `---` e a saída esperada preenchida (`Alt+O`), o `Ctrl+R` confere caso por caso e mostra a diferença. Arquivos `a1.in`/`a1.out` ao lado de `a.cpp` também viram casos.
+Arquivos que o `Ctrl+R` sabe rodar (C, C++, NASM, ARM, Python, Lua, shell) abrem com uma coluna à direita: a entrada do programa em cima e a saída embaixo. Não é um terminal: o que o programa lê vem da caixa de entrada, que fica guardada por arquivo. Com vários casos separados por uma linha `---` e a saída esperada preenchida (`Alt+O`), o `Ctrl+R` confere caso por caso e mostra a diferença. Os casos são só os das caixas: arquivos como `a1.in`/`a1.out` na pasta não são usados.
 
 **Exemplo:** quero testar um exercício com dois exemplos: abro `a.cpp`, escrevo `3 4`, uma linha `---` e `10 20` na entrada; `Alt+O`, escrevo `7`, `---`, `30`; `Ctrl+R`. A saída mostra `caso 1: OK` e `caso 2: OK`.
 
@@ -71,7 +70,7 @@ pio project init -b esp32dev -O framework=arduino -O monitor_speed=115200
 | Tecla | Onde | Faz |
 |---|---|---|
 | `F1` | qualquer modo | mapa de atalhos |
-| `Espaço` | modo normal | menu: `s` salvar, `q` sair, `o` organizar, `r` rodar, `b` compilar para a placa, `m` serial da placa, `i` entrada, `e` saída esperada, `1` `2` `3` código/entrada/saída, `t` terminal, `c` cores, `u` atualizar plugins, `h` .c/.h, `p` protótipos, `a` asm, `v` memória, `n` salvar caso, `z`/`Z` encolher/abrir tudo, `?` todos os atalhos |
+| `Espaço` | modo normal | menu: `s` salvar, `q` sair, `o` organizar, `r` rodar, `b` compilar para a placa, `m` serial da placa, `i` entrada, `e` saída esperada, `1` `2` `3` código/entrada/saída, `t` terminal, `c` cores, `u` atualizar plugins, `h` .c/.h, `p` protótipos, `a` asm, `v` memória, `z`/`Z` encolher/abrir tudo, `?` todos os atalhos |
 | `Ctrl+S` / `Ctrl+Q` | qualquer modo | salva / sai (pergunta se algo não foi salvo) |
 | `Ctrl+Z` / `Ctrl+Y` | qualquer modo | desfaz / refaz |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | qualquer modo | copia / recorta (sem seleção, a linha inteira) / cola, pelo clipboard do sistema |
@@ -113,7 +112,7 @@ Dentro do Neovim:
 
 - `:Org` organiza os espaços do arquivo inteiro; `:'<,'>Org`, só da seleção.
 - `:RiceTheme` recarrega as cores do wallpaper.
-- `:Alterna`, `:Prototipos`, `:Asm [nível]`, `:Memoria` e `:Caso`: veja FERRAMENTAS DE C.
+- `:Alterna`, `:Prototipos`, `:Asm [nível]`, e `:Memoria`: veja FERRAMENTAS DE C.
 - `:LwUpdate` procura atualizações dos plugins e mostra o que muda; `:w` confirma, `:q` desiste. O nome antigo, `:RiceUpdate`, ainda funciona e avisa do novo.
 
 ## Dependências
@@ -167,8 +166,6 @@ nvim --headless -c 'lua vim.pack.update(nil, { target = "lockfile", force = true
 **`referência não definida` para uma função do `b.c` no `Ctrl+R`.** O `b.c` só entra se algum arquivo do programa tiver `#include "b.h"`, e o `b.h` e o `b.c` precisam ter o mesmo nome e estar juntos (`src/b.h` traz o `src/b.c`). Ponha o `#include` ou compile no terminal (`gcc -std=c23 main.c b.c -o prog`).
 
 **`nenhum arquivo com main usa este`.** O arquivo aberto não tem `main`, e nenhum arquivo da pasta com `main` inclui o `.h` dele. Ponha o `#include "b.h"` no arquivo com `main`, ou abra esse arquivo e aperte `Ctrl+R` lá.
-
-**O `Ctrl+R` compara com uma saída esperada que eu não escrevi.** Com as caixas vazias, ele usa os exemplos `nome1.in`/`nome1.out`, `nome2.in`/`nome2.out`… ao lado do arquivo (o `:Caso` cria esses). Para mudar, edite esses arquivos; para não usar, apague-os. Caixas preenchidas (`Alt+I`/`Alt+O`) têm prioridade sobre eles.
 
 **O `Ctrl+Shift+[` não encolhe.** O teclado ABNT2 não tem o `[` no mesmo lugar, e alguns terminais não mandam a tecla. Use `Alt+[` / `Alt+]`, ou clique no `▾`.
 
