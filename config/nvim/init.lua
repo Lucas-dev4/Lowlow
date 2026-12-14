@@ -907,8 +907,9 @@ local function valgrind_ok()
 	return valgrind_works
 end
 
--- Projetos com vários arquivos (main.c + b.c): o programa é o arquivo da pasta que
--- tem main, mais os arquivos da pasta com a mesma extensão que não têm main.
+-- Projetos com vários arquivos (main.c + b.c): o programa é o arquivo com main mais
+-- os fontes que ele usa de verdade: #include "b.h" traz o b.c da mesma pasta (e o que
+-- o b.c e o b.h incluem, em cadeia). Exercícios soltos na mesma pasta ficam de fora.
 local SOURCE_EXT = { c = { c = true }, cpp = { cpp = true, cc = true, cxx = true } }
 
 local function defines_main(path)
@@ -921,34 +922,58 @@ local function tails(files)
 	return table.concat(vim.tbl_map(function(f) return vim.fn.fnamemodify(f, ":t") end, files), ", ")
 end
 
--- O arquivo com main, os fontes a compilar e os arquivos com outro main deixados
--- de fora; ou nil e um motivo.
+-- O arquivo com main e os fontes ligados a ele pelos #include "...".
+local function linked_sources(main, exts)
+	local list, seen, headers, queue = { main }, { [main] = true }, {}, { main }
+	while #queue > 0 do
+		local f = table.remove(queue, 1)
+		local text = table.concat(box_lines(f), "\n")
+		for inc in text:gmatch('#%s*include%s*"([^"]+)"') do
+			local h = vim.fs.normalize(vim.fn.fnamemodify(f, ":h") .. "/" .. inc)
+			if not headers[h] and vim.fn.filereadable(h) == 1 then
+				headers[h] = true
+				table.insert(queue, h)
+				local root = h:match("^(.*)%.[^./]+$")
+				for ext in pairs(exts) do
+					local src = root and (root .. "." .. ext)
+					if src and not seen[src] and vim.fn.filereadable(src) == 1 then
+						seen[src] = true
+						table.insert(list, src)
+						table.insert(queue, src)
+					end
+				end
+			end
+		end
+	end
+	return list
+end
+
+-- O arquivo com main e os fontes a compilar; ou nil e um motivo.
 local function c_sources(file, ft)
-	local dir, exts, all = vim.fn.fnamemodify(file, ":h"), SOURCE_EXT[ft], {}
+	local exts = SOURCE_EXT[ft]
+	if defines_main(file) then return file, linked_sources(file, exts), {} end
+	-- Sem main (ex.: b.c): roda o arquivo da pasta com main que usa este.
+	local dir, users, mains = vim.fn.fnamemodify(file, ":h"), {}, 0
 	for entry, kind in vim.fs.dir(dir) do
 		local ext = entry:match("%.([^.]+)$")
-		if kind == "file" and ext and exts[ext] then table.insert(all, dir .. "/" .. entry) end
+		local path = dir .. "/" .. entry
+		if kind == "file" and ext and exts[ext] and path ~= file and defines_main(path) then
+			mains = mains + 1
+			local sources = linked_sources(path, exts)
+			if vim.tbl_contains(sources, file) then table.insert(users, { path, sources }) end
+		end
 	end
-	table.sort(all)
-	if #all <= 1 then return file, { file }, {} end
-	local mains, others = {}, {}
-	for _, f in ipairs(all) do
-		table.insert(defines_main(f) and mains or others, f)
+	if #users == 1 then return users[1][1], users[1][2], {} end
+	if #users > 1 then
+		table.sort(users, function(a, b) return a[1] < b[1] end)
+		return nil, "mais de um arquivo com main usa este (" ..
+			tails(vim.tbl_map(function(u) return u[1] end, users)) .. "): abra o que quer rodar e aperte Ctrl+R"
 	end
-	local target
-	if vim.tbl_contains(mains, file) then
-		target = file
-	elseif #mains == 1 then
-		target = mains[1]
-	elseif #mains == 0 then
-		return nil, "nenhum arquivo da pasta tem main; crie um (ex.: main.c com #include \"" ..
-			vim.fn.fnamemodify(file, ":t:r") .. ".h\")"
-	else
-		return nil, "mais de um arquivo com main na pasta (" .. tails(mains) .. "): abra o que quer rodar e aperte Ctrl+R"
+	if mains > 0 then
+		local h = vim.fn.fnamemodify(file, ":t:r") .. (ft == "c" and ".h" or ".hpp/.h")
+		return nil, "nenhum arquivo com main usa este (falta o #include \"" .. h .. "\" no main?)"
 	end
-	local sources = { target }
-	vim.list_extend(sources, others)
-	return target, sources, vim.tbl_filter(function(f) return f ~= target end, mains)
+	return file, { file }, {}   -- pasta sem main: compila só ele (o ligador avisa da falta do main)
 end
 
 -- Passos (comandos em sequência) para o arquivo atual, ou nil e um motivo.

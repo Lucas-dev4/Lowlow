@@ -34,7 +34,7 @@ Arquivo novo já abre com um modelo, e o cursor no lugar de escrever: `.c` com o
 
 Para trabalhos com vários arquivos (`main.c` + `b.c` + `b.h`):
 
-- **`Ctrl+R` junta os arquivos.** O programa é o arquivo da pasta que tem `main`, mais os outros `.c` da pasta sem `main` (em C++, `.cpp`/`.cc`/`.cxx`). Funciona de qualquer um deles: no `b.c` ele acha o `main.c`, e as caixas de entrada e saída usadas são as do `main.c`. Arquivos com outro `main` ficam de fora e aparecem na saída (`< fora: exe.c`); com mais de um `main` e o aberto sem nenhum, ele pede para abrir o que vai rodar.
+- **`Ctrl+R` junta os arquivos.** O programa é o arquivo com `main` mais os fontes que ele usa: `#include "b.h"` traz o `b.c` da mesma pasta (em C++, `.cpp`/`.cc`/`.cxx`), e o que o `b.c` e o `b.h` incluem entra em cadeia. Exercícios soltos na mesma pasta ficam de fora. Funciona de qualquer arquivo: no `b.c` ele acha o arquivo com `main` que inclui o `b.h`, e as caixas de entrada e saída usadas são as dele.
 - **Erros no código.** Erros e avisos do compilador deixam um `●` discreto na lateral da linha e entram na contagem da barra de baixo; a mensagem só aparece quando você quer. `Alt+E` mostra: a mensagem no fim de cada linha com erro (sublinhada) e, embaixo do código, a lista das linhas com erro (`b.c:11  erro   ‘x’ não foi declarado…`), onde `Enter` ou duplo clique leva até a linha, mesmo no `b.h`. `Alt+E` de novo esconde tudo e volta só ao `●`. A escolha vale para as próximas compilações. `Alt+Shift+E` vai direto para o próximo erro. Somem na próxima compilação sem erro. O gcc não tem tradução para português do Brasil, então o `init.lua` traduz as mensagens mais comuns (no painel e nas marcações: `‘vis’ não foi declarado neste escopo`, `esperava ‘;’ antes de ‘return’`…); o que está entre ‘ ’ é o seu código e não muda, e mensagem sem tradução fica em inglês (a tabela é a `GCC_PT`).
 - **`:Alterna`** (`Alt+H`, `Espaço`, `h`): troca entre `b.c` e `b.h` (`.cpp` e `.hpp`); se o par não existe, pergunta se cria.
 - **`:Prototipos`** (`Espaço`, `p`): lê as funções do `.c` pelo treesitter e deixa o `.h` igual: corrige declaração com assinatura diferente, acrescenta as que faltam antes do `#endif` e deixa de fora as `static` e o `main`. Nunca apaga: uma declaração do `.h` sem função no `.c` só é avisada (pode estar em outro arquivo). Volta com `Ctrl+Z` no `.h`. Só C.
@@ -164,9 +164,11 @@ nvim --headless -c 'lua vim.pack.update(nil, { target = "lockfile", force = true
 
 **`unknown type name 'bool'` (ou `'true' undeclared`) no `Ctrl+R`.** O `Ctrl+R` compila C com `-std=c23`, onde `bool`, `true` e `false` já são da linguagem; esse erro vem de um padrão antigo (até C17 eles pedem `#include <stdbool.h>`). Se o trabalho for corrigido num compilador antigo, ponha o `#include <stdbool.h>` mesmo assim: ele funciona em qualquer padrão, inclusive no C23. C++ compila com `-std=c++20`.
 
-**`referência não definida` para uma função do `b.c` no `Ctrl+R`.** O `Ctrl+R` junta os `.c` da mesma pasta; se o `b.c` estiver em outra pasta (ex.: `src/`), ele fica de fora. Deixe os fontes juntos ou compile no terminal (`gcc -std=c23 main.c src/b.c -o prog`).
+**`referência não definida` para uma função do `b.c` no `Ctrl+R`.** O `b.c` só entra se algum arquivo do programa tiver `#include "b.h"`, e o `b.h` e o `b.c` precisam ter o mesmo nome e estar juntos (`src/b.h` traz o `src/b.c`). Ponha o `#include` ou compile no terminal (`gcc -std=c23 main.c b.c -o prog`).
 
-**`mais de um arquivo com main na pasta`.** A pasta tem exercícios soltos, cada um com seu `main`, e o arquivo aberto não tem nenhum. Abra o `.c` que você quer rodar (o que tem `main`) e aperte `Ctrl+R`; os outros com `main` ficam de fora sozinhos.
+**`nenhum arquivo com main usa este`.** O arquivo aberto não tem `main`, e nenhum arquivo da pasta com `main` inclui o `.h` dele. Ponha o `#include "b.h"` no arquivo com `main`, ou abra esse arquivo e aperte `Ctrl+R` lá.
+
+**O `Ctrl+R` compara com uma saída esperada que eu não escrevi.** Com as caixas vazias, ele usa os exemplos `nome1.in`/`nome1.out`, `nome2.in`/`nome2.out`… ao lado do arquivo (o `:Caso` cria esses). Para mudar, edite esses arquivos; para não usar, apague-os. Caixas preenchidas (`Alt+I`/`Alt+O`) têm prioridade sobre eles.
 
 **O `Ctrl+Shift+[` não encolhe.** O teclado ABNT2 não tem o `[` no mesmo lugar, e alguns terminais não mandam a tecla. Use `Alt+[` / `Alt+]`, ou clique no `▾`.
 
