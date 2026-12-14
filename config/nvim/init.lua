@@ -225,6 +225,7 @@ end
 -- ganha uma cor da paleta do wallpaper, então tudo continua mudando junto com ele.
 local function vivid(c)
 	local orange = blend(c.color1, c.color3, 0.5)   -- a paleta não tem laranja: mistura
+	local lilac = blend(c.color4, c.color5, 0.5)    -- nem lilás: azul + rosa, para os tipos da std
 	local styles = {
 		{ { fg = c.color5 }, { "Keyword", "Statement", "Conditional", "Repeat", "Exception",
 			"@keyword", "@keyword.conditional", "@keyword.repeat", "@keyword.exception",
@@ -251,6 +252,9 @@ local function vivid(c)
 		{ { fg = c.color8 }, { "Delimiter", "@punctuation.delimiter" } },
 		{ { fg = c.color7 }, { "@punctuation.bracket" } },
 		{ { fg = c.color3, bold = true }, { "Label", "@label" } },   -- rótulos do Assembly
+		{ { fg = c.color6, italic = true }, { "@module", "cppStdNamespace" } },   -- std:: e namespaces
+		{ { fg = lilac }, { "cppStdType" } },                 -- vector, string...: cor diferente do int
+		{ { fg = c.color12 }, { "cppFunctionCall" } },
 		{ { fg = c.color6 }, { "Special", "@punctuation.special" } },
 		{ { fg = c.color1, bold = true }, { "Todo", "@comment.todo", "@comment.error" } },
 	}
@@ -269,6 +273,36 @@ vim.api.nvim_create_autocmd("FileType", {
 		if lang and vim.bo[args.buf].buftype == "" and pcall(vim.treesitter.language.add, lang) then
 			pcall(vim.treesitter.start, args.buf, lang)
 		end
+	end,
+})
+
+-- C++ não tem parser do treesitter aqui, e a sintaxe antiga do Vim não conhece a
+-- biblioteca padrão: vector, string, map... saíam sem cor. Aqui eles viram tipo,
+-- std:: ganha cor própria e nome( vira chamada de função (if( e for( continuam
+-- palavras de controle, porque palavra-chave vence esse padrão).
+vim.api.nvim_create_autocmd("Syntax", {
+	-- Grupo próprio: o synload.vim do Neovim apaga os do grupo padrão ao ligar a sintaxe.
+	group = vim.api.nvim_create_augroup("RiceCppStd", { clear = true }),
+	pattern = { "cpp", "arduino", "cuda" },
+	callback = function(args)
+		-- Este aviso chega antes do cpp.vim carregar (e ele limpa tudo): roda logo depois.
+		vim.schedule(function()
+			if not vim.api.nvim_buf_is_valid(args.buf) or vim.treesitter.highlighter.active[args.buf] then
+				return
+			end
+			vim.api.nvim_buf_call(args.buf, function()
+				vim.cmd([[
+					syntax keyword cppStdType vector string string_view map multimap unordered_map
+						\ set multiset unordered_set pair tuple array deque list forward_list queue
+						\ priority_queue stack bitset optional variant any span function
+						\ unique_ptr shared_ptr weak_ptr size_t ptrdiff_t int8_t int16_t int32_t
+						\ int64_t uint8_t uint16_t uint32_t uint64_t istream ostream iostream
+						\ stringstream istringstream ostringstream ifstream ofstream fstream
+					syntax match cppStdNamespace "\<std\ze::"
+					syntax match cppFunctionCall "\<\h\w*\ze\s*("
+				]])
+			end)
+		end)
 	end,
 })
 
