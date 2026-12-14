@@ -2091,17 +2091,95 @@ vim.api.nvim_create_autocmd("BufNewFile", {
 -- Funções, if, for, while, struct... encolhem até a primeira linha:
 --   int soma(int a, int b) {  ··· 15 linhas }
 -- A coluna da esquerda mostra ▾ (aberto) e ▸ (fechado); clicar troca. O arquivo
--- sempre abre com tudo aberto. Em C decide pelo treesitter; em C++ pelas { } da
--- sintaxe; em Assembly cada rótulo dobra até o próximo; no resto, pela indentação.
+-- sempre abre com tudo aberto. Em C/C++ e parecidos decide pelas { } (com a { na
+-- linha de baixo, o bloco começa no for/if); em Assembly cada rótulo dobra até o
+-- próximo; nas outras, pelo treesitter ou pela indentação.
 opt.foldlevelstart = 99
 opt.foldtext = "v:lua.rice_foldtext()"
 opt.fillchars:append({ fold = " " })
 opt.statuscolumn = "%s%=%l %#FoldColumn#%@v:lua.rice_fold_click@%{v:lua.rice_fold_mark()}%X%* "
 
+-- C, C++ e parecidos: os blocos vêm das { } (fora de strings e comentários).
+-- Com a { sozinha na linha (estilo for(...) / { ), o bloco começa na linha de
+-- cima, como no VSCode: a seta fica no for, no if, no else e na assinatura.
+-- O cálculo é do arquivo inteiro e só se repete quando o texto muda.
+local brace_cache = {}
+
+local function brace_levels(lines)
+	local stack, vals, starts = {}, {}, {}
+	local in_comment = false
+	for i, line in ipairs(lines) do
+		local d0 = #stack
+		local low, j, n, quote = d0, 1, #line, nil
+		while j <= n do
+			local c, two = line:sub(j, j), line:sub(j, j + 1)
+			if in_comment then
+				if two == "*/" then in_comment = false; j = j + 1 end
+			elseif quote then
+				if c == "\\" then j = j + 1 elseif c == quote then quote = nil end
+			elseif two == "//" then
+				break
+			elseif two == "/*" then
+				in_comment = true; j = j + 1
+			elseif c == '"' or (c == "'" and not line:sub(j - 1, j - 1):match("%x")) then
+				quote = c   -- ' depois de dígito é separador (1'000), não letra
+			elseif c == "{" then
+				table.insert(stack, i)
+			elseif c == "}" and #stack > 0 then
+				table.remove(stack)
+				low = math.min(low, #stack)
+			end
+			j = j + 1
+		end
+		local cover = math.max(d0, #stack)
+		vals[i] = cover
+		if #stack > low then
+			local level = low + 1
+			-- { sozinha: o bloco começa na última linha com texto acima (for, if, else...).
+			local k = i - 1
+			while k > 0 and not lines[k]:match("%S") do k = k - 1 end
+			if line:match("^%s*{%s*$") and k > 0 and not starts[k] and vals[k] == low
+				and not lines[k]:match(";%s*$") and not lines[k]:match("^%s*//") then
+				starts[k] = level
+				for m = k + 1, i - 1 do vals[m] = level end
+			else
+				starts[i] = level
+			end
+		end
+	end
+	return vals, starts
+end
+
+local function brace_data(buf)
+	local tick = vim.api.nvim_buf_get_changedtick(buf)
+	local c = brace_cache[buf]
+	if not c or c.tick ~= tick then
+		local vals, starts = brace_levels(vim.api.nvim_buf_get_lines(buf, 0, -1, false))
+		c = { tick = tick, vals = vals, starts = starts }
+		brace_cache[buf] = c
+	end
+	return c
+end
+
+function _G.rice_brace_fold(lnum)
+	local c = brace_data(vim.api.nvim_get_current_buf())
+	if c.starts[lnum] then return ">" .. c.starts[lnum] end
+	return tostring(c.vals[lnum] or 0)
+end
+
+vim.api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
+	callback = function(args) brace_cache[args.buf] = nil end,
+})
+
+local BRACE_EXPR = "v:lua.rice_brace_fold(v:lnum)"
+
 function _G.rice_fold_mark()
 	local l = vim.v.lnum
 	if vim.v.virtnum ~= 0 then return " " end
 	if vim.fn.foldclosed(l) == l then return "▸" end
+	if vim.wo.foldmethod == "expr" and vim.wo.foldexpr == BRACE_EXPR then
+		return brace_data(vim.api.nvim_get_current_buf()).starts[l] and "▾" or " "
+	end
 	local level = vim.fn.foldlevel(l)
 	if level > 0 and level > vim.fn.foldlevel(l - 1) then return "▾" end
 	return " "
@@ -2159,8 +2237,11 @@ function _G.rice_foldtext()
 		end
 	end
 	if text ~= "" then table.insert(chunks, { text, hl or "Normal" }) end
+	-- Com a { na linha de baixo (for(...) / {), ela aparece aqui: for(...) { ··· 4 linhas }
+	local brace_below = not line:match("{%s*$") and vim.fn.getline(s + 1):match("^%s*{%s*$")
+	if brace_below then table.insert(chunks, { " {", "Delimiter" }) end
 	table.insert(chunks, { "  ··· " .. (e - s) .. (e - s == 1 and " linha " or " linhas "), "Comment" })
-	if line:match("{%s*$") then table.insert(chunks, { "}", "Delimiter" }) end
+	if line:match("{%s*$") or brace_below then table.insert(chunks, { "}", "Delimiter" }) end
 	return chunks
 end
 
@@ -2175,18 +2256,21 @@ function _G.rice_asm_fold(lnum)
 	return "="
 end
 
+local BRACE_FT = { c = true, cpp = true, arduino = true, cuda = true, objc = true, objcpp = true,
+	java = true, cs = true, javascript = true, typescript = true, glsl = true, rust = true, go = true }
+
 vim.api.nvim_create_autocmd("FileType", {
 	group = vim.api.nvim_create_augroup("RiceFolds", { clear = true }),
 	callback = function(args)
 		if vim.bo[args.buf].buftype ~= "" or vim.api.nvim_get_current_buf() ~= args.buf then return end
 		local ft, o = args.match, vim.opt_local
 		local lang = vim.treesitter.language.get_lang(ft)
-		if vim.treesitter.highlighter.active[args.buf] and lang and vim.treesitter.query.get(lang, "folds") then
+		if BRACE_FT[ft] then
+			o.foldmethod, o.foldexpr = "expr", BRACE_EXPR
+		elseif vim.treesitter.highlighter.active[args.buf] and lang and vim.treesitter.query.get(lang, "folds") then
 			o.foldmethod, o.foldexpr = "expr", "v:lua.vim.treesitter.foldexpr()"
 		elseif ft == "nasm" or ft == "asm" then
 			o.foldmethod, o.foldexpr = "expr", "v:lua.rice_asm_fold(v:lnum)"
-		elseif ft == "cpp" or ft == "c" or ft == "arduino" or ft == "cuda" or ft == "java" or ft == "cs" then
-			o.foldmethod = "syntax"
 		else
 			o.foldmethod = "indent"
 		end
