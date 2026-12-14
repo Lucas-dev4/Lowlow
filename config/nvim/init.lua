@@ -211,11 +211,73 @@ local function calm(c)
 	vim.api.nvim_set_hl(0, "CursorLineNr", { fg = c.color4, bold = true })
 end
 
+-- Mistura duas cores "#rrggbb" (t = 0 dá a primeira, 1 a segunda).
+local function blend(a, b, t)
+	local function ch(hex, i) return tonumber(hex:sub(i, i + 1), 16) end
+	local out = "#"
+	for _, i in ipairs({ 2, 4, 6 }) do
+		out = out .. string.format("%02x", math.floor(ch(a, i) * (1 - t) + ch(b, i) * t + 0.5))
+	end
+	return out
+end
+
+-- O pywal.nvim usa só 3 cores (quase tudo sai em color6). Aqui cada tipo de código
+-- ganha uma cor da paleta do wallpaper, então tudo continua mudando junto com ele.
+local function vivid(c)
+	local orange = blend(c.color1, c.color3, 0.5)   -- a paleta não tem laranja: mistura
+	local styles = {
+		{ { fg = c.color5 }, { "Keyword", "Statement", "Conditional", "Repeat", "Exception",
+			"@keyword", "@keyword.conditional", "@keyword.repeat", "@keyword.exception",
+			"@keyword.operator", "@keyword.function", "@keyword.modifier", "@keyword.type" } },
+		{ { fg = c.color5, bold = true }, { "@keyword.return" } },
+		{ { fg = c.color4, bold = true }, { "Function", "@function", "@function.builtin",
+			"@function.method", "@constructor" } },
+		{ { fg = c.color12 }, { "@function.call", "@function.method.call" } },
+		{ { fg = c.color3 }, { "Type", "Typedef", "Structure", "StorageClass", "@type",
+			"@type.builtin", "@type.definition" } },
+		{ { fg = c.color2 }, { "String", "@string" } },
+		{ { fg = c.color10 }, { "Character", "@character" } },
+		{ { fg = c.color6, bold = true }, { "SpecialChar", "@string.escape", "@string.special" } },
+		{ { fg = orange }, { "Number", "Float", "Boolean", "Constant", "@number", "@number.float",
+			"@boolean", "@constant", "@constant.builtin" } },
+		{ { fg = c.color6 }, { "PreProc", "Include", "Define", "Macro", "PreCondit",
+			"@keyword.directive", "@keyword.directive.define", "@keyword.import",
+			"@constant.macro", "@function.macro" } },
+		{ { fg = c.color14 }, { "Operator", "@operator" } },
+		{ { fg = c.color13 }, { "@variable.member", "@property", "@field" } },
+		{ { fg = c.color11, italic = true }, { "@variable.parameter", "@parameter" } },
+		{ { fg = c.foreground }, { "Identifier", "@variable" } },
+		{ { fg = c.color1, italic = true }, { "@variable.builtin" } },
+		{ { fg = c.color8 }, { "Delimiter", "@punctuation.delimiter" } },
+		{ { fg = c.color7 }, { "@punctuation.bracket" } },
+		{ { fg = c.color3, bold = true }, { "Label", "@label" } },   -- rótulos do Assembly
+		{ { fg = c.color6 }, { "Special", "@punctuation.special" } },
+		{ { fg = c.color1, bold = true }, { "Todo", "@comment.todo", "@comment.error" } },
+	}
+	for _, s in ipairs(styles) do
+		for _, group in ipairs(s[2]) do
+			vim.api.nvim_set_hl(0, group, s[1])
+		end
+	end
+end
+
+-- Treesitter: cor por papel no código (campo, parâmetro, chamada...), não só por palavra.
+-- O Neovim já traz o parser de C; outras linguagens usam quando o parser existir.
+vim.api.nvim_create_autocmd("FileType", {
+	callback = function(args)
+		local lang = vim.treesitter.language.get_lang(args.match)
+		if lang and vim.bo[args.buf].buftype == "" and pcall(vim.treesitter.language.add, lang) then
+			pcall(vim.treesitter.start, args.buf, lang)
+		end
+	end,
+})
+
 local function apply_theme()
 	local pywal, core = plugin("pywal"), plugin("pywal.core")
 	if pywal and core and vim.fn.filereadable(wal_file) == 1 then
 		pywal.setup()
 		local colors = core.get_colors()
+		vivid(colors)
 		calm(colors)
 		statusline_colors(colors)
 	else
@@ -289,44 +351,287 @@ vim.api.nvim_create_autocmd({ "VimEnter", "BufEnter", "WinEnter" }, {
 })
 
 -- -----------------------------------------------------------------------------
--- 6. :Org — reindenta o arquivo inteiro com TAB real
+-- 6. :Org — organiza os espaços das linhas (arquivo inteiro ou seleção)
 -- -----------------------------------------------------------------------------
--- Converte a indentação de cada linha para TABs.
--- Com regra de indentação, sobras de espaço são alinhamento (ex.: argumentos) e ficam.
--- Sem regra, cada nível vira um TAB, arredondando sobras como "  mov".
-local function tabify_leading_whitespace(keep_alignment)
-	local ts = vim.bo.tabstop
-	for lnum = 1, vim.api.nvim_buf_line_count(0) do
-		local line = vim.api.nvim_buf_get_lines(0, lnum - 1, lnum, false)[1]
+-- :Org arruma o arquivo todo; :'<,'>Org (ou Espaço o na seleção) só o trecho.
+-- Em todo arquivo: tira espaços do fim das linhas e esvazia linhas só de espaço.
+-- C/C++ e afins: reindenta pela regra da linguagem e converte a indentação para TAB
+--   (sobras de espaço são alinhamento, ex.: argumentos, e ficam).
+-- Assembly: monta colunas — rótulo na margem, instrução com 1 TAB, operandos numa
+--   coluna e comentários do fim da linha alinhados em cada bloco de código.
+-- Outros sem regra: cada nível vira um TAB, arredondando sobras como "  mov".
+-- Tudo vira um passo só de desfazer (Ctrl+Z).
+
+-- Largura visual da indentação, contando o TAB até a próxima parada.
+local function lead_width(lead, ts)
+	local w = 0
+	for c in lead:gmatch(".") do
+		w = c == "\t" and (w + ts - w % ts) or (w + 1)
+	end
+	return w
+end
+
+local function tabify(lines, ts, keep_alignment)
+	for i, line in ipairs(lines) do
 		local lead = line:match("^[ \t]*")
 		if lead ~= "" and line ~= lead then
-			local width = vim.fn.indent(lnum)
+			local width = lead_width(lead, ts)
 			local new
 			if keep_alignment then
 				new = string.rep("\t", math.floor(width / ts)) .. string.rep(" ", width % ts)
 			else
 				new = string.rep("\t", math.max(1, math.floor((width + ts / 2) / ts)))
 			end
-			if new ~= lead then
-				vim.api.nvim_buf_set_lines(0, lnum - 1, lnum, false, { new .. line:sub(#lead + 1) })
-			end
+			lines[i] = new .. line:sub(#lead + 1)
 		end
 	end
 end
 
-vim.api.nvim_create_user_command("Org", function()
-	local view = vim.fn.winsaveview()
-	vim.bo.expandtab = false
-	-- Só reindenta quando a linguagem tem regra de indentação (C/C++ têm).
-	-- Assembly não tem: lá, reindentar empurraria os rótulos; só troca os espaços por TAB.
-	local has_rules = vim.bo.indentexpr ~= "" or vim.bo.cindent or vim.bo.lisp
-	if has_rules then
-		vim.cmd("silent keepjumps normal! gg=G")
+-- ---- C e parecidos: if( for( while( switch( colados ---------------------------
+-- Tira o espaço entre a palavra e o "(" só no código: strings, comentários
+-- (// e /* */, mesmo os de várias linhas) e linhas #if do pré-processador ficam.
+local C_LIKE = { c = true, cpp = true, cuda = true, objc = true, objcpp = true,
+	arduino = true, java = true, javascript = true, typescript = true, cs = true, glsl = true }
+local GLUE_KW = { "if", "for", "while", "switch" }
+
+local function glue(code)
+	for _, kw in ipairs(GLUE_KW) do
+		code = code:gsub("%f[%w_]" .. kw .. "%s+%(", kw .. "(")
 	end
-	tabify_leading_whitespace(has_rules)
+	return code
+end
+
+local function glue_keywords(lines)
+	local in_block = false
+	for i, line in ipairs(lines) do
+		if in_block or not line:match("^%s*#") then
+			local out, start, j, n = {}, 1, 1, #line
+			local function code_until(k)   -- trecho de código: cola
+				out[#out + 1] = glue(line:sub(start, k))
+				start = k + 1
+			end
+			local function raw_until(k)    -- string ou comentário: intacto
+				out[#out + 1] = line:sub(start, k)
+				start = k + 1
+			end
+			while j <= n do
+				if in_block then
+					local e = line:find("*/", j, true)
+					j = e and e + 2 or n + 1
+					in_block = not e
+					raw_until(j - 1)
+				else
+					local c, two = line:sub(j, j), line:sub(j, j + 1)
+					if two == "//" then
+						code_until(j - 1)
+						j = n + 1
+						raw_until(n)
+					elseif two == "/*" then
+						code_until(j - 1)
+						in_block = true
+						j = j + 2
+					elseif c == '"' or c == "'" then
+						code_until(j - 1)
+						local k = j + 1
+						while k <= n and line:sub(k, k) ~= c do
+							k = k + (line:sub(k, k) == "\\" and 2 or 1)
+						end
+						j = k + 1
+						raw_until(math.min(k, n))
+					else
+						j = j + 1
+					end
+				end
+			end
+			if start <= n then
+				if in_block then raw_until(n) else code_until(n) end
+			end
+			lines[i] = table.concat(out)
+		end
+	end
+end
+
+-- ---- Assembly ---------------------------------------------------------------
+-- Comentário de cada dialeto: NASM usa ;, GAS (o .s/.S, que cobre ARM) usa //.
+local ASM_COMMENT = { nasm = ";", asm = "//" }
+-- Ficam na margem: seções, símbolos globais e afins (com ou sem o ponto do GAS).
+local ASM_TOPLEVEL = {}
+for _, k in ipairs({ "section", "segment", "global", "globl", "extern", "bits", "default",
+	"cpu", "org", "text", "data", "bss", "rodata", "type", "size", "arch", "syntax",
+	"file", "ident", "intel_syntax", "att_syntax", "thumb", "arm", "fpu" }) do
+	ASM_TOPLEVEL[k] = true
+end
+-- "msg db 'oi'" — nome sem dois-pontos antes destes também é rótulo.
+local ASM_DATA = {}
+for _, k in ipairs({ "db", "dw", "dd", "dq", "dt", "do", "dy", "dz", "resb", "resw",
+	"resd", "resq", "rest", "reso", "resy", "resz", "equ", "times", "incbin", "istruc" }) do
+	ASM_DATA[k] = true
+end
+local ASM_OPCOL_MAX = 8   -- operandos alinham até aqui; mnemônicos maiores levam 1 espaço
+
+-- Separa código e comentário, ignorando o marcador dentro de '...', "..." e `...`.
+local function split_comment(s, marker)
+	local quote
+	local i = 1
+	while i <= #s do
+		local c = s:sub(i, i)
+		if quote then
+			if c == quote then quote = nil end
+		elseif c == "'" or c == '"' or c == "`" then
+			quote = c
+		elseif s:sub(i, i + #marker - 1) == marker then
+			return s:sub(1, i - 1), s:sub(i)
+		end
+		i = i + 1
+	end
+	return s, nil
+end
+
+-- Divide o código (sem espaço nas pontas) em rótulo, mnemônico e operandos.
+local function parse_asm(code)
+	local c0 = code:sub(1, 1)
+	if c0 == "%" or c0 == "#" or c0 == "[" then
+		return { raw = code }   -- pré-processador e [bits 64]: margem, sem mexer no meio
+	end
+	local label, rest = code:match("^([%w_%.%$@%?]+:)%s*(.*)$")
+	if not label then
+		local first, second = code:match("^([%w_%.%$@%?]+)%s+(%S+)")
+		if first and ASM_DATA[second:lower()] then
+			label, rest = first, code:sub(#first + 1):match("^%s*(.*)$")
+		else
+			rest = code
+		end
+	end
+	local mnem, ops = rest:match("^(%S+)%s*(.-)$")
+	local top = mnem and not label and ASM_TOPLEVEL[mnem:lower():gsub("^%.", "")]
+	return { label = label, mnem = mnem, ops = ops or "", top = top }
+end
+
+local function asm_layout(lines, marker)
+	local items = {}
+	local opcol = 0
+	for i, line in ipairs(lines) do
+		local lead = line:match("^[ \t]*")
+		local code, comment = split_comment(line, marker)
+		code = vim.trim(code)
+		comment = comment and comment:gsub("%s+$", "")
+		local it = { comment = comment, indented = lead ~= "" }
+		if code ~= "" then
+			it.p = parse_asm(code)
+			if it.p.mnem and not it.p.top then
+				opcol = math.max(opcol, #it.p.mnem + 1)
+			end
+		end
+		items[i] = it
+	end
+	opcol = math.min(opcol, ASM_OPCOL_MAX)
+
+	for _, it in ipairs(items) do
+		local p = it.p
+		if p then
+			if p.raw then
+				it.code = p.raw
+			elseif p.top then
+				it.code = p.mnem .. (p.ops ~= "" and (" " .. p.ops) or "")
+			else
+				local s = p.label or ""
+				if p.mnem then
+					s = s .. "\t" .. p.mnem
+					if p.ops ~= "" then
+						s = s .. string.rep(" ", math.max(1, opcol - #p.mnem)) .. p.ops
+					end
+				end
+				it.code = s
+			end
+		end
+	end
+
+	-- Comentários do fim da linha: mesma coluna dentro de cada bloco de código
+	-- (linhas seguidas com código; linha vazia ou só comentário separa blocos).
+	local i = 1
+	while i <= #items do
+		if items[i].code then
+			local j, col = i, 0
+			while j <= #items and items[j].code do
+				if items[j].comment then
+					col = math.max(col, vim.fn.strdisplaywidth(items[j].code))
+				end
+				j = j + 1
+			end
+			for k = i, j - 1 do
+				local it = items[k]
+				if it.comment then
+					local pad = col - vim.fn.strdisplaywidth(it.code) + 2
+					it.code = it.code .. string.rep(" ", pad) .. it.comment
+				end
+			end
+			i = j
+		else
+			i = i + 1
+		end
+	end
+
+	for n, it in ipairs(items) do
+		if it.code then
+			lines[n] = it.code
+		elseif it.comment then
+			lines[n] = (it.indented and "\t" or "") .. it.comment   -- linha só de comentário
+		else
+			lines[n] = ""
+		end
+	end
+end
+
+vim.api.nvim_create_user_command("Org", function(o)
+	if not vim.bo.modifiable or vim.bo.readonly then
+		return vim.notify("Org: este buffer não pode ser editado", vim.log.levels.WARN)
+	end
+	local l1, l2 = o.line1, o.line2
+	local buf = 0
+	local view = vim.fn.winsaveview()
+	local before = vim.api.nvim_buf_get_lines(buf, l1 - 1, l2, false)
+	vim.bo.expandtab = false
+
+	local ft = vim.bo.filetype
+	local marker = ASM_COMMENT[ft]
+	-- Assembly não passa pelo "=": reindentar empurraria os rótulos.
+	local has_rules = not marker and (vim.bo.indentexpr ~= "" or vim.bo.cindent or vim.bo.lisp)
+	if has_rules then
+		vim.cmd(("silent keepjumps normal! %dGV%dG="):format(l1, l2))
+	end
+
+	local lines = vim.api.nvim_buf_get_lines(buf, l1 - 1, l2, false)
+	if marker then
+		asm_layout(lines, marker)
+	else
+		tabify(lines, vim.bo.tabstop, has_rules)
+		if C_LIKE[ft] then
+			glue_keywords(lines)
+		end
+		-- No Markdown, dois espaços no fim são quebra de linha: ficam.
+		if ft ~= "markdown" then
+			for i, line in ipairs(lines) do
+				lines[i] = line:gsub("%s+$", "")
+			end
+		end
+	end
+
+	-- Grava uma vez só, e só se algo mudou depois do "=".
+	local current = vim.api.nvim_buf_get_lines(buf, l1 - 1, l2, false)
+	if not vim.deep_equal(lines, current) then
+		vim.api.nvim_buf_set_lines(buf, l1 - 1, l2, false, lines)
+	end
 	vim.fn.winrestview(view)
-	vim.notify(has_rules and "Org: reindentado com TAB" or "Org: indentação convertida para TAB (sem regra de indentação)")
-end, { desc = "Reindenta o arquivo inteiro com TAB real" })
+
+	local changed = 0
+	for i, line in ipairs(lines) do
+		if line ~= before[i] then changed = changed + 1 end
+	end
+	local where = o.range > 0 and (" (linhas %d–%d)"):format(l1, l2) or ""
+	vim.notify(changed == 0 and ("Org: nada a mudar" .. where)
+		or ("Org: %d %s alterada%s%s"):format(changed, changed == 1 and "linha" or "linhas",
+			changed == 1 and "" or "s", where))
+end, { range = "%", desc = "Organiza os espaços das linhas (arquivo ou seleção)" })
 
 -- -----------------------------------------------------------------------------
 -- 7. Atalhos estilo VSCode
@@ -563,7 +868,7 @@ local function steps_for(file, buf)
 	local ft, bin = vim.bo[buf].filetype, build .. "/" .. vim.fn.fnamemodify(file, ":t:r")
 	local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
 	if ft == "c" then
-		return { { "gcc", "-std=c17", "-Wall", "-Wextra", "-g", file, "-o", bin, "-lm" }, { bin } }
+		return { { "gcc", "-std=c23", "-Wall", "-Wextra", "-g", file, "-o", bin, "-lm" }, { bin } }
 	elseif ft == "cpp" then
 		-- Sanitizers acusam overflow de int e acesso fora da memória em tempo de execução.
 		return { { "g++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow",
@@ -1163,7 +1468,8 @@ map({ "n", "i", "x" }, "<C-t>", external_terminal, { desc = "Terminal externo em
 -- No modo normal, Espaço abre um menu curto; esperar um pouco mostra as opções.
 map("n", "<leader>s", "<Cmd>update<CR>", { desc = "Salvar" })
 map("n", "<leader>q", "<Cmd>confirm qa<CR>", { desc = "Sair" })
-map("n", "<leader>o", "<Cmd>Org<CR>", { desc = "Organizar a indentação (:Org)" })
+map("n", "<leader>o", "<Cmd>Org<CR>", { desc = "Organizar os espaços (:Org)" })
+map("x", "<leader>o", ":Org<CR>", { silent = true, desc = "Organizar os espaços da seleção" })
 map("n", "<leader>r", run_file, { desc = "Compilar e rodar (Ctrl+R)" })
 map("n", "<leader>b", function() board_only("build") end, { desc = "Placa: só compilar" })
 map("n", "<leader>m", function() board_only("monitor") end, { desc = "Placa: só o serial" })

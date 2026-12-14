@@ -14,7 +14,7 @@ import settings
 
 EXTENSION = 'llvm-vs-code-extensions.vscode-clangd'
 # Compila o arquivo aberto: .c com gcc, o resto com g++; o binário fica ao lado, com o mesmo nome.
-BUILD = ('case "${fileExtname}" in .c) gcc -std=c17 ;; *) g++ -std=c++20 ;; esac'
+BUILD = ('case "${fileExtname}" in .c) gcc -std=c23 ;; *) g++ -std=c++20 ;; esac'
          ' -Wall -Wextra -g "${file}" -o "${fileDirname}/${fileBasenameNoExtension}"')
 TASKS = {'version': '2.0.0', 'tasks': [
     {'label': 'compilar', 'type': 'shell', 'command': BUILD, 'problemMatcher': ['$gcc'], 'group': 'build'},

@@ -8,13 +8,23 @@ Abre com `nvim arquivo`, pelo "Abrir no Neovim" do Nemo ou pelo `Ctrl+T` → `nv
 
 Um `init.lua` só, sem distro, para o Neovim 0.12 ou mais novo. Os plugins vêm pelo `vim.pack`, o gerenciador que já vem no Neovim, e são só dois: `pywal.nvim` (as cores do wallpaper, que o LW escreve em `~/.cache/wal/colors-wal.vim`) e `which-key.nvim` (o mapa de atalhos). Na primeira abertura ele baixa os dois e já carrega, sem precisar fechar e reabrir. Abrir um arquivo já entra no modo de inserção, e o arquivo salva sozinho (ao sair do modo de inserção, ao trocar de janela e 300 ms depois de parar de digitar). A barra de baixo não usa plugin: mostra o modo, a branch, o arquivo, erros e avisos, se a indentação é TAB ou espaço, o tipo do arquivo e a posição. Trocar o wallpaper troca as cores na hora, também com o Neovim aberto.
 
+As cores do código usam a paleta inteira do wallpaper: o pywal.nvim sozinho pinta quase tudo com a mesma cor, então o `init.lua` dá uma cor para cada papel. Palavras de controle (`if`, `for`, `return`) ficam em color5, definições de função em color4, chamadas de função em color12, tipos em color3, strings em color2, números e constantes num laranja (mistura de color1 com color3), `#include`/macros em color6, campos de struct em color13, parâmetros em color11 itálico e comentários em color8 itálico. Quando a linguagem tem parser do treesitter (o C já vem com o Neovim), ele liga sozinho e separa campo, parâmetro e chamada; sem parser, vale a sintaxe antiga com as mesmas cores.
+
 ## Telas
 
 ### CÓDIGO
 
 O arquivo aberto, à esquerda. TAB real de 4 colunas, a convenção de C e Assembly. `.asm`/`.nasm` abrem como NASM (x86-64) e `.s`/`.S` como GAS (ARM).
 
-**Exemplo:** quero arrumar a indentação de um arquivo colado da internet: `Esc`, `Espaço`, `o` (ou `:Org`). Em C ele reindenta pela regra da linguagem; em Assembly só troca os espaços por TAB, sem empurrar os rótulos.
+`:Org` (ou `Espaço`, `o`) organiza os espaços do arquivo; com uma seleção, `:'<,'>Org` (ou `Espaço`, `o` na seleção) organiza só aquele trecho. Em todo arquivo ele tira os espaços do fim das linhas e esvazia as linhas só de espaço (no Markdown os espaços do fim ficam, porque lá são quebra de linha). Por linguagem:
+
+- **C e parecidos** (C++, Java, JS…): reindenta pela regra da linguagem com TAB e cola `if`, `for`, `while` e `switch` no parêntese (`for (` vira `for(`). Strings, comentários e linhas `#if` não mudam.
+- **Assembly** (NASM e GAS): monta colunas sem reindentar. Rótulos (também `msg db …`) e `section`/`global`/`%define` ficam na margem, instruções com 1 TAB, operandos numa coluna e comentários do fim da linha alinhados em cada bloco de código. Um `;` dentro de aspas não conta como comentário.
+- **Outros**: cada nível de indentação vira um TAB.
+
+Tudo volta com um `Ctrl+Z` só. No fim aparece quantas linhas mudaram, ou "nada a mudar".
+
+**Exemplo:** quero arrumar um arquivo colado da internet: `Esc`, `Espaço`, `o`. Em NASM, `mov   rax,1    ; write` vira `<TAB>mov     rax,1  ; write`, alinhado com as linhas de cima e de baixo.
 
 ### ENTRADA e SAÍDA
 
@@ -78,7 +88,7 @@ lw editor set vscode --json
 
 Dentro do Neovim:
 
-- `:Org` reindenta o arquivo inteiro com TAB.
+- `:Org` organiza os espaços do arquivo inteiro; `:'<,'>Org`, só da seleção.
 - `:RiceTheme` recarrega as cores do wallpaper.
 - `:LwUpdate` procura atualizações dos plugins e mostra o que muda; `:w` confirma, `:q` desiste. O nome antigo, `:RiceUpdate`, ainda funciona e avisa do novo.
 
@@ -127,6 +137,10 @@ python3 scripts/install.py --apply
 ```sh
 nvim --headless -c 'lua vim.pack.update(nil, { target = "lockfile", force = true })' -c 'qa'
 ```
+
+**`unknown type name 'bool'` (ou `'true' undeclared`) no `Ctrl+R`.** O `Ctrl+R` compila C com `-std=c23`, onde `bool`, `true` e `false` já são da linguagem; esse erro vem de um padrão antigo (até C17 eles pedem `#include <stdbool.h>`). Se o trabalho for corrigido num compilador antigo, ponha o `#include <stdbool.h>` mesmo assim: ele funciona em qualquer padrão, inclusive no C23. C++ compila com `-std=c++20`.
+
+**`referência não definida para "main"` no `Ctrl+R`.** O `Ctrl+R` compila só o arquivo aberto. Num projeto com `main.c` + `b.c`, rode do `main.c`, e as funções de `b.c` ainda faltam: compile os dois juntos no terminal (`gcc -std=c23 main.c b.c -o prog`).
 
 **`Ctrl+/` não comenta.** Alguns terminais não mandam essa tecla. No Kitty funciona; em outro, use `gcc` no modo normal.
 
