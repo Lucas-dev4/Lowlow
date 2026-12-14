@@ -35,14 +35,14 @@ Arquivo novo já abre com um modelo, e o cursor no lugar de escrever: `.c` com o
 Para trabalhos com vários arquivos (`main.c` + `b.c` + `b.h`):
 
 - **`Ctrl+R` junta os arquivos.** O programa é o arquivo da pasta que tem `main`, mais os outros `.c` da pasta sem `main` (em C++, `.cpp`/`.cc`/`.cxx`). Funciona de qualquer um deles: no `b.c` ele acha o `main.c`, e as caixas de entrada e saída usadas são as do `main.c`. Arquivos com outro `main` ficam de fora e aparecem na saída (`< fora: exe.c`); com mais de um `main` e o aberto sem nenhum, ele pede para abrir o que vai rodar.
-- **Erros no código.** Erros e avisos do compilador marcam a linha (sinal na lateral e a mensagem no fim) e entram na contagem da barra de baixo. `Alt+E` vai para o próximo, abrindo o `b.h` se for lá, e `Alt+Shift+E` volta. Somem na próxima compilação sem erro. O gcc não tem tradução para português do Brasil, então o `init.lua` traduz as mensagens mais comuns (no painel e nas marcações: `‘vis’ não foi declarado neste escopo`, `esperava ‘;’ antes de ‘return’`…); o que está entre ‘ ’ é o seu código e não muda, e mensagem sem tradução fica em inglês (a tabela é a `GCC_PT`).
+- **Erros no código.** Erros e avisos do compilador marcam a linha (sinal na lateral e a mensagem no fim) e entram na contagem da barra de baixo. `Alt+E` liga e desliga os erros: ligado, abre embaixo do código a lista das linhas com erro (`b.c:11  erro   ‘x’ não foi declarado…`), onde `Enter` ou duplo clique leva até a linha, mesmo no `b.h`; desligado, fecha a lista e esconde as marcações, e eles continuam escondidos nas próximas compilações até o próximo `Alt+E`. `Alt+Shift+E` vai direto para o próximo erro. Somem na próxima compilação sem erro. O gcc não tem tradução para português do Brasil, então o `init.lua` traduz as mensagens mais comuns (no painel e nas marcações: `‘vis’ não foi declarado neste escopo`, `esperava ‘;’ antes de ‘return’`…); o que está entre ‘ ’ é o seu código e não muda, e mensagem sem tradução fica em inglês (a tabela é a `GCC_PT`).
 - **`:Alterna`** (`Alt+H`, `Espaço`, `h`): troca entre `b.c` e `b.h` (`.cpp` e `.hpp`); se o par não existe, pergunta se cria.
 - **`:Prototipos`** (`Espaço`, `p`): lê as funções do `.c` pelo treesitter e deixa o `.h` igual: corrige declaração com assinatura diferente, acrescenta as que faltam antes do `#endif` e deixa de fora as `static` e o `main`. Nunca apaga: uma declaração do `.h` sem função no `.c` só é avisada (pode estar em outro arquivo). Volta com `Ctrl+Z` no `.h`. Só C.
 - **`:Asm`** (`Espaço`, `a`): abre à direita o Assembly que o gcc gera para o arquivo, em sintaxe Intel (a do NASM), sem as diretivas internas. As instruções da linha do cursor ficam destacadas e o asm se atualiza ao salvar. `:Asm` usa `-O0`; `:Asm 2` usa `-O2`, para comparar. `q` fecha.
 - **`:Memoria`** (`Espaço`, `v`): compila sem otimização e roda uma vez com a caixa de entrada, procurando vazamento de `malloc`, acesso fora do vetor, uso depois do `free` e `free` duplo, com o arquivo e a linha de cada erro. Usa o valgrind quando ele funciona; no CachyOS ele não inicia (o glibc vem sem os símbolos que ele exige), e o `:Memoria` usa o sanitizer de endereço do gcc, que acha os mesmos erros.
 - **`:Caso`** (`Espaço`, `n`): salva a entrada e a saída esperada das caixas como os próximos `a1.in`/`a1.out`, `a2.in`/`a2.out`… livres ao lado do arquivo (cada caso separado por `---` vira um par). Nunca sobrescreve.
 
-**Exemplo:** mudei os parâmetros de `inserir` no `b.c`: `Espaço`, `p` corrige o `b.h`; `Ctrl+R` compila `main.c` + `b.c`; deu erro no `b.h`, `Alt+E` me leva até a linha.
+**Exemplo:** mudei os parâmetros de `inserir` no `b.c`: `Espaço`, `p` corrige o `b.h`; `Ctrl+R` compila `main.c` + `b.c`; deu erro no `b.h`: `Alt+E` abre a lista e `Enter` me leva até a linha.
 
 ### ENTRADA e SAÍDA
 
@@ -86,7 +86,8 @@ pio project init -b esp32dev -O framework=arduino -O monitor_speed=115200
 | `Alt+↑` / `Alt+↓` | coluna da direita | vai para a entrada / para a saída |
 | `q` | saída | fecha a saída e para o programa |
 | `Ctrl+T` | qualquer modo | abre um Kitty separado em `~/Vscode` |
-| `Alt+E` / `Alt+Shift+E` | qualquer modo | próximo / anterior erro da compilação |
+| `Alt+E` | qualquer modo | mostra (lista + marcações) / esconde os erros da compilação |
+| `Alt+Shift+E` | qualquer modo | vai para o próximo erro |
 | `Alt+H` | qualquer modo | troca entre `.c` e `.h` |
 | `Ctrl+Shift+[` / `Ctrl+Shift+]` | código | encolhe / abre o bloco do cursor (também `Alt+[` / `Alt+]`) |
 | clique em `▾`/`▸` | código | encolhe / abre o bloco |

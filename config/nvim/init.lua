@@ -1325,6 +1325,9 @@ end
 local build_ns = vim.api.nvim_create_namespace("rice-build")
 vim.diagnostic.config({ virtual_text = { spacing = 2, prefix = "●" }, signs = true, severity_sort = true }, build_ns)
 local build_errors = { index = 0 }
+-- Lista dos erros (Alt+E) embaixo do código; visible = marcações ligadas.
+local errlist = { buf = nil, win = nil, visible = true }
+local errlist_render   -- definida mais abaixo; build_diagnostics a chama
 
 -- O gcc não tem tradução para pt_BR: as mensagens mais comuns são traduzidas aqui,
 -- no painel e nas marcações do código. O que está entre ‘ ’ (código) fica igual;
@@ -1454,23 +1457,123 @@ local function build_diagnostics(lines, cwd)
 	for b, list in pairs(by_buf) do vim.diagnostic.set(build_ns, b, list) end
 	vim.fn.setqflist({}, "r", { title = "Ctrl+R", items = items })
 	build_errors.index = 0
+	-- Desligados com Alt+E continuam desligados na próxima compilação.
+	vim.diagnostic.enable(errlist.visible, { ns_id = build_ns })
+	errlist_render()
 	return #items
 end
 
--- Alt+E / Alt+Shift+E: vai para o próximo / anterior erro da última compilação (dá a volta).
+local function code_window()
+	if run.code_win and vim.api.nvim_win_is_valid(run.code_win) then return run.code_win end
+	return vim.api.nvim_get_current_win()
+end
+
+-- Vai ao erro número i da lista, na janela do código.
+local function goto_error(i)
+	local items = vim.fn.getqflist()
+	local item = items[i]
+	if not item then return end
+	build_errors.index = i
+	vim.api.nvim_set_current_win(code_window())
+	vim.cmd("silent cc " .. i)
+	vim.api.nvim_echo({ { string.format("(%d/%d) %s", i, #items, item.text),
+		item.type == "E" and "DiagnosticError" or "DiagnosticWarn" } }, false, {})
+	if errlist.win and vim.api.nvim_win_is_valid(errlist.win) then
+		vim.api.nvim_win_set_cursor(errlist.win, { i, 0 })
+	end
+end
+
+-- Alt+Shift+E: próximo erro da última compilação (dá a volta).
 local function jump_error(dir)
 	local n = #vim.fn.getqflist()
 	if n == 0 then return vim.notify("A última compilação não deixou erros nem avisos") end
-	if run.code_win and vim.api.nvim_win_is_valid(run.code_win) then vim.api.nvim_set_current_win(run.code_win) end
-	build_errors.index = dir > 0 and (build_errors.index % n + 1) or ((build_errors.index - 2) % n + 1)
-	vim.cmd("silent cc " .. build_errors.index)
-	local item = vim.fn.getqflist()[build_errors.index]
-	vim.api.nvim_echo({ { string.format("(%d/%d) %s", build_errors.index, n, item.text),
-		item.type == "E" and "DiagnosticError" or "DiagnosticWarn" } }, false, {})
+	goto_error(dir > 0 and (build_errors.index % n + 1) or ((build_errors.index - 2) % n + 1))
 end
 
-map({ "n", "i", "x" }, "<A-e>", function() jump_error(1) end, { desc = "Próximo erro da compilação" })
-map({ "n", "i", "x" }, "<A-E>", function() jump_error(-1) end, { desc = "Erro anterior da compilação" })
+local errlist_ns = vim.api.nvim_create_namespace("rice-errlist")
+
+-- Uma linha por erro: "b.c:11  erro   ‘x’ não foi declarado ...".
+errlist_render = function()
+	if not (errlist.buf and vim.api.nvim_buf_is_valid(errlist.buf)) then return end
+	local items, lines = vim.fn.getqflist(), {}
+	for _, it in ipairs(items) do
+		local name = vim.fn.fnamemodify(vim.fn.bufname(it.bufnr), ":t")
+		table.insert(lines, string.format("%s:%d  %s  %s", name, it.lnum, it.type == "E" and "erro " or "aviso", it.text))
+	end
+	if #lines == 0 then lines = { "sem erros nem avisos na última compilação" } end
+	vim.bo[errlist.buf].modifiable = true
+	vim.api.nvim_buf_set_lines(errlist.buf, 0, -1, false, lines)
+	vim.bo[errlist.buf].modifiable = false
+	vim.api.nvim_buf_clear_namespace(errlist.buf, errlist_ns, 0, -1)
+	for i, it in ipairs(items) do
+		local where = #lines[i]:match("^%S+")
+		vim.api.nvim_buf_set_extmark(errlist.buf, errlist_ns, i - 1, 0, { end_col = where, hl_group = "Directory" })
+		vim.api.nvim_buf_set_extmark(errlist.buf, errlist_ns, i - 1, where + 2,
+			{ end_col = where + 7, hl_group = it.type == "E" and "DiagnosticError" or "DiagnosticWarn" })
+	end
+	if #items == 0 then
+		vim.api.nvim_buf_set_extmark(errlist.buf, errlist_ns, 0, 0, { end_col = #lines[1], hl_group = "Comment" })
+	end
+	if errlist.win and vim.api.nvim_win_is_valid(errlist.win) then
+		vim.api.nvim_win_set_height(errlist.win, math.max(2, math.min(#lines, 8)))
+	end
+end
+
+local function errlist_close()
+	if errlist.win and vim.api.nvim_win_is_valid(errlist.win) then
+		quietly(function() vim.api.nvim_win_close(errlist.win, true) end)
+	end
+	errlist.win = nil
+end
+
+local toggle_errors   -- q dentro da lista também desliga
+
+local function errlist_open()
+	if not (errlist.buf and vim.api.nvim_buf_is_valid(errlist.buf)) then
+		errlist.buf = vim.api.nvim_create_buf(false, true)
+		vim.bo[errlist.buf].bufhidden = "hide"
+		vim.api.nvim_buf_set_name(errlist.buf, "[erros]")
+		local function pick() goto_error(vim.fn.line(".")) end
+		vim.keymap.set("n", "<CR>", pick, { buffer = errlist.buf, desc = "Ir para o erro" })
+		vim.keymap.set("n", "<2-LeftMouse>", pick, { buffer = errlist.buf, desc = "Ir para o erro" })
+		vim.keymap.set("n", "q", function() toggle_errors() end, { buffer = errlist.buf, desc = "Esconder os erros" })
+	end
+	if not (errlist.win and vim.api.nvim_win_is_valid(errlist.win)) then
+		local back = vim.api.nvim_get_current_win()
+		quietly(function()
+			vim.api.nvim_set_current_win(code_window())
+			vim.cmd("noautocmd belowright split")
+			errlist.win = vim.api.nvim_get_current_win()
+			vim.api.nvim_win_set_buf(errlist.win, errlist.buf)
+			for option, value in pairs({ number = false, relativenumber = false, signcolumn = "no", wrap = false,
+				list = false, statuscolumn = "", foldcolumn = "0", winfixheight = true, cursorline = true }) do
+				vim.wo[errlist.win][option] = value
+			end
+			vim.wo[errlist.win].winbar = " erros  (Enter ou duplo clique vai até a linha, q ou Alt+E esconde)"
+			vim.api.nvim_set_current_win(back)
+		end)
+	end
+	errlist_render()
+end
+
+-- Alt+E: liga (lista embaixo do código + marcações) ou desliga (fecha e esconde).
+toggle_errors = function()
+	if errlist.win and vim.api.nvim_win_is_valid(errlist.win) then
+		local was_here = vim.api.nvim_get_current_win() == errlist.win
+		errlist_close()
+		errlist.visible = false
+		vim.diagnostic.enable(false, { ns_id = build_ns })
+		if was_here then vim.api.nvim_set_current_win(code_window()) end
+		vim.api.nvim_echo({ { "Erros escondidos (Alt+E mostra de novo)", "Comment" } }, false, {})
+	else
+		errlist.visible = true
+		vim.diagnostic.enable(true, { ns_id = build_ns })
+		errlist_open()
+	end
+end
+
+map({ "n", "i", "x" }, "<A-e>", function() toggle_errors() end, { desc = "Mostrar / esconder os erros da compilação" })
+map({ "n", "i", "x" }, "<A-E>", function() jump_error(1) end, { desc = "Ir para o próximo erro" })
 
 local function run_file(mode)
 	if type(mode) ~= "string" then mode = nil end
@@ -1573,7 +1676,10 @@ local function run_file(mode)
 				run.job = nil
 				if compiling then
 					local n = build_diagnostics(collected, vim.fn.fnamemodify(file, ":h"))
-					if code ~= 0 and n > 0 then write({ "  Alt+E vai para o erro no código" }, "Comment") end
+					if code ~= 0 and n > 0 then
+						write({ errlist.visible and "  Alt+E lista os erros; Alt+Shift+E vai para o próximo"
+							or "  erros escondidos: Alt+E mostra" }, "Comment")
+					end
 				end
 				if code == 0 and index < #steps then
 					if index + 1 == #steps and #tests > 0 then return run_tests(steps[#steps], file, tests, gen) end
