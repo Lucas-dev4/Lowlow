@@ -897,16 +897,94 @@ end
 
 local function has(tool) return vim.fn.executable(tool) == 1 end
 
+-- O valgrind precisa dos símbolos do ld.so; no glibc do CachyOS eles não vêm e ele
+-- nem inicia. Testa uma vez; sem ele, o :Memoria usa o sanitizer de endereço.
+local valgrind_works
+local function valgrind_ok()
+	if valgrind_works == nil then
+		valgrind_works = has("valgrind") and vim.system({ "valgrind", "-q", "/usr/bin/true" }):wait().code == 0
+	end
+	return valgrind_works
+end
+
+-- Projetos com vários arquivos (main.c + b.c): o programa é o arquivo da pasta que
+-- tem main, mais os arquivos da pasta com a mesma extensão que não têm main.
+local SOURCE_EXT = { c = { c = true }, cpp = { cpp = true, cc = true, cxx = true } }
+
+local function defines_main(path)
+	local text = table.concat(box_lines(path), "\n")
+	text = text:gsub("/%*.-%*/", " "):gsub("//[^\n]*", " ")
+	return text:match("%f[%w_]main%s*%b()%s*{") ~= nil
+end
+
+local function tails(files)
+	return table.concat(vim.tbl_map(function(f) return vim.fn.fnamemodify(f, ":t") end, files), ", ")
+end
+
+-- O arquivo com main, os fontes a compilar e os arquivos com outro main deixados
+-- de fora; ou nil e um motivo.
+local function c_sources(file, ft)
+	local dir, exts, all = vim.fn.fnamemodify(file, ":h"), SOURCE_EXT[ft], {}
+	for entry, kind in vim.fs.dir(dir) do
+		local ext = entry:match("%.([^.]+)$")
+		if kind == "file" and ext and exts[ext] then table.insert(all, dir .. "/" .. entry) end
+	end
+	table.sort(all)
+	if #all <= 1 then return file, { file }, {} end
+	local mains, others = {}, {}
+	for _, f in ipairs(all) do
+		table.insert(defines_main(f) and mains or others, f)
+	end
+	local target
+	if vim.tbl_contains(mains, file) then
+		target = file
+	elseif #mains == 1 then
+		target = mains[1]
+	elseif #mains == 0 then
+		return nil, "nenhum arquivo da pasta tem main; crie um (ex.: main.c com #include \"" ..
+			vim.fn.fnamemodify(file, ":t:r") .. ".h\")"
+	else
+		return nil, "mais de um arquivo com main na pasta (" .. tails(mains) .. "): abra o que quer rodar e aperte Ctrl+R"
+	end
+	local sources = { target }
+	vim.list_extend(sources, others)
+	return target, sources, vim.tbl_filter(function(f) return f ~= target end, mains)
+end
+
 -- Passos (comandos em sequência) para o arquivo atual, ou nil e um motivo.
-local function steps_for(file, buf)
+-- mode "mem" (:Memoria): compila sem otimização e roda no valgrind (ou com o sanitizer).
+-- Em C/C++ o terceiro valor diz qual arquivo tem o main e o que ficou de fora.
+local function steps_for(file, buf, mode)
 	local ft, bin = vim.bo[buf].filetype, build .. "/" .. vim.fn.fnamemodify(file, ":t:r")
 	local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
-	if ft == "c" then
-		return { { "gcc", "-std=c23", "-Wall", "-Wextra", "-g", file, "-o", bin, "-lm" }, { bin } }
-	elseif ft == "cpp" then
-		-- Sanitizers acusam overflow de int e acesso fora da memória em tempo de execução.
-		return { { "g++", "-std=c++20", "-O2", "-Wall", "-Wextra", "-Wshadow",
-			"-fsanitize=address,undefined", "-g", file, "-o", bin }, { bin } }
+	if mode == "mem" and ft ~= "c" and ft ~= "cpp" then
+		return nil, ":Memoria é para C e C++"
+	end
+	if ft == "c" or ft == "cpp" then
+		local target, sources, skipped = c_sources(file, ft)
+		if not target then return nil, sources end
+		bin = build .. "/" .. vim.fn.fnamemodify(target, ":t:r") .. (mode == "mem" and "-mem" or "")
+		local cc
+		if ft == "c" then
+			cc = { "gcc", "-std=c23", "-Wall", "-Wextra", "-g" }
+		else
+			cc = { "g++", "-std=c++20", "-Wall", "-Wextra", "-Wshadow", "-g" }
+		end
+		local valgrind = mode == "mem" and valgrind_ok()
+		if mode == "mem" then
+			table.insert(cc, "-O0")
+			-- Sem valgrind, o sanitizer de endereço faz o mesmo papel (vazamento incluído).
+			if not valgrind then vim.list_extend(cc, { "-fsanitize=address,undefined", "-fno-omit-frame-pointer" }) end
+		elseif ft == "cpp" then
+			-- Sanitizers acusam overflow de int e acesso fora da memória em tempo de execução.
+			vim.list_extend(cc, { "-O2", "-fsanitize=address,undefined" })
+		end
+		vim.list_extend(cc, sources)
+		vim.list_extend(cc, { "-o", bin })
+		if ft == "c" then table.insert(cc, "-lm") end
+		local exe = valgrind and { "valgrind", "-q", "--leak-check=full", "--show-leak-kinds=definite,indirect",
+			"--track-origins=yes", "--error-exitcode=99", bin } or { bin }
+		return { cc, exe }, nil, { target = target, sources = sources, skipped = skipped }
 	elseif ft == "nasm" then
 		if not has("nasm") then return nil, "nasm não está instalado: sudo pacman -S nasm" end
 		-- Com "global main" o programa usa a libc e é ligado pelo gcc; com _start, pelo ld.
@@ -952,7 +1030,7 @@ local function panel()
 		vim.api.nvim_win_set_buf(run.win, run.buf)
 		balance()
 		for option, value in pairs({ number = false, relativenumber = false, signcolumn = "no",
-			wrap = true, list = false, cursorline = false, winfixwidth = true }) do
+			wrap = true, list = false, cursorline = false, winfixwidth = true, statuscolumn = "", foldcolumn = "0" }) do
 			vim.wo[run.win][option] = value
 		end
 		vim.api.nvim_set_current_win(code)
@@ -1031,6 +1109,12 @@ end
 local TEST_TIMEOUT_MS = 10000
 -- Sem isso o UBSan só avisa e o programa segue com código 0 (o caso passaria como OK).
 local SANITIZER_ENV = { UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1" }
+-- :Memoria: erro de memória sai com 99, para não confundir com o código do programa.
+local MEMORY_ENV = { UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1:exitcode=99",
+	ASAN_OPTIONS = "detect_leaks=1:exitcode=99:print_legend=0",
+	-- Vazamento sai com 0: com outro código o programa morre antes de imprimir a saída
+	-- guardada no buffer do printf. O vazamento é reconhecido pela mensagem.
+	LSAN_OPTIONS = "exitcode=0" }
 
 -- Roda o programa com cada entrada e confere com a saída esperada (se houver).
 local function run_tests(cmd, file, tests, gen)
@@ -1236,12 +1320,69 @@ local function board_only(what)
 	run_board(root, what)
 end
 
-local function run_file()
+-- Erros e avisos da compilação viram marcações no código (sinal e mensagem no fim
+-- da linha, contados na barra de baixo) e uma lista que o Alt+E percorre.
+local build_ns = vim.api.nvim_create_namespace("rice-build")
+vim.diagnostic.config({ virtual_text = { spacing = 2, prefix = "●" }, signs = true, severity_sort = true }, build_ns)
+local build_errors = { index = 0 }
+
+local function build_diagnostics(lines, cwd)
+	vim.diagnostic.reset(build_ns)
+	local by_buf, items = {}, {}
+	local S = vim.diagnostic.severity
+	for _, line in ipairs(lines) do
+		-- gcc: arq:linha:col: error: msg   nasm: arq:linha: error: msg (em inglês ou português)
+		local path, lnum, col, kind, msg = line:match("^(.-):(%d+):(%d+): ([%a ]-): (.*)$")
+		if not path then path, lnum, kind, msg = line:match("^(.-):(%d+): ([%a ]-): (.*)$") end
+		kind = kind and kind:lower() or ""
+		local sev = (kind:find("err") and S.ERROR) or ((kind:find("warn") or kind:find("aviso")) and S.WARN) or nil
+		if sev and path ~= "" then
+			if path:sub(1, 1) ~= "/" then path = cwd .. "/" .. path end
+			path = vim.fs.normalize(path)
+			local b = vim.fn.bufadd(path)
+			by_buf[b] = by_buf[b] or {}
+			table.insert(by_buf[b], { lnum = tonumber(lnum) - 1, col = math.max(0, (tonumber(col) or 1) - 1),
+				severity = sev, message = msg, source = "compilador" })
+			table.insert(items, { filename = path, lnum = tonumber(lnum), col = tonumber(col) or 1,
+				type = sev == S.ERROR and "E" or "W", text = msg })
+		end
+	end
+	for b, list in pairs(by_buf) do vim.diagnostic.set(build_ns, b, list) end
+	vim.fn.setqflist({}, "r", { title = "Ctrl+R", items = items })
+	build_errors.index = 0
+	return #items
+end
+
+-- Alt+E / Alt+Shift+E: vai para o próximo / anterior erro da última compilação (dá a volta).
+local function jump_error(dir)
+	local n = #vim.fn.getqflist()
+	if n == 0 then return vim.notify("A última compilação não deixou erros nem avisos") end
+	if run.code_win and vim.api.nvim_win_is_valid(run.code_win) then vim.api.nvim_set_current_win(run.code_win) end
+	build_errors.index = dir > 0 and (build_errors.index % n + 1) or ((build_errors.index - 2) % n + 1)
+	vim.cmd("silent cc " .. build_errors.index)
+	local item = vim.fn.getqflist()[build_errors.index]
+	vim.api.nvim_echo({ { string.format("(%d/%d) %s", build_errors.index, n, item.text),
+		item.type == "E" and "DiagnosticError" or "DiagnosticWarn" } }, false, {})
+end
+
+map({ "n", "i", "x" }, "<A-e>", function() jump_error(1) end, { desc = "Próximo erro da compilação" })
+map({ "n", "i", "x" }, "<A-E>", function() jump_error(-1) end, { desc = "Erro anterior da compilação" })
+
+local function run_file(mode)
+	if type(mode) ~= "string" then mode = nil end
 	local file, buf = saved_code()
 	if not file then return end
 	local root = board_root(file, buf)
-	if root then return run_board(root, "upload") end
-	local steps, reason = steps_for(file, buf)
+	if root then
+		if mode then return vim.notify(":Memoria não vale para projetos de placa", vim.log.levels.WARN) end
+		return run_board(root, "upload")
+	end
+	local steps, reason, info = steps_for(file, buf, mode)
+	if info then
+		-- Vários arquivos: tudo salvo, e as caixas e testes são os do arquivo com main.
+		if #info.sources > 1 then vim.cmd("silent! wall") end
+		file = info.target
+	end
 	-- Prioridade: caixas (entrada com --- ou saída esperada preenchida), depois
 	-- exemplos a1.in/a1.out da pasta; sem nada disso, uma execução comum.
 	local ins, outs = split_cases(box_lines(input_path(file))), split_cases(box_lines(expected_path(file)))
@@ -1256,7 +1397,12 @@ local function run_file()
 	else
 		tests = find_tests(file)
 	end
+	if mode == "mem" then
+		-- Memória: uma execução só, com o primeiro caso da caixa de entrada.
+		tests, mismatch = {}, nil
+	end
 	local stdin = #tests == 0 and input_text(file) or nil
+	if mode == "mem" and ins[1] then stdin = table.concat(ins[1], "\n") .. "\n" end
 	run.gen = (run.gen or 0) + 1
 	local gen = run.gen
 	if run.job then vim.fn.jobstop(run.job) end
@@ -1264,6 +1410,13 @@ local function run_file()
 	if not steps then return write({ "[ !! ] " .. reason }, "WarningMsg") end
 	vim.fn.mkdir(build, "p")
 	local started = vim.uv.hrtime()
+	if mode == "mem" then
+		write({ valgrind_ok() and "< memória: valgrind (vazamentos, acesso fora do vetor, variável sem valor)"
+			or "< memória: sanitizer de endereço (vazamentos e acesso fora do vetor; o valgrind não funciona aqui)" }, "Comment")
+	end
+	if info and #info.skipped > 0 then
+		write({ "< fora: " .. tails(info.skipped) .. " (cada um tem o próprio main)" }, "Comment")
+	end
 	if #tests > 0 then
 		write({ string.format("< testes: %s .. %s", tests[1].label, tests[#tests].label) }, "Comment")
 		if mismatch then write({ mismatch }, "WarningMsg") end
@@ -1274,32 +1427,58 @@ local function run_file()
 		write({ string.format("< entrada: %s%s", shown, #lines > 1 and string.format("  (+%d linhas)", #lines - 1) or "") }, "Comment")
 	end
 
+	local leaked = false   -- :Memoria: o sanitizer avisou de vazamento
 	local function step(index)
 		local cmd = steps[index]
 		-- Mostra só os nomes dos arquivos; o caminho completo não cabe no painel.
 		local shown = vim.tbl_map(function(arg)
-			return (arg == file or arg:find(build, 1, true) == 1) and vim.fn.fnamemodify(arg, ":t") or arg
+			return arg:sub(1, 1) == "/" and vim.fn.fnamemodify(arg, ":t") or arg
 		end, cmd)
 		write({ "$ " .. table.concat(shown, " ") }, "Comment")
+		local compiling = index < #steps
+		local collected = {}
 		local function output(_, data)
 			if data then
 				if data[#data] == "" then table.remove(data) end
+				if mode == "mem" then
+					-- O valgrind põe "==1234== " em toda linha e o sanitizer despeja o mapa da
+					-- memória e a BuildId de cada biblioteca: só atrapalham a leitura.
+					data = vim.tbl_filter(function(l)
+						return not (l:match("^=?>?%s*0x%x+: ") or l:match("^Shadow bytes around") or l:match("^=+$"))
+					end, vim.tbl_map(function(l)
+						return (l:gsub("^==%d+== ?", ""):gsub(" %(BuildId: %x+%)", ""))
+					end, data))
+					for _, l in ipairs(data) do
+						if l:match("LeakSanitizer: detected memory leaks") then leaked = true end
+					end
+				end
+				if compiling then vim.list_extend(collected, data) end
 				if #data > 0 then write(data) end
 			end
 		end
 		run.job = vim.fn.jobstart(cmd, {
 			cwd = vim.fn.fnamemodify(file, ":h"),
-			env = SANITIZER_ENV,
+			env = mode == "mem" and MEMORY_ENV or SANITIZER_ENV,
 			on_stdout = output,
 			on_stderr = output,
 			on_exit = function(_, code)
 				if run.gen ~= gen then return end
 				run.job = nil
+				if compiling then
+					local n = build_diagnostics(collected, vim.fn.fnamemodify(file, ":h"))
+					if code ~= 0 and n > 0 then write({ "  Alt+E vai para o erro no código" }, "Comment") end
+				end
 				if code == 0 and index < #steps then
 					if index + 1 == #steps and #tests > 0 then return run_tests(steps[#steps], file, tests, gen) end
 					return step(index + 1)
 				end
 				local ms = (vim.uv.hrtime() - started) / 1e6
+				if mode == "mem" and not compiling then
+					-- 99 = o valgrind/sanitizer achou erro; outro código diferente de 0 é do programa.
+					local text = (code == 99 or leaked) and "[ FAIL ] erros de memória: veja acima (arquivo:linha em cada um)"
+						or string.format("[ %s ] sem erros de memória; saiu com %d em %.2f s", code == 0 and "OK" or "FAIL", code, ms / 1000)
+					return write({ "", text }, (code == 0 and not leaked) and "DiagnosticOk" or "DiagnosticError")
+				end
 				write({ "", string.format("[ %s ] saiu com %d em %.2f s", code == 0 and "OK" or "FAIL", code, ms / 1000) },
 					code == 0 and "DiagnosticOk" or "DiagnosticError")
 			end,
@@ -1390,6 +1569,7 @@ local function toggle_box(kind)
 	show_slot(file)
 	vim.wo[run.input_win].number = false
 	vim.wo[run.input_win].signcolumn = "no"
+	vim.wo[run.input_win].statuscolumn = ""
 	balance()
 	vim.cmd.startinsert()
 end
@@ -1496,6 +1676,535 @@ end
 map({ "n", "i", "x" }, "<C-t>", external_terminal, { desc = "Terminal externo em ~/Vscode" })
 
 -- -----------------------------------------------------------------------------
+-- 10b. Ferramentas de C/C++ e Assembly
+-- -----------------------------------------------------------------------------
+-- :Alterna (Alt+H) troca .c <-> .h; :Prototipos atualiza o .h pelas funções do .c;
+-- :Asm mostra o Assembly que o gcc gera; :Memoria roda no valgrind; :Caso salva as
+-- caixas como a1.in/a1.out; arquivo novo já abre com um modelo.
+
+local function readable(path) return vim.fn.filereadable(path) == 1 or find_buf(path) ~= -1 end
+
+-- O par de um arquivo (b.c -> b.h); o segundo valor diz se ele já existe.
+local PAIRS = { c = { "h" }, h = { "c", "cpp" }, cpp = { "hpp", "h", "hh" }, cc = { "hpp", "h", "hh" },
+	cxx = { "hpp", "h", "hh" }, hpp = { "cpp", "cc", "cxx" }, hh = { "cpp", "cc", "cxx" } }
+
+local function pair_of(file)
+	local root, ext = file:match("^(.*)%.([^./]+)$")
+	local list = root and PAIRS[ext]
+	if not list then return nil end
+	for _, e in ipairs(list) do
+		if readable(root .. "." .. e) then return root .. "." .. e, true end
+	end
+	return root .. "." .. list[1], false
+end
+
+local function alternate()
+	local file = code_file()
+	if not file then return end
+	local other, exists = pair_of(file)
+	if not other then return vim.notify("Alterna: só para .c/.cpp e .h/.hpp", vim.log.levels.WARN) end
+	if not exists and vim.fn.confirm("Criar " .. vim.fn.fnamemodify(other, ":t") .. "?", "&Sim\n&Não", 1) ~= 1 then
+		return
+	end
+	if run.code_win and vim.api.nvim_win_is_valid(run.code_win) then vim.api.nvim_set_current_win(run.code_win) end
+	vim.cmd.edit(vim.fn.fnameescape(other))
+end
+
+vim.api.nvim_create_user_command("Alterna", alternate, { desc = "Troca entre o .c e o .h" })
+map({ "n", "i", "x" }, "<A-h>", alternate, { desc = "Trocar entre .c e .h (:Alterna)" })
+
+-- ---- :Prototipos -------------------------------------------------------------
+-- Lê as funções do .c pelo treesitter e deixa o .h igual: corrige assinaturas que
+-- mudaram e acrescenta as que faltam antes do #endif. Nunca apaga declaração.
+local function ts_root(buf)
+	local parser = vim.treesitter.get_parser(buf, "c", { error = false })
+	return parser and parser:parse()[1]:root() or nil
+end
+
+-- Nome da função num declarador (atravessa ponteiros: int *f(void)).
+local function func_name(node, buf)
+	while node do
+		if node:type() == "function_declarator" then
+			local id = node:field("declarator")[1]
+			return id and id:type() == "identifier" and vim.treesitter.get_node_text(id, buf) or nil
+		end
+		node = node:field("declarator")[1]
+	end
+end
+
+local function oneline(text)
+	return (text:gsub("%s+", " "):gsub("%( ", "("):gsub(" %)", ")"):gsub("^ ", ""):gsub(" $", ""))
+end
+
+-- Percorre o arquivo e os blocos #if/#ifdef (a guarda do .h é um deles).
+local function each_top(node, fn)
+	for child in node:iter_children() do
+		local t = child:type()
+		if t:match("^preproc_if") or t == "preproc_else" or t == "preproc_elif" or t == "linkage_specification"
+			or t == "declaration_list" then
+			each_top(child, fn)
+		else
+			fn(child, t)
+		end
+	end
+end
+
+local function c_definitions(buf)
+	local root, list = ts_root(buf), {}
+	if not root then return nil end
+	each_top(root, function(node, t)
+		if t ~= "function_definition" then return end
+		for c in node:iter_children() do
+			if c:type() == "storage_class_specifier" and vim.treesitter.get_node_text(c, buf) == "static" then return end
+		end
+		local name = func_name(node:field("declarator")[1], buf)
+		local body = node:field("body")[1]
+		if not name or name == "main" or not body then return end
+		local sr, sc = node:start()
+		local br, bc = body:start()
+		local text = table.concat(vim.api.nvim_buf_get_text(buf, sr, sc, br, bc, {}), " ")
+		table.insert(list, { name = name, sig = oneline(text) .. ";" })
+	end)
+	return list
+end
+
+local function header_declarations(buf)
+	local root, decls = ts_root(buf), {}
+	if not root then return decls end
+	each_top(root, function(node, t)
+		if t ~= "declaration" then return end
+		local name = func_name(node:field("declarator")[1], buf)
+		if name then
+			local sr, sc, er, ec = node:range()
+			decls[name] = { sr = sr, sc = sc, er = er, ec = ec, text = oneline(vim.treesitter.get_node_text(node, buf)) }
+		end
+	end)
+	return decls
+end
+
+local function load_buf(path)
+	local buf = find_buf(path)
+	if buf == -1 then buf = vim.fn.bufadd(path) end
+	vim.fn.bufload(buf)
+	return buf
+end
+
+vim.api.nvim_create_user_command("Prototipos", function()
+	local file = code_file()
+	if not file then return end
+	local ext = file:match("%.([^./]+)$")
+	if ext ~= "c" and ext ~= "h" then
+		return vim.notify("Prototipos: só para C (.c/.h); C++ não tem parser do treesitter aqui", vim.log.levels.WARN)
+	end
+	local root = file:sub(1, -#ext - 2)
+	local cfile, hfile = root .. ".c", root .. ".h"
+	if not readable(cfile) then return vim.notify("Prototipos: não achei " .. vim.fn.fnamemodify(cfile, ":t"), vim.log.levels.WARN) end
+	if not readable(hfile) then
+		return vim.notify("Prototipos: " .. vim.fn.fnamemodify(hfile, ":t") .. " não existe; crie com Alt+H", vim.log.levels.WARN)
+	end
+	local cbuf, hbuf = load_buf(cfile), load_buf(hfile)
+	local defs = c_definitions(cbuf)
+	if not defs then return vim.notify("Prototipos: falta o parser de C do treesitter", vim.log.levels.WARN) end
+	local decls = header_declarations(hbuf)
+
+	local changes, added, seen = {}, {}, {}
+	for _, d in ipairs(defs) do
+		seen[d.name] = true
+		local old = decls[d.name]
+		if not old then
+			table.insert(added, d.sig)
+		elseif old.text ~= d.sig then
+			table.insert(changes, { old = old, sig = d.sig, name = d.name })
+		end
+	end
+	local orphans = {}
+	for name in pairs(decls) do
+		if not seen[name] then table.insert(orphans, name) end
+	end
+	table.sort(orphans)
+
+	-- As novas entram antes do último #endif (a guarda), separadas por linha em branco.
+	if #added > 0 then
+		local lines = vim.api.nvim_buf_get_lines(hbuf, 0, -1, false)
+		local at = #lines
+		for i = #lines, 1, -1 do
+			if lines[i]:match("^%s*#%s*endif") then at = i - 1 break end
+		end
+		local block = vim.list_extend({}, added)
+		if at > 0 and lines[at]:match("%S") then table.insert(block, 1, "") end
+		if at < #lines then table.insert(block, "") end
+		vim.api.nvim_buf_set_lines(hbuf, at, at, false, block)
+	end
+	-- Trocas de baixo para cima, para as posições de cima continuarem valendo.
+	table.sort(changes, function(a, b) return a.old.sr > b.old.sr end)
+	for _, c in ipairs(changes) do
+		vim.api.nvim_buf_set_text(hbuf, c.old.sr, c.old.sc, c.old.er, c.old.ec, { c.sig })
+	end
+	if #added + #changes > 0 then
+		vim.api.nvim_buf_call(hbuf, function() vim.cmd("silent update") end)
+	end
+
+	local msg = {}
+	if #changes > 0 then
+		table.insert(msg, #changes .. " atualizada" .. (#changes > 1 and "s" or "") .. " (" ..
+			table.concat(vim.tbl_map(function(c) return c.name end, changes), ", ") .. ")")
+	end
+	if #added > 0 then table.insert(msg, #added .. " nova" .. (#added > 1 and "s" or "")) end
+	if #msg == 0 then table.insert(msg, "nada a mudar") end
+	local text = "Prototipos em " .. vim.fn.fnamemodify(hfile, ":t") .. ": " .. table.concat(msg, ", ")
+	if #orphans > 0 then
+		text = text .. "\nNo .h mas não no .c (talvez em outro arquivo): " .. table.concat(orphans, ", ")
+	end
+	vim.notify(text)
+end, { desc = "Atualiza as declarações do .h pelas funções do .c" })
+
+-- ---- :Asm ----------------------------------------------------------------------
+-- Assembly que o gcc gera para o arquivo (sintaxe Intel, a do NASM), numa janela à
+-- direita do código. As instruções da linha do cursor ficam destacadas.
+-- :Asm usa -O0 (o código mais direto); :Asm 2 usa -O2, para comparar.
+local asmv = { buf = nil, win = nil, src = nil, map = {}, level = "0" }
+local asm_ns = vim.api.nvim_create_namespace("rice-asm")
+local ASM_KEEP = { string = true, ascii = true, asciz = true, long = true, quad = true, byte = true,
+	word = true, value = true, zero = true, globl = false }
+
+-- Tira as diretivas que só servem ao montador e guarda de que linha do C veio cada instrução.
+local function clean_asm(text, src_tail)
+	local files, out, map, cur = {}, {}, {}, nil
+	for _, l in ipairs(vim.split(text, "\n")) do
+		if l:match("^%s*%.section%s+%.debug") then break end
+		-- O gcc novo põe os nomes entre aspas ("soma":, call "malloc"@PLT).
+		if not l:match("^%s+%.") then l = l:gsub('"([%w_%.%$]+)"', "%1") end
+		local num, rest = l:match("^%s*%.file%s+(%d+)%s+(.*)$")
+		if num then
+			local name
+			for q in rest:gmatch('"([^"]*)"') do name = q end
+			files[num] = name and vim.fn.fnamemodify(name, ":t")
+		else
+			local fnum, line = l:match("^%s*%.loc%s+(%d+)%s+(%d+)")
+			if fnum then
+				cur = files[fnum] == src_tail and tonumber(line) or nil
+			else
+				local label = l:match("^([%w_%.%$]+):")
+				local directive = l:match("^%s+%.(%w+)")
+				if label then
+					-- .L2 (destino de salto) e .LC0 (texto) ficam; .LFB0, .LVL1... são internos.
+					if not label:match("^%.L") or label:match("^%.L%d+$") or label:match("^%.LC%d+$") then
+						if not label:match("^%.") and #out > 0 then table.insert(out, "") end
+						table.insert(out, label .. ":")
+						cur = nil
+					end
+				elseif directive then
+					if ASM_KEEP[directive] then table.insert(out, l) end
+				elseif l:match("^%s+%S") then
+					table.insert(out, l)
+					map[#out] = cur
+				end
+			end
+		end
+	end
+	return out, map
+end
+
+local function asm_highlight()
+	if not (asmv.buf and vim.api.nvim_buf_is_valid(asmv.buf)) then return end
+	vim.api.nvim_buf_clear_namespace(asmv.buf, asm_ns, 0, -1)
+	if vim.api.nvim_buf_get_name(0) ~= asmv.src then return end
+	local lnum, first = vim.fn.line("."), nil
+	for i, src_line in pairs(asmv.map) do
+		if src_line == lnum then
+			vim.api.nvim_buf_set_extmark(asmv.buf, asm_ns, i - 1, 0, { line_hl_group = "Visual" })
+			first = first and math.min(first, i) or i
+		end
+	end
+	if first and asmv.win and vim.api.nvim_win_is_valid(asmv.win) then
+		vim.api.nvim_win_set_cursor(asmv.win, { first, 0 })
+	end
+end
+
+local function asm_refresh()
+	local src = asmv.src
+	local ft = vim.bo[find_buf(src)].filetype
+	local cc = ft == "c" and { "gcc", "-std=c23" } or { "g++", "-std=c++20" }
+	vim.list_extend(cc, { "-O" .. asmv.level, "-g", "-S", "-masm=intel", "-fno-asynchronous-unwind-tables",
+		"-fcf-protection=none", "-o", "-", src })
+	vim.system(cc, { text = true, cwd = vim.fn.fnamemodify(src, ":h") }, vim.schedule_wrap(function(out)
+		if not (asmv.buf and vim.api.nvim_buf_is_valid(asmv.buf)) then return end
+		local lines, map = {}, {}
+		if out.code ~= 0 then
+			lines = { "; não compilou (Ctrl+R mostra os erros):" }
+			for _, l in ipairs(vim.split(out.stderr or "", "\n", { trimempty = true })) do table.insert(lines, "; " .. l) end
+		else
+			local text = out.stdout or ""
+			if ft == "cpp" and has("c++filt") then
+				text = vim.system({ "c++filt" }, { stdin = text, text = true }):wait().stdout or text
+			end
+			lines, map = clean_asm(text, vim.fn.fnamemodify(src, ":t"))
+		end
+		vim.bo[asmv.buf].modifiable = true
+		vim.api.nvim_buf_set_lines(asmv.buf, 0, -1, false, lines)
+		vim.bo[asmv.buf].modifiable = false
+		asmv.map = map
+		if asmv.win and vim.api.nvim_win_is_valid(asmv.win) then
+			vim.wo[asmv.win].winbar = string.format(" asm de %s  (-O%s, q fecha)", vim.fn.fnamemodify(src, ":t"), asmv.level)
+		end
+		local code = vim.fn.bufwinid(find_buf(src))
+		if code ~= -1 then vim.api.nvim_win_call(code, asm_highlight) end
+	end))
+end
+
+local function asm_close()
+	if asmv.win and vim.api.nvim_win_is_valid(asmv.win) then vim.api.nvim_win_close(asmv.win, true) end
+	asmv.win = nil
+end
+
+local function asm_open(level)
+	local file = code_file()
+	local ft = file and vim.bo[find_buf(file)].filetype
+	if ft ~= "c" and ft ~= "cpp" then return vim.notify(":Asm é para C e C++", vim.log.levels.WARN) end
+	vim.cmd("silent! update")
+	asmv.src, asmv.level = file, (level and level ~= "") and level or "0"
+	if not (asmv.buf and vim.api.nvim_buf_is_valid(asmv.buf)) then
+		asmv.buf = vim.api.nvim_create_buf(false, true)
+		vim.bo[asmv.buf].bufhidden = "hide"
+		vim.bo[asmv.buf].filetype = "nasm"
+		vim.api.nvim_buf_set_name(asmv.buf, "[asm]")
+		vim.keymap.set("n", "q", asm_close, { buffer = asmv.buf, desc = "Fechar o asm" })
+	end
+	if not (asmv.win and vim.api.nvim_win_is_valid(asmv.win)) then
+		local code = run.code_win and vim.api.nvim_win_is_valid(run.code_win) and run.code_win or vim.api.nvim_get_current_win()
+		quietly(function()
+			vim.api.nvim_set_current_win(code)
+			vim.cmd("noautocmd rightbelow vsplit")
+			asmv.win = vim.api.nvim_get_current_win()
+			vim.api.nvim_win_set_buf(asmv.win, asmv.buf)
+			for option, value in pairs({ number = false, relativenumber = false, signcolumn = "no", wrap = false,
+				list = false, cursorline = false, statuscolumn = "", foldcolumn = "0" }) do
+				vim.wo[asmv.win][option] = value
+			end
+			vim.api.nvim_set_current_win(code)
+		end)
+	end
+	asm_refresh()
+end
+
+vim.api.nvim_create_user_command("Asm", function(o) asm_open(o.args) end,
+	{ nargs = "?", desc = "Assembly gerado pelo gcc (:Asm 2 para -O2)" })
+
+local asm_group = vim.api.nvim_create_augroup("RiceAsm", { clear = true })
+vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
+	group = asm_group,
+	callback = function()
+		if asmv.win and vim.api.nvim_win_is_valid(asmv.win) then asm_highlight() end
+	end,
+})
+vim.api.nvim_create_autocmd("BufWritePost", {
+	group = asm_group,
+	callback = function(args)
+		if asmv.win and vim.api.nvim_win_is_valid(asmv.win) and vim.api.nvim_buf_get_name(args.buf) == asmv.src then
+			asm_refresh()
+		end
+	end,
+})
+
+-- ---- :Memoria e :Caso ----------------------------------------------------------
+vim.api.nvim_create_user_command("Memoria", function() run_file("mem") end,
+	{ desc = "Roda no valgrind: vazamentos e acessos errados de memória" })
+
+-- Salva a entrada e a saída esperada atuais como a1.in/a1.out, a2... (nunca sobrescreve).
+vim.api.nvim_create_user_command("Caso", function()
+	local file = code_file()
+	if not file then return end
+	local ins, outs = split_cases(box_lines(input_path(file))), split_cases(box_lines(expected_path(file)))
+	if #ins == 0 and #outs == 0 then
+		return vim.notify("Caso: as caixas estão vazias (Alt+I entrada, Alt+O saída esperada)", vim.log.levels.WARN)
+	end
+	local dir, name = vim.fn.fnamemodify(file, ":h"), vim.fn.fnamemodify(file, ":t:r")
+	local n, saved = 0, {}
+	for i = 1, math.max(#ins, #outs) do
+		repeat
+			n = n + 1
+		until vim.fn.filereadable(dir .. "/" .. name .. n .. ".in") == 0 and vim.fn.filereadable(dir .. "/" .. name .. n .. ".out") == 0
+		local base = dir .. "/" .. name .. n
+		vim.fn.writefile(ins[i] or {}, base .. ".in")
+		if outs[i] then vim.fn.writefile(outs[i], base .. ".out") end
+		table.insert(saved, name .. n)
+	end
+	vim.notify("Caso: salvos " .. table.concat(saved, ", ") .. " (.in/.out) ao lado de " .. vim.fn.fnamemodify(file, ":t") ..
+		"\nCom as caixas vazias, o Ctrl+R passa a usar esses arquivos.")
+end, { desc = "Salva as caixas como a1.in/a1.out" })
+
+-- ---- Modelos para arquivo novo -----------------------------------------------
+-- Só para arquivo que ainda não existe. Fica "sem mudanças": se nada for digitado,
+-- o autosave não cria o arquivo.
+local function guard(name, ext)
+	return (name:upper():gsub("[^%w]", "_")) .. "_" .. (ext == "hpp" and "HPP" or "H")
+end
+
+local TEMPLATES = {
+	c = function(root, name)
+		if readable(root .. ".h") then return { '#include "' .. name .. '.h"', "", "" }, { 3, 0 } end
+		return { "#include <stdio.h>", "#include <stdlib.h>", "#include <stdbool.h>", "",
+			"int main(void) {", "\t", "\treturn 0;", "}" }, { 6, 1 }
+	end,
+	cpp = function(root, name)
+		for _, e in ipairs({ "hpp", "h" }) do
+			if readable(root .. "." .. e) then return { '#include "' .. name .. "." .. e .. '"', "", "" }, { 3, 0 } end
+		end
+		return { "#include <bits/stdc++.h>", "using namespace std;", "", "int main() {", "\t", "\treturn 0;", "}" }, { 5, 1 }
+	end,
+	h = function(_, name)
+		local g = guard(name, "h")
+		return { "#ifndef " .. g, "#define " .. g, "", "#include <stdbool.h>", "", "", "", "#endif" }, { 6, 0 }
+	end,
+	hpp = function(_, name)
+		local g = guard(name, "hpp")
+		return { "#ifndef " .. g, "#define " .. g, "", "", "", "#endif" }, { 4, 0 }
+	end,
+	asm = function()
+		return { "section .data", "", "section .text", "global _start", "", "_start:", "\t",
+			"\tmov     rax, 60  ; exit(0)", "\txor     rdi, rdi", "\tsyscall" }, { 7, 1 }
+	end,
+}
+TEMPLATES.cc, TEMPLATES.cxx, TEMPLATES.hh, TEMPLATES.nasm = TEMPLATES.cpp, TEMPLATES.cpp, TEMPLATES.hpp, TEMPLATES.asm
+
+vim.api.nvim_create_autocmd("BufNewFile", {
+	group = vim.api.nvim_create_augroup("RiceTemplates", { clear = true }),
+	pattern = { "*.c", "*.cpp", "*.cc", "*.cxx", "*.h", "*.hpp", "*.hh", "*.asm", "*.nasm" },
+	callback = function(args)
+		local file = vim.api.nvim_buf_get_name(args.buf)
+		if file:sub(1, #inputs + 1) == inputs .. "/" then return end
+		local root, ext = file:match("^(.*)%.([^./]+)$")
+		local make = root and TEMPLATES[ext]
+		if not make then return end
+		local lines, cursor = make(root, vim.fn.fnamemodify(file, ":t:r"))
+		vim.api.nvim_buf_set_lines(args.buf, 0, -1, false, lines)
+		vim.bo[args.buf].modified = false
+		vim.schedule(function()
+			if vim.api.nvim_get_current_buf() == args.buf then pcall(vim.api.nvim_win_set_cursor, 0, cursor) end
+		end)
+	end,
+})
+
+-- -----------------------------------------------------------------------------
+-- 10c. Dobrar blocos (como no VSCode)
+-- -----------------------------------------------------------------------------
+-- Funções, if, for, while, struct... encolhem até a primeira linha:
+--   int soma(int a, int b) {  ··· 15 linhas }
+-- A coluna da esquerda mostra ▾ (aberto) e ▸ (fechado); clicar troca. O arquivo
+-- sempre abre com tudo aberto. Em C decide pelo treesitter; em C++ pelas { } da
+-- sintaxe; em Assembly cada rótulo dobra até o próximo; no resto, pela indentação.
+opt.foldlevelstart = 99
+opt.foldtext = "v:lua.rice_foldtext()"
+opt.fillchars:append({ fold = " " })
+opt.statuscolumn = "%s%=%l %#FoldColumn#%@v:lua.rice_fold_click@%{v:lua.rice_fold_mark()}%X%* "
+
+function _G.rice_fold_mark()
+	local l = vim.v.lnum
+	if vim.v.virtnum ~= 0 then return " " end
+	if vim.fn.foldclosed(l) == l then return "▸" end
+	local level = vim.fn.foldlevel(l)
+	if level > 0 and level > vim.fn.foldlevel(l - 1) then return "▾" end
+	return " "
+end
+
+function _G.rice_fold_click(_, _, button)
+	if button ~= "l" then return end
+	local pos = vim.fn.getmousepos()
+	if pos.line == 0 or pos.winid == 0 then return end
+	vim.api.nvim_win_call(pos.winid, function()
+		if vim.fn.foldclosed(pos.line) ~= -1 then
+			vim.cmd(pos.line .. "foldopen")
+		elseif vim.fn.foldlevel(pos.line) > 0 then
+			vim.cmd(pos.line .. "foldclose")
+		end
+	end)
+end
+
+-- A linha dobrada mantém as cores do código e ganha a contagem no fim.
+local NO_HL = { spell = true, nospell = true, conceal = true }
+function _G.rice_foldtext()
+	local s, e = vim.v.foldstart, vim.v.foldend
+	local buf = vim.api.nvim_get_current_buf()
+	local line = vim.fn.getline(s)
+	local use_ts = vim.treesitter.highlighter.active[buf] ~= nil
+	local chunks, text, hl, width = {}, "", nil, 0
+	local function push(piece, group)
+		if group ~= hl then
+			if text ~= "" then table.insert(chunks, { text, hl or "Normal" }) end
+			text, hl = "", group
+		end
+		text = text .. piece
+	end
+	for i = 1, #line do
+		local ch, group = line:sub(i, i), nil
+		if use_ts then
+			local caps = vim.treesitter.get_captures_at_pos(buf, s - 1, i - 1)
+			for j = #caps, 1, -1 do
+				if not NO_HL[caps[j].capture] and caps[j].capture:sub(1, 1) ~= "_" then
+					group = "@" .. caps[j].capture
+					break
+				end
+			end
+		else
+			local name = vim.fn.synIDattr(vim.fn.synIDtrans(vim.fn.synID(s, i, 1)), "name")
+			group = name ~= "" and name or nil
+		end
+		if ch == "\t" then
+			local n = vim.bo.tabstop - width % vim.bo.tabstop
+			push(string.rep(" ", n), group)
+			width = width + n
+		else
+			push(ch, group)
+			width = width + 1
+		end
+	end
+	if text ~= "" then table.insert(chunks, { text, hl or "Normal" }) end
+	table.insert(chunks, { "  ··· " .. (e - s) .. (e - s == 1 and " linha " or " linhas "), "Comment" })
+	if line:match("{%s*$") then table.insert(chunks, { "}", "Delimiter" }) end
+	return chunks
+end
+
+-- Rótulo global abre uma dobra; rótulo local (.loop:) uma dobra dentro dela.
+function _G.rice_asm_fold(lnum)
+	local line = vim.fn.getline(lnum)
+	if line:match("^%s*section") or line:match("^%s*%.section") or line:match("^%s*%.text") or line:match("^%s*%.data") then
+		return "0"
+	end
+	if line:match("^%.[%w_]+:") then return ">2" end
+	if line:match("^[%w_%$@%?][%w_%.%$@%?]*:") then return ">1" end
+	return "="
+end
+
+vim.api.nvim_create_autocmd("FileType", {
+	group = vim.api.nvim_create_augroup("RiceFolds", { clear = true }),
+	callback = function(args)
+		if vim.bo[args.buf].buftype ~= "" or vim.api.nvim_get_current_buf() ~= args.buf then return end
+		local ft, o = args.match, vim.opt_local
+		local lang = vim.treesitter.language.get_lang(ft)
+		if vim.treesitter.highlighter.active[args.buf] and lang and vim.treesitter.query.get(lang, "folds") then
+			o.foldmethod, o.foldexpr = "expr", "v:lua.vim.treesitter.foldexpr()"
+		elseif ft == "nasm" or ft == "asm" then
+			o.foldmethod, o.foldexpr = "expr", "v:lua.rice_asm_fold(v:lnum)"
+		elseif ft == "cpp" or ft == "c" or ft == "arduino" or ft == "cuda" or ft == "java" or ft == "cs" then
+			o.foldmethod = "syntax"
+		else
+			o.foldmethod = "indent"
+		end
+		o.foldlevel = 99
+	end,
+})
+
+-- Ctrl+Shift+[ encolhe e Ctrl+Shift+] abre o bloco do cursor, como no VSCode.
+-- Alt+[ e Alt+] fazem o mesmo (teclados ABNT2 e terminais que não mandam o Ctrl+Shift).
+local function fold(cmd) return function() vim.cmd("silent! normal! " .. cmd) end end
+for _, key in ipairs({ "<C-S-[>", "<C-{>", "<A-[>" }) do
+	map({ "n", "i" }, key, fold("zc"), { desc = "Encolher o bloco" })
+end
+for _, key in ipairs({ "<C-S-]>", "<C-}>", "<A-]>" }) do
+	map({ "n", "i" }, key, fold("zo"), { desc = "Abrir o bloco" })
+end
+
+-- -----------------------------------------------------------------------------
 -- 11. Mapa de atalhos (which-key) e menu do Espaço
 -- -----------------------------------------------------------------------------
 -- F1, em qualquer modo, mostra todos os atalhos do modo atual com a descrição.
@@ -1515,6 +2224,15 @@ map("n", "<leader>3", function() go(3) end, { desc = "Ir para a saída" })
 map("n", "<leader>t", external_terminal, { desc = "Terminal externo (Ctrl+T)" })
 map("n", "<leader>c", apply_theme, { desc = "Recarregar as cores do wallpaper" })
 map("n", "<leader>u", "<Cmd>LwUpdate<CR>", { desc = "Atualizar os plugins" })
+map("n", "<leader>h", alternate, { desc = "Trocar entre .c e .h (Alt+H)" })
+map("n", "<leader>p", "<Cmd>Prototipos<CR>", { desc = "Atualizar o .h pelo .c (:Prototipos)" })
+map("n", "<leader>a", function()
+	if asmv.win and vim.api.nvim_win_is_valid(asmv.win) then asm_close() else asm_open() end
+end, { desc = "Ver o Assembly gerado (:Asm)" })
+map("n", "<leader>v", function() run_file("mem") end, { desc = "Procurar erros de memória (:Memoria)" })
+map("n", "<leader>n", "<Cmd>Caso<CR>", { desc = "Salvar as caixas como a1.in/a1.out (:Caso)" })
+map("n", "<leader>z", fold("zM"), { desc = "Encolher todos os blocos" })
+map("n", "<leader>Z", fold("zR"), { desc = "Abrir todos os blocos" })
 
 local wk = plugin("which-key")
 if wk then

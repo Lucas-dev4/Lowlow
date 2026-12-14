@@ -26,6 +26,24 @@ Tudo volta com um `Ctrl+Z` só. No fim aparece quantas linhas mudaram, ou "nada 
 
 **Exemplo:** quero arrumar um arquivo colado da internet: `Esc`, `Espaço`, `o`. Em NASM, `mov   rax,1    ; write` vira `<TAB>mov     rax,1  ; write`, alinhado com as linhas de cima e de baixo.
 
+Blocos dobram como no VSCode: funções, `if`, `for`, `while`, `struct` e qualquer `{ }` encolhem até a primeira linha, que fica com as cores do código e a contagem no fim (`int soma(int *v, int n) {  ··· 6 linhas }`). Ao lado do número da linha, `▾` marca um bloco aberto e `▸` um fechado; clicar troca. `Ctrl+Shift+[` encolhe e `Ctrl+Shift+]` abre o bloco do cursor (`Alt+[` e `Alt+]` fazem o mesmo, para teclado ABNT2); `Espaço`, `z` encolhe tudo e `Espaço`, `Z` abre tudo. O arquivo sempre abre com tudo aberto. Em C quem decide os blocos é o treesitter, em C++ as `{ }`, em Assembly cada rótulo (até o próximo; `.loop:` dobra dentro da função) e nas outras linguagens a indentação.
+
+Arquivo novo já abre com um modelo, e o cursor no lugar de escrever: `.c` com os `#include` comuns e o `main` (ou só `#include "b.h"`, se o `b.h` já existe), `.cpp` com `<bits/stdc++.h>` e `main`, `.h`/`.hpp` com a guarda `#ifndef B_H`, `.asm` com `section .text` e `_start` saindo pelo `exit`. Se nada for digitado, o arquivo não é criado.
+
+### FERRAMENTAS DE C
+
+Para trabalhos com vários arquivos (`main.c` + `b.c` + `b.h`):
+
+- **`Ctrl+R` junta os arquivos.** O programa é o arquivo da pasta que tem `main`, mais os outros `.c` da pasta sem `main` (em C++, `.cpp`/`.cc`/`.cxx`). Funciona de qualquer um deles: no `b.c` ele acha o `main.c`, e as caixas de entrada e saída usadas são as do `main.c`. Arquivos com outro `main` ficam de fora e aparecem na saída (`< fora: exe.c`); com mais de um `main` e o aberto sem nenhum, ele pede para abrir o que vai rodar.
+- **Erros no código.** Erros e avisos do compilador marcam a linha (sinal na lateral e a mensagem no fim) e entram na contagem da barra de baixo. `Alt+E` vai para o próximo, abrindo o `b.h` se for lá, e `Alt+Shift+E` volta. Somem na próxima compilação sem erro.
+- **`:Alterna`** (`Alt+H`, `Espaço`, `h`): troca entre `b.c` e `b.h` (`.cpp` e `.hpp`); se o par não existe, pergunta se cria.
+- **`:Prototipos`** (`Espaço`, `p`): lê as funções do `.c` pelo treesitter e deixa o `.h` igual: corrige declaração com assinatura diferente, acrescenta as que faltam antes do `#endif` e deixa de fora as `static` e o `main`. Nunca apaga: uma declaração do `.h` sem função no `.c` só é avisada (pode estar em outro arquivo). Volta com `Ctrl+Z` no `.h`. Só C.
+- **`:Asm`** (`Espaço`, `a`): abre à direita o Assembly que o gcc gera para o arquivo, em sintaxe Intel (a do NASM), sem as diretivas internas. As instruções da linha do cursor ficam destacadas e o asm se atualiza ao salvar. `:Asm` usa `-O0`; `:Asm 2` usa `-O2`, para comparar. `q` fecha.
+- **`:Memoria`** (`Espaço`, `v`): compila sem otimização e roda uma vez com a caixa de entrada, procurando vazamento de `malloc`, acesso fora do vetor, uso depois do `free` e `free` duplo, com o arquivo e a linha de cada erro. Usa o valgrind quando ele funciona; no CachyOS ele não inicia (o glibc vem sem os símbolos que ele exige), e o `:Memoria` usa o sanitizer de endereço do gcc, que acha os mesmos erros.
+- **`:Caso`** (`Espaço`, `n`): salva a entrada e a saída esperada das caixas como os próximos `a1.in`/`a1.out`, `a2.in`/`a2.out`… livres ao lado do arquivo (cada caso separado por `---` vira um par). Nunca sobrescreve.
+
+**Exemplo:** mudei os parâmetros de `inserir` no `b.c`: `Espaço`, `p` corrige o `b.h`; `Ctrl+R` compila `main.c` + `b.c`; deu erro no `b.h`, `Alt+E` me leva até a linha.
+
 ### ENTRADA e SAÍDA
 
 Arquivos que o `Ctrl+R` sabe rodar (C, C++, NASM, ARM, Python, Lua, shell) abrem com uma coluna à direita: a entrada do programa em cima e a saída embaixo. Não é um terminal: o que o programa lê vem da caixa de entrada, que fica guardada por arquivo. Com vários casos separados por uma linha `---` e a saída esperada preenchida (`Alt+O`), o `Ctrl+R` confere caso por caso e mostra a diferença. Arquivos `a1.in`/`a1.out` ao lado de `a.cpp` também viram casos.
@@ -53,7 +71,7 @@ pio project init -b esp32dev -O framework=arduino -O monitor_speed=115200
 | Tecla | Onde | Faz |
 |---|---|---|
 | `F1` | qualquer modo | mapa de atalhos |
-| `Espaço` | modo normal | menu: `s` salvar, `q` sair, `o` organizar, `r` rodar, `b` compilar para a placa, `m` serial da placa, `i` entrada, `e` saída esperada, `1` `2` `3` código/entrada/saída, `t` terminal, `c` cores, `u` atualizar plugins, `?` todos os atalhos |
+| `Espaço` | modo normal | menu: `s` salvar, `q` sair, `o` organizar, `r` rodar, `b` compilar para a placa, `m` serial da placa, `i` entrada, `e` saída esperada, `1` `2` `3` código/entrada/saída, `t` terminal, `c` cores, `u` atualizar plugins, `h` .c/.h, `p` protótipos, `a` asm, `v` memória, `n` salvar caso, `z`/`Z` encolher/abrir tudo, `?` todos os atalhos |
 | `Ctrl+S` / `Ctrl+Q` | qualquer modo | salva / sai (pergunta se algo não foi salvo) |
 | `Ctrl+Z` / `Ctrl+Y` | qualquer modo | desfaz / refaz |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | qualquer modo | copia / recorta (sem seleção, a linha inteira) / cola, pelo clipboard do sistema |
@@ -68,6 +86,10 @@ pio project init -b esp32dev -O framework=arduino -O monitor_speed=115200
 | `Alt+↑` / `Alt+↓` | coluna da direita | vai para a entrada / para a saída |
 | `q` | saída | fecha a saída e para o programa |
 | `Ctrl+T` | qualquer modo | abre um Kitty separado em `~/Vscode` |
+| `Alt+E` / `Alt+Shift+E` | qualquer modo | próximo / anterior erro da compilação |
+| `Alt+H` | qualquer modo | troca entre `.c` e `.h` |
+| `Ctrl+Shift+[` / `Ctrl+Shift+]` | código | encolhe / abre o bloco do cursor (também `Alt+[` / `Alt+]`) |
+| clique em `▾`/`▸` | código | encolhe / abre o bloco |
 
 ## Comandos `lw`
 
@@ -90,6 +112,7 @@ Dentro do Neovim:
 
 - `:Org` organiza os espaços do arquivo inteiro; `:'<,'>Org`, só da seleção.
 - `:RiceTheme` recarrega as cores do wallpaper.
+- `:Alterna`, `:Prototipos`, `:Asm [nível]`, `:Memoria` e `:Caso`: veja FERRAMENTAS DE C.
 - `:LwUpdate` procura atualizações dos plugins e mostra o que muda; `:w` confirma, `:q` desiste. O nome antigo, `:RiceUpdate`, ainda funciona e avisa do novo.
 
 ## Dependências
@@ -140,7 +163,11 @@ nvim --headless -c 'lua vim.pack.update(nil, { target = "lockfile", force = true
 
 **`unknown type name 'bool'` (ou `'true' undeclared`) no `Ctrl+R`.** O `Ctrl+R` compila C com `-std=c23`, onde `bool`, `true` e `false` já são da linguagem; esse erro vem de um padrão antigo (até C17 eles pedem `#include <stdbool.h>`). Se o trabalho for corrigido num compilador antigo, ponha o `#include <stdbool.h>` mesmo assim: ele funciona em qualquer padrão, inclusive no C23. C++ compila com `-std=c++20`.
 
-**`referência não definida para "main"` no `Ctrl+R`.** O `Ctrl+R` compila só o arquivo aberto. Num projeto com `main.c` + `b.c`, rode do `main.c`, e as funções de `b.c` ainda faltam: compile os dois juntos no terminal (`gcc -std=c23 main.c b.c -o prog`).
+**`referência não definida` para uma função do `b.c` no `Ctrl+R`.** O `Ctrl+R` junta os `.c` da mesma pasta; se o `b.c` estiver em outra pasta (ex.: `src/`), ele fica de fora. Deixe os fontes juntos ou compile no terminal (`gcc -std=c23 main.c src/b.c -o prog`).
+
+**`mais de um arquivo com main na pasta`.** A pasta tem exercícios soltos, cada um com seu `main`, e o arquivo aberto não tem nenhum. Abra o `.c` que você quer rodar (o que tem `main`) e aperte `Ctrl+R`; os outros com `main` ficam de fora sozinhos.
+
+**O `Ctrl+Shift+[` não encolhe.** O teclado ABNT2 não tem o `[` no mesmo lugar, e alguns terminais não mandam a tecla. Use `Alt+[` / `Alt+]`, ou clique no `▾`.
 
 **`Ctrl+/` não comenta.** Alguns terminais não mandam essa tecla. No Kitty funciona; em outro, use `gcc` no modo normal.
 
