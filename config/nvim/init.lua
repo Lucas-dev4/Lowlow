@@ -1323,10 +1323,16 @@ end
 -- Erros e avisos da compilação viram marcações no código (sinal e mensagem no fim
 -- da linha, contados na barra de baixo) e uma lista que o Alt+E percorre.
 local build_ns = vim.api.nvim_create_namespace("rice-build")
-vim.diagnostic.config({ virtual_text = { spacing = 2, prefix = "●" }, signs = true, severity_sort = true }, build_ns)
+-- O ● na lateral fica sempre; a mensagem no fim da linha e o sublinhado só com Alt+E.
+local function build_marks(show)
+	vim.diagnostic.config({ virtual_text = show and { spacing = 2, prefix = "●" } or false,
+		underline = show, signs = true, severity_sort = true }, build_ns)
+end
+build_marks(false)
 local build_errors = { index = 0 }
--- Lista dos erros (Alt+E) embaixo do código; visible = marcações ligadas.
-local errlist = { buf = nil, win = nil, visible = true }
+-- Lista dos erros (Alt+E) embaixo do código; visible = mensagens no código ligadas.
+-- Começa desligado: compilar só deixa o ● na lateral, e o Alt+E mostra o resto.
+local errlist = { buf = nil, win = nil, visible = false }
 local errlist_render   -- definida mais abaixo; build_diagnostics a chama
 
 -- O gcc não tem tradução para pt_BR: as mensagens mais comuns são traduzidas aqui,
@@ -1457,8 +1463,8 @@ local function build_diagnostics(lines, cwd)
 	for b, list in pairs(by_buf) do vim.diagnostic.set(build_ns, b, list) end
 	vim.fn.setqflist({}, "r", { title = "Ctrl+R", items = items })
 	build_errors.index = 0
-	-- Desligados com Alt+E continuam desligados na próxima compilação.
-	vim.diagnostic.enable(errlist.visible, { ns_id = build_ns })
+	-- Ligados ou desligados com Alt+E, continuam assim na próxima compilação.
+	build_marks(errlist.visible)
 	errlist_render()
 	return #items
 end
@@ -1562,12 +1568,12 @@ toggle_errors = function()
 		local was_here = vim.api.nvim_get_current_win() == errlist.win
 		errlist_close()
 		errlist.visible = false
-		vim.diagnostic.enable(false, { ns_id = build_ns })
+		build_marks(false)
 		if was_here then vim.api.nvim_set_current_win(code_window()) end
-		vim.api.nvim_echo({ { "Erros escondidos (Alt+E mostra de novo)", "Comment" } }, false, {})
+		vim.api.nvim_echo({ { "Erros escondidos: fica só o ● na lateral (Alt+E mostra de novo)", "Comment" } }, false, {})
 	else
 		errlist.visible = true
-		vim.diagnostic.enable(true, { ns_id = build_ns })
+		build_marks(true)
 		errlist_open()
 	end
 end
@@ -1677,8 +1683,8 @@ local function run_file(mode)
 				if compiling then
 					local n = build_diagnostics(collected, vim.fn.fnamemodify(file, ":h"))
 					if code ~= 0 and n > 0 then
-						write({ errlist.visible and "  Alt+E lista os erros; Alt+Shift+E vai para o próximo"
-							or "  erros escondidos: Alt+E mostra" }, "Comment")
+						write({ errlist.visible and "  Alt+Shift+E vai para o próximo erro; Alt+E esconde"
+							or "  Alt+E mostra os erros no código; Alt+Shift+E vai para o próximo" }, "Comment")
 					end
 				end
 				if code == 0 and index < #steps then
