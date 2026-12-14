@@ -1326,6 +1326,110 @@ local build_ns = vim.api.nvim_create_namespace("rice-build")
 vim.diagnostic.config({ virtual_text = { spacing = 2, prefix = "●" }, signs = true, severity_sort = true }, build_ns)
 local build_errors = { index = 0 }
 
+-- O gcc não tem tradução para pt_BR: as mensagens mais comuns são traduzidas aqui,
+-- no painel e nas marcações do código. O que está entre ‘ ’ (código) fica igual;
+-- mensagem sem tradução continua em inglês. Ordem importa: as específicas antes.
+local GCC_PT = {
+	{ "‘(.-)’ undeclared %(first use in this function%)", "‘%1’ não foi declarado (primeiro uso nesta função)" },
+	{ "‘(.-)’ undeclared here %(not in a function%)", "‘%1’ não foi declarado (fora de função)" },
+	{ "‘(.-)’ was not declared in this scope", "‘%1’ não foi declarado neste escopo" },
+	{ "unknown type name ‘(.-)’", "tipo desconhecido ‘%1’" },
+	{ "‘(.-)’ does not name a type", "‘%1’ não é um tipo" },
+	{ "implicit declaration of function ‘(.-)’", "função ‘%1’ usada sem declaração (falta o #include ou o protótipo no .h?)" },
+	{ "unused variable ‘(.-)’", "variável ‘%1’ não é usada" },
+	{ "unused parameter ‘(.-)’", "parâmetro ‘%1’ não é usado" },
+	{ "variable ‘(.-)’ set but not used", "variável ‘%1’ recebe valor mas nunca é lida" },
+	{ "‘(.-)’ defined but not used", "‘%1’ foi definida mas não é usada" },
+	{ "‘(.-)’ is used uninitialized", "‘%1’ é usada sem valor inicial" },
+	{ "‘(.-)’ may be used uninitialized", "‘%1’ pode ser usada sem valor inicial" },
+	{ "control reaches end of non%-void function", "a função pode chegar ao fim sem return (ela devolve um valor)" },
+	{ "no return statement in function returning non%-void", "falta o return (a função devolve um valor)" },
+	{ "‘return’ with a value, in function returning void", "return com valor numa função void" },
+	{ "‘return’ with no value, in function returning non%-void", "return sem valor numa função que devolve valor" },
+	{ "no matching function for call to ‘(.*)’", "nenhuma versão da função serve para a chamada ‘%1’" },
+	{ "no match for ‘operator(.-)’", "o operador ‘%1’ não existe para estes tipos" },
+	{ "%(operand types are ", "(tipos: " },
+	{ "%(operand type is ", "(tipo: " },
+	{ "invalid operands to binary (%S+) %(have ‘(.-)’ and ‘(.-)’%)", "o operador %1 não serve para ‘%2’ e ‘%3’" },
+	{ "this ‘(.-)’ clause does not guard%.%.%.", "este ‘%1’ não protege a linha de baixo (faltam as { }?)" },
+	{ "suggest parentheses around assignment used as truth value", "atribuição usada como condição: quis dizer == ? (ou ponha parênteses)" },
+	{ "comparison of integer expressions of different signedness: ‘(.-)’ and ‘(.-)’", "comparação entre inteiro com sinal e sem sinal: ‘%1’ e ‘%2’" },
+	{ "format ‘(.-)’ expects argument of type ‘(.-)’, but argument (%d+) has type ‘(.-)’", "o formato ‘%1’ espera ‘%2’, mas o argumento %3 é ‘%4’" },
+	{ "format ‘(.-)’ expects a matching ‘(.-)’ argument", "o formato ‘%1’ espera um argumento ‘%2’ que não foi passado" },
+	{ "too few arguments to function ‘(.-)’", "poucos argumentos para a função ‘%1’" },
+	{ "too many arguments to function ‘(.-)’", "argumentos demais para a função ‘%1’" },
+	{ "conflicting types for ‘(.-)’", "tipos diferentes para ‘%1’ (o protótipo e a função não batem? :Prototipos corrige)" },
+	{ "redefinition of ‘(.-)’", "‘%1’ foi definido duas vezes" },
+	{ "redeclaration of ‘(.-)’", "‘%1’ foi declarado duas vezes" },
+	{ "‘(.-)’ redeclared as different kind of symbol", "‘%1’ foi declarado de novo como outra coisa" },
+	{ "passing argument (%d+) of ‘(.-)’ makes integer from pointer without a cast", "argumento %1 de ‘%2’: passou um ponteiro onde ela espera um número" },
+	{ "passing argument (%d+) of ‘(.-)’ makes pointer from integer without a cast", "argumento %1 de ‘%2’: passou um número onde ela espera um ponteiro (faltou o &?)" },
+	{ "passing argument (%d+) of ‘(.-)’ from incompatible pointer type", "argumento %1 de ‘%2’: tipo de ponteiro incompatível" },
+	{ "incompatible types when assigning to type ‘(.-)’ from type ‘(.-)’", "tipos incompatíveis: atribuindo ‘%2’ a ‘%1’" },
+	{ "assignment to ‘(.-)’ from incompatible pointer type ‘(.-)’", "atribuindo ‘%2’ a ‘%1’: tipo de ponteiro incompatível" },
+	{ "invalid conversion from ‘(.-)’ to ‘(.-)’", "conversão inválida de ‘%1’ para ‘%2’" },
+	{ "cannot convert ‘(.-)’ to ‘(.-)’", "não dá para converter ‘%1’ em ‘%2’" },
+	{ "lvalue required as left operand of assignment", "o lado esquerdo do = precisa ser uma variável" },
+	{ "subscripted value is neither array nor pointer nor vector", "usou [ ] em algo que não é vetor nem ponteiro" },
+	{ "request for member ‘(.-)’ in something not a structure or union", "‘.%1’ em algo que não é struct (é ponteiro? use ->)" },
+	{ "‘(.-)’ has no member named ‘(.-)’", "‘%1’ não tem o campo ‘%2’" },
+	{ "array subscript (%S+) is above array bounds of ‘(.-)’", "o índice %1 passa do fim do vetor ‘%2’" },
+	{ "array subscript (%S+) is below array bounds of ‘(.-)’", "o índice %1 fica antes do começo do vetor ‘%2’" },
+	{ "missing terminating (%S) character", "faltou fechar o %1" },
+	{ "stray ‘(.-)’ in program", "caractere ‘%1’ solto no código" },
+	{ "statement has no effect", "esta linha não faz nada" },
+	{ "division by zero", "divisão por zero" },
+	{ "each undeclared identifier is reported only once for each function it appears in",
+		"cada nome não declarado só é avisado uma vez por função" },
+	{ "expected declaration or statement at end of input", "o arquivo acabou com alguma { aberta" },
+	{ "expected ‘(.-)’ at end of input", "o arquivo acabou: esperava ‘%1’" },
+	{ "expected (.-) before (.*)", "esperava %1 antes de %2" },
+	{ "expected (.*)", "esperava %1" },
+	{ "’ and ‘", "’ e ‘" },
+	{ "’ or ‘", "’ ou ‘" },
+	{ "’ token", "’" },
+	{ "; did you mean ‘(.-)’%?", "; quis dizer ‘%1’?" },
+	{ ": No such file or directory", ": arquivo não encontrado" },
+	-- Cabeçalhos das linhas do gcc.
+	{ "^(.-:%d+:%d+: )fatal error: ", "%1erro fatal: " },
+	{ "^(.-:%d+:%d+: )error: ", "%1erro: " },
+	{ "^(.-:%d+:%d+: )warning: ", "%1aviso: " },
+	{ "^(.-:%d+:%d+: )note: ", "%1nota: " },
+	{ "^(.-: )In function ‘(.-)’:$", "%1Na função ‘%2’:" },
+	{ "^(.-: )In member function ‘(.-)’:$", "%1No método ‘%2’:" },
+	{ "^(.-: )At top level:$", "%1Fora das funções:" },
+	{ "^In file included from ", "No arquivo incluído de " },
+	{ "^compilation terminated%.", "compilação interrompida." },
+}
+
+-- Palavras soltas que sobram dos "expected ...": só fora das ‘ ’, para não trocar
+-- o nome de uma variável que se chame "expression".
+local GCC_PT_WORDS = {
+	{ "primary%-expression", "uma expressão" },
+	{ "%f[%w]expression%f[%W]", "uma expressão" },
+	{ "%f[%w]unqualified%-id%f[%W]", "um nome" },
+	{ "%f[%w]identifier%f[%W]", "um nome" },
+	{ "declaration specifiers", "um tipo" },
+	{ "%f[%w]initializer%f[%W]", "um valor inicial" },
+}
+
+local function gcc_pt(line)
+	-- Linhas que mostram o código ("   12 | int x;", "  +++ |+#include") ficam como estão.
+	if line:match("^%s*[%d+]*%s*|") then return line end
+	for _, t in ipairs(GCC_PT) do
+		line = line:gsub(t[1], t[2])
+	end
+	local quoted = {}
+	line = line:gsub("‘.-’", function(q)
+		table.insert(quoted, q)
+		return "\0" .. #quoted .. "\0"
+	end)
+	for _, t in ipairs(GCC_PT_WORDS) do
+		line = line:gsub(t[1], t[2])
+	end
+	return (line:gsub("%z(%d+)%z", function(n) return quoted[tonumber(n)] end))
+end
+
 local function build_diagnostics(lines, cwd)
 	vim.diagnostic.reset(build_ns)
 	local by_buf, items = {}, {}
@@ -1452,7 +1556,10 @@ local function run_file(mode)
 						if l:match("LeakSanitizer: detected memory leaks") then leaked = true end
 					end
 				end
-				if compiling then vim.list_extend(collected, data) end
+				if compiling then
+					data = vim.tbl_map(gcc_pt, data)
+					vim.list_extend(collected, data)
+				end
 				if #data > 0 then write(data) end
 			end
 		end
