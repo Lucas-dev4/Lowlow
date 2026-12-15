@@ -2247,13 +2247,15 @@ local TEMPLATES = {
 	c = function(root, name)
 		if readable(root .. ".h") then return { '#include "' .. name .. '.h"', "", "" }, { 3, 0 } end
 		return { "#include <stdio.h>", "#include <stdlib.h>", "#include <stdbool.h>", "",
-			"int main(void) {", "\t", "\treturn 0;", "}" }, { 6, 1 }
+			"int main(void)", "{", "\t", "\treturn 0;", "}" }, { 7, 1 }
 	end,
 	cpp = function(root, name)
 		for _, e in ipairs({ "hpp", "h" }) do
 			if readable(root .. "." .. e) then return { '#include "' .. name .. "." .. e .. '"', "", "" }, { 3, 0 } end
 		end
-		return { "#include <bits/stdc++.h>", "using namespace std;", "", "int main() {", "\t", "\treturn 0;", "}" }, { 5, 1 }
+		return { "#include <bits/stdc++.h>", "using namespace std;", "#define int long long", "",
+			"signed main()", "{", "\tios_base::sync_with_stdio(false);", "\tcin.tie(NULL);", "",
+			"\t", "\treturn 0;", "}" }, { 10, 1 }
 	end,
 	h = function(_, name)
 		local g = guard(name, "h")
@@ -2300,13 +2302,15 @@ vim.api.nvim_create_autocmd("BufNewFile", {
 opt.foldlevelstart = 99
 opt.foldtext = "v:lua.rice_foldtext()"
 opt.fillchars:append({ fold = " " })
-opt.statuscolumn = "%s%=%l %#FoldColumn#%@v:lua.rice_fold_click@%{v:lua.rice_fold_mark()}%X%* "
+-- %3l: largura fixa até 999 linhas, para o texto não pular ao passar de 9 para 10.
+opt.statuscolumn = "%s%=%3l %#FoldColumn#%@v:lua.rice_fold_click@%{v:lua.rice_fold_mark()}%X%* "
 
 -- C, C++ e parecidos: os blocos vêm das { } (fora de strings e comentários).
 -- Com a { sozinha na linha (estilo for(...) / { ), o bloco começa na linha de
 -- cima, como no VSCode: a seta fica no for, no if, no else e na assinatura.
 -- O cálculo é do arquivo inteiro e só se repete quando o texto muda.
 local brace_cache = {}
+local column_state = {}   -- buffer -> linhas e blocos no último desenho da coluna
 
 local function brace_levels(lines)
 	local stack, vals, starts = {}, {}, {}
@@ -2371,10 +2375,27 @@ function _G.rice_brace_fold(lnum)
 end
 
 vim.api.nvim_create_autocmd({ "BufWipeout", "BufDelete" }, {
-	callback = function(args) brace_cache[args.buf] = nil end,
+	callback = function(args) brace_cache[args.buf] = nil; column_state[args.buf] = nil end,
 })
 
 local BRACE_EXPR = "v:lua.rice_brace_fold(v:lnum)"
+
+-- Ao digitar, o Neovim só redesenha da linha mudada para baixo; as de cima ficavam
+-- com a largura e a seta ▾ antigas. Redesenha tudo quando as linhas ou os blocos mudam.
+vim.api.nvim_create_autocmd({ "TextChanged", "TextChangedI", "TextChangedP" }, {
+	group = vim.api.nvim_create_augroup("RiceFoldColumn", { clear = true }),
+	callback = function(args)
+		local state = tostring(vim.api.nvim_buf_line_count(args.buf))
+		if vim.wo.foldexpr == BRACE_EXPR then
+			local lines = vim.tbl_keys(brace_data(args.buf).starts)
+			table.sort(lines)
+			state = state .. ":" .. table.concat(lines, ",")
+		end
+		if column_state[args.buf] == state then return end
+		column_state[args.buf] = state
+		vim.api.nvim__redraw({ buf = args.buf, valid = false })
+	end,
+})
 
 function _G.rice_fold_mark()
 	local l = vim.v.lnum

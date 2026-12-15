@@ -110,6 +110,24 @@ class FirstOpen(unittest.TestCase):
                         'vim.cmd("RiceUpdate"); return msg end)()')
         self.assertEqual(out, ':RiceUpdate agora é :LwUpdate')
 
+    def template(self, name):
+        return self.nvim('(function() vim.cmd("edit %s"); '
+                         'return table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\\n") end)()' % name)
+
+    def test_new_c_and_cpp_files_have_each_brace_on_its_own_line(self):
+        self.assertEqual(self.template('novo.cpp'),
+                         '#include <bits/stdc++.h>\nusing namespace std;\n#define int long long\n\n'
+                         'signed main()\n{\n\tios_base::sync_with_stdio(false);\n\tcin.tie(NULL);\n\n'
+                         '\t\n\treturn 0;\n}')
+        self.assertTrue(self.template('novo.c').endswith('int main(void)\n{\n\t\n\treturn 0;\n}'))
+
+    def test_the_number_column_keeps_its_width_from_9_to_10_lines(self):
+        out = self.nvim('(function() local function width(n) '
+                        'vim.api.nvim_buf_set_lines(0, 0, -1, false, vim.fn["repeat"]({ "x" }, n)); vim.cmd("redraw"); '
+                        'return vim.fn.getwininfo(vim.api.nvim_get_current_win())[1].textoff end; '
+                        'return width(9) .. " " .. width(10) .. " " .. width(100) end)()')
+        self.assertEqual(len(set(out.split())), 1, out)
+
     def test_the_status_line_has_no_plugin(self):
         out = self.nvim('vim.api.nvim_eval_statusline(vim.o.statusline, {}).str')
         self.assertIn('NORMAL', out)
