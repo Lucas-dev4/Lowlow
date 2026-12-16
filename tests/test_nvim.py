@@ -119,7 +119,7 @@ class FirstOpen(unittest.TestCase):
                          '#include <bits/stdc++.h>\nusing namespace std;\n#define int long long\n\n'
                          'signed main()\n{\n\tios_base::sync_with_stdio(false);\n\tcin.tie(NULL);\n\n'
                          '\t\n\treturn 0;\n}')
-        self.assertTrue(self.template('novo.c').endswith('int main(void)\n{\n\t\n\treturn 0;\n}'))
+        self.assertEqual(self.template('novo.c'), '#include <stdio.h>\n\nint main()\n{\n\t\n\treturn 0;\n}')
 
     def test_the_number_column_keeps_its_width_from_9_to_10_lines(self):
         out = self.nvim('(function() local function width(n) '

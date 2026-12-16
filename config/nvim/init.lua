@@ -2246,8 +2246,7 @@ end
 local TEMPLATES = {
 	c = function(root, name)
 		if readable(root .. ".h") then return { '#include "' .. name .. '.h"', "", "" }, { 3, 0 } end
-		return { "#include <stdio.h>", "#include <stdlib.h>", "#include <stdbool.h>", "",
-			"int main(void)", "{", "\t", "\treturn 0;", "}" }, { 7, 1 }
+		return { "#include <stdio.h>", "", "int main()", "{", "\t", "\treturn 0;", "}" }, { 5, 1 }
 	end,
 	cpp = function(root, name)
 		for _, e in ipairs({ "hpp", "h" }) do
