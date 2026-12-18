@@ -1,5 +1,5 @@
 {
-  "README.md": "944578a597057a11388acd0ac4eeb1b55079fad6c2f4bc31799f5336f8a214ee",
+  "README.md": "61a6e00f8fbd4ed61113d653ccf334184dc5160b39b18efe96dd764212540c77",
   "config/autostart/rice-minimal.desktop": "ee6e325fff15b2f19157b2bcb5c092cc9fb205c528b0ac68d61a4ef0a997aa35",
   "config/cliamp/config.toml": "b7411892f51694364881d0e9be4c590bab6787108215ebbc504fb4b81d2e3f2e",
   "config/fastfetch/config.jsonc": "548e76a29ea67501f11c38dce97279fafee1cea0d1c734cfcd8dedc0bf308f03",
@@ -35,7 +35,7 @@
   "extras/doctor.py": "dd2ff148249ffaf464703a108088a36d0639d4974fa76e2af8b6e04d7bb9428b",
   "extras/emulators.py": "853117bc03a28f69a8dc4a016301400cff34a25b44f67dfc66fa9e2db13c1a96",
   "extras/games-list.json": "a4d839a0d234f08e810dddb107592d19aceb82298de6a09816f8219465b8757c",
-  "extras/games.py": "da8b2448d505d4e014a25f7aedbc47edddb76feda15a26ff8266cde0d5209a3f",
+  "extras/games.py": "39052d788abde1502666cb57182fb28e7e1379095021b10c028bd4bd02151103",
   "extras/library.py": "bfcc4af2e664e9e33d7430fa022e74a1db163ee8a74680b152d7fdc679ef49fe",
   "extras/lockscreen.py": "ef3392bbb586214b093c21cae3c4b9ba1f8516866137fd7f3443ce229bee84d6",
   "extras/lwbar.py": "d0e88823ff6634c9dabd06ae42ec4920b7462ff4cfe07f25e05441b1e94fefe4",
