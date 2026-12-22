@@ -435,7 +435,23 @@ REPEAT_DELAY, REPEAT_RATE = 0.4, 0.12   # segurar uma direção: primeira repeti
 # Botão gasto repica: solta e volta em 20 a 33 ms num aperto só (medido no R1 de um GameSir); de propósito,
 # o mais rápido medido foi 88 ms. Só conta como solto o que não volta neste tempo (s).
 BOUNCE = 0.06
+BATTERY_LOW = (10, 20)                  # avisos de bateria (%), do mais grave ao mais leve
+BATTERY_EVERY = 60                      # intervalo entre as leituras da carga (s)
 NAV_WAIT = 1.0                          # intervalo entre as procuras de controle (s)
+
+
+def battery_state(event):
+    """{"battery": %, "low": 10, 20 ou None}; None se o controle não informa. Carregando nunca está baixa."""
+    charge = battery(event)
+    if charge is None:
+        return None
+    charging = False
+    for status in (ROOT/'sys/class/input'/event/'device'/'device'/'power_supply').glob('*/status'):
+        try:
+            charging = charging or status.read_text().strip() == 'Charging'
+        except OSError:
+            pass
+    return {'battery': charge, 'low': None if charging else next((level for level in BATTERY_LOW if charge <= level), None)}
 
 
 def nav_binds(pad):
@@ -478,6 +494,7 @@ def nav_read(dev, pad, say, alive):
     held = {}                       # nome → de onde vem (o direcional e o analógico podem dar a mesma direção)
     stick, side = {axis_x: 0.0, axis_y: 0.0}, None
     repeat = None                   # (direção, quando repetir)
+    charge, charge_at = None, 0     # a última carga dita e quando ler de novo
     loose = {}                      # botão que soltou há pouco → (hora do evento, quando vale)
     fmt, size = 'llHHi', struct.calcsize('llHHi')
 
@@ -505,6 +522,12 @@ def nav_read(dev, pad, say, alive):
 
     try:
         while alive():
+            if time.monotonic() >= charge_at:
+                charge_at = time.monotonic() + BATTERY_EVERY
+                fresh = battery_state(pad['event'])
+                if fresh and fresh != charge:
+                    charge = fresh
+                    say(charge)
             due = [at for _, at in loose.values()] + ([repeat[1]] if repeat else [])
             wait = max(0, min([NAV_WAIT] + [at - time.monotonic() for at in due]))
             if not select.select([dev], [], [], wait)[0]:
@@ -555,7 +578,7 @@ def nav(out=None, alive=None):
     """lw emu pad-nav: espera um controle e diz os botões dele pelo nome, uma linha JSON por vez.
 
     {"pad": nome ou null} quando um controle entra ou sai; {"k": botão, "v": 1 ou 0} ao apertar e soltar,
-    com "r": true na repetição de quem segura uma direção; {"error": …} se o controle não abre."""
+    com "r": true na repetição de quem segura uma direção; {"battery": %, "low": nível} se ele informa a carga; {"error": …} se o controle não abre."""
     out = out or sys.stdout
     parent = os.getppid()
     # A janela que abriu o fluxo morreu sem fechá-lo: sai junto.

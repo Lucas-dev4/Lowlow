@@ -82,6 +82,8 @@ Com um controle ligado, dá para andar em JOGOS sem teclado. O rodapé troca as 
 | `Select` | BIBLIOTECA, BACKLOG | escolhe pra mim (`←→` tempo, `A` joga, `X` outro, `B` fecha) |
 | `Start` | BIBLIOTECA, BACKLOG | joga direto o selecionado |
 
+Se o controle informa a carga ao Linux, ela aparece na barra lateral, e o rodapé avisa em 20% e de novo em 10% (com o LW aberto em JOGOS e sem jogo rodando). Muitos controles com receptor USB não informam: aí não aparece nada.
+
 O menu só ouve o controle com o LW em foco, na seção JOGOS e sem jogo aberto. Buscar, adicionar à mão e trocar de seção continuam no teclado. Controle genérico precisa do mapeamento de EMULADORES (`m`).
 
 ## Comandos `lw`

@@ -506,6 +506,24 @@ class GamesSection(Window):
         self.ipc('go', 'system')                            # sair de JOGOS fecha
         self.assertIsNone(self.state()['pick'])
 
+    def test_a_low_pad_battery_warns_once_per_level(self):
+        self.enter()
+        self.until(lambda: self.state()['pad']['on'])
+        say = lambda **line: self.ipc('act', 'pad', json.dumps(line))
+        message = lambda: self.state()['message']
+        self.assertIsNone(self.state()['pad']['battery'])
+        say(pad='Falso')
+        say(battery=55, low=None)
+        self.assertEqual(self.state()['pad']['battery'], 55)
+        self.assertNotIn('bateria', message())
+        for charge, low, warns in ((20, 20, True), (18, 20, False), (9, 10, True), (8, 10, False), (90, None, False), (19, 20, True)):
+            with self.subTest(charge=charge):
+                self.ipc('notice', 'limpo')
+                say(battery=charge, low=low)
+                self.assertEqual(f'bateria do controle em {charge}%' in message(), warns)
+        say(pad=None)
+        self.assertIsNone(self.state()['pad']['battery'])
+
     def test_the_pad_carries_a_game_in_the_backlog_one_step_at_a_time(self):
         for name in ('b1', 'b2', 'b3'):
             self.program(name, '#!/bin/sh\nexit 0\n')

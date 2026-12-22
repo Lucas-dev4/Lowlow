@@ -221,6 +221,28 @@ class Emulators(unittest.TestCase):
         self.assertEqual(said, [{'k': 'y', 'v': 1}, {'k': 'y', 'v': 0}])
         self.assertLess(time.monotonic(), end)
 
+    def test_nav_tells_the_battery_when_it_changes(self):
+        pad = self.fake_pad()
+        supply = self.root/'sys/class/input/event21/device/device/power_supply/x-battery'
+        self.assertIsNone(emulators.battery_state('event21'))
+        supply.mkdir(parents=True)
+        def charge(value, status='Discharging'):
+            (supply/'capacity').write_text(f'{value}\n')
+            (supply/'status').write_text(status + '\n')
+        for value, status, low in ((21, 'Discharging', None), (20, 'Discharging', 20), (10, 'Discharging', 10), (5, 'Charging', None)):
+            charge(value, status)
+            self.assertEqual(emulators.battery_state('event21'), {'battery': value, 'low': low})
+        charge(50)
+        r, w = os.pipe()
+        said, end = [], time.monotonic() + 0.3
+        def alive():
+            if len(said) == 1: charge(15)
+            return time.monotonic() < end
+        with os.fdopen(r, 'rb', buffering=0) as dev, patch.object(emulators, 'BATTERY_EVERY', 0.02), patch.object(emulators, 'NAV_WAIT', 0.02):
+            emulators.nav_read(dev, pad, said.append, alive)
+        os.close(w)
+        self.assertEqual(said, [{'battery': 50, 'low': None}, {'battery': 15, 'low': 20}])
+
     def test_nav_repeats_a_held_direction_but_not_a_button(self):
         pad = self.fake_pad()
         for event, name, repeats in (((3, 0x11, 1), 'down', True), ((1, 0x130, 1), 'a', False)):

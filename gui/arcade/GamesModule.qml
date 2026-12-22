@@ -52,6 +52,8 @@ LwModule {
     property bool padUsed: false             // o último comando veio do controle
     property bool padShift: false            // Y apertado: no BACKLOG, leva o jogo junto
     property var padName: undefined          // undefined: ainda não se sabe; null: nenhum
+    property var padBattery: null            // carga em %; null: o controle não informa
+    property int padWarned: 100              // o menor nível já avisado: cada um avisa uma vez
     readonly property var layerHints: !openLayer ? null
         : openLayer === sheets.sheet ? [["A", "jogar"], ["X", "status"], ["Y", "favorito"], ["B", "fechar"]]
         : openLayer === sheets.pickSheet ? [["←→", "tempo"]].concat(sheets.pickSheet.result ? [["A", "jogar"], ["X", "outro"]] : [["A", "escolher"]], [["B", "fechar"]])
@@ -68,8 +70,18 @@ LwModule {
         if (ev.error) { Games.failed(ev.error); return; }
         if (ev.pad !== undefined) {
             if (padName !== undefined && padName !== ev.pad) Games.changed(ev.pad ? "🎮 " + ev.pad : "🎮 controle desconectado");
+            if (padName !== ev.pad) { padBattery = null; padWarned = 100; }
             padName = ev.pad;
             if (!ev.pad) padUsed = false;
+            return;
+        }
+        if (ev.battery !== undefined) {
+            padBattery = ev.battery;
+            if (!ev.low) padWarned = 100;
+            else if (ev.low < padWarned) {
+                padWarned = ev.low;
+                Status.say("[ !! ] 🎮 bateria do controle em " + ev.battery + "%", ev.low <= 10 ? Theme.red : Theme.yel);
+            }
             return;
         }
         if (!padOn) return;                  // o que chegou depois de o jogo começar a abrir
@@ -123,7 +135,7 @@ LwModule {
         const hours = screenItem && screenItem.hours && Games.games.length ? screenItem.hours(Games.hoursOf(Games.games[0])) : null;
         return { games: Games.games.length, scanning: Games.scanning, session: Games.session, sheet: sheet, hours: hours,
                  pick: sheets && sheets.pickSheet.shown ? { time: sheets.pickSheet.times[sheets.pickSheet.time][0], id: sheets.pickSheet.result ? sheets.pickSheet.result.id : "", problem: sheets.pickSheet.problem } : null,
-                 pad: { on: padOn, name: padName || null, used: padUsed, chosen: (screenItem && screenItem.chosenId) || "" } };
+                 pad: { on: padOn, name: padName || null, used: padUsed, battery: padBattery, chosen: (screenItem && screenItem.chosenId) || "" } };
     }
     function act(op, arg) {
         switch (op) {
@@ -175,6 +187,16 @@ LwModule {
                     }
                     RiceText { anchors.right: parent.right; text: parent.count; color: Theme.faint }
                 }
+            }
+            // Só com um controle que informa a carga.
+            Item { width: 1; height: 14; visible: padLine.visible }
+            Item {
+                id: padLine
+                visible: root.padBattery !== null
+                width: parent.width
+                height: padText.implicitHeight + 2
+                RiceText { id: padText; text: "🎮 controle"; color: Theme.dim }
+                RiceText { anchors.right: parent.right; text: root.padBattery + "%"; color: root.padWarned <= 10 ? Theme.red : root.padWarned <= 20 ? Theme.yel : Theme.faint }
             }
             Item { width: 1; height: 14 }
             // SESSÃO: ● jogo mm:ss enquanto roda (o vigia conta mesmo com o LW fechado).
