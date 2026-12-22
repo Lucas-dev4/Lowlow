@@ -172,7 +172,7 @@ class Contract(unittest.TestCase):
             self.assertNotRegex(text, r'~/Games|/Games/|~/ROMs|Jogos/|in Downloads|em Downloads', path.name)
             # Fora do lw, só o diálogo (zenity) e o fluxo do controle, que é lw também.
             for call in re.findall(r'(?m)^\s*(?:\w+\.)?command(?:: | = )(?!"")(.*)', text):
-                self.assertRegex(call, r'^(\["zenity"|Theme\.lw\.concat\(\["emu", "pad-watch")', path.name)
+                self.assertRegex(call, r'^(\["zenity"|Theme\.lw\.concat\(\["emu", "pad-(watch|nav)")', path.name)
 
     def test_every_hook_field_is_documented_and_exists(self):
         base = (ROOT/'gui/components/LwModule.qml').read_text()

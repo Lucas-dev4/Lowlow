@@ -1,18 +1,20 @@
 """Subcomandos do módulo JOGOS: a biblioteca (game), o hardware (compat) e os emuladores (emu)."""
 # cmd_games.py — os comandos declarados em modules/games/module.toml (contrato em docs/modulos.md).
 # Só chama a lógica (games.py, compat.py e emulators.py); o envelope JSON e os erros são do cli.py.
-# O `emu pad-watch` é um fluxo: uma linha JSON por evento, sem envelope. O vigia da sessão e o da
+# O `emu pad-watch` e o `emu pad-nav` são fluxos: uma linha JSON por evento, sem envelope. O vigia da sessão e o da
 # instalação (games.py watch e install-run) rodam direto: ninguém os chama à mão.
 import json
 import compat
 import emulators
 import games
+import picker
+import saves
 
 
-def pad_watch(args):
-    """lw emu pad-watch EVENTO: os eventos do controle, linha a linha; devolve o código de saída."""
+def pad_stream(run):
+    """Roda um fluxo do controle, linha a linha; devolve o código de saída."""
     try:
-        emulators.watch(args.event)
+        run()
     except (KeyboardInterrupt,BrokenPipeError):
         pass
     except (OSError,ValueError) as exc:
@@ -72,6 +74,19 @@ def register(actions,common):
     hide=add(game,'rec-hide',lambda args: games.rec_hide(args.igdb_id,args.clear))
     hide.add_argument('igdb_id',type=int,nargs='?')
     hide.add_argument('--clear',action='store_true')
+    choose=add(game,'pick',lambda args: picker.pick(args.time,args.skip))
+    choose.add_argument('--time',choices=list(picker.TIMES),default='any')
+    choose.add_argument('--not',dest='skip',nargs='+',default=[],metavar='ID')
+    # ---- backup dos saves (saves.py)
+    add(game,'saves',lambda args: saves.listing(args.id)).add_argument('id')
+    add(game,'saves-find',lambda args: saves.find(args.id)).add_argument('id')
+    where=add(game,'saves-set',lambda args: saves.choose(args.id,args.dir))
+    where.add_argument('id')
+    where.add_argument('dir')
+    add(game,'saves-copy',lambda args: saves.copy(args.id)).add_argument('id')
+    back=add(game,'saves-restore',lambda args: saves.restore(args.id,args.copy))
+    back.add_argument('id')
+    back.add_argument('copy')
     # ---- os jogos x o hardware desta máquina (compat.py)
     machine=group('compat')
     add(machine,'scan',lambda args: compat.scan())
@@ -86,7 +101,8 @@ def register(actions,common):
     add(emu,'apply-pad',lambda args: emulators.apply_pad(args.emulator)).add_argument('emulator')
     live=emu.add_parser('pad-watch')
     live.add_argument('event')
-    live.set_defaults(run=pad_watch,stream=True)
+    live.set_defaults(run=lambda args: pad_stream(lambda: emulators.watch(args.event)),stream=True)
+    emu.add_parser('pad-nav').set_defaults(run=lambda args: pad_stream(emulators.nav),stream=True)
     save=add(emu,'pad-save',lambda args: emulators.pad_save(args.guid,args.name,args.pairs))
     save.add_argument('guid')
     save.add_argument('name')

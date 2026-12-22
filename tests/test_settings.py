@@ -48,6 +48,7 @@ class Config(unittest.TestCase):
         self.assertEqual(games.config(), {
             'rom_dirs': [h + '/ROMs', h + '/Jogos/ROMs'], 'ready_dirs': [h + '/Downloads/hydra_Jogos'],
             'emulator_dirs': [h + '/Jogos/Emuladores'], 'download_dirs': [h + '/Downloads'], 'prefix_dir': h + '/Games',
+            'saves_dir': h + '/Jogos/Saves', 'saves_keep': 10,
             'retroarch': 'retroarch', 'cores_dir': '/usr/lib/libretro', 'emulators': {},
             'compat_list': h + '/.config/lw/games-list.json'})
         self.assertEqual(settings.problems(), [])

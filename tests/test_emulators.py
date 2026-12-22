@@ -6,6 +6,7 @@ import os
 import struct
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -141,6 +142,148 @@ class Emulators(unittest.TestCase):
                                  {'t': 'h', 'i': 0, 'v': 8}, {'t': 'a', 'i': 0, 'v': 1.0}])
         with self.assertRaises(ValueError):
             emulators.watch('../../etc/passwd')
+
+    # ---- pad-nav: o controle nos menus
+    def fake_pad(self, mapping=None, vendor='3537'):
+        """Um controle falso (event21): BTN_SOUTH a BTN_START, analógico e direcional; devolve o pad."""
+        (self.root/'proc/bus/input').mkdir(parents=True)
+        (self.root/'proc/bus/input/devices').write_text(GAMESIR.replace('Vendor=3537', 'Vendor=' + vendor))
+        caps = self.root/'sys/class/input/event21/device/capabilities'
+        caps.mkdir(parents=True)
+        key = sum(1 << c for c in range(0x130, 0x13f))
+        (caps/'key').write_text(' '.join(f'{(key >> (64*i)) & (2**64 - 1):x}' for i in reversed(range(12))) + '\n')
+        (caps/'abs').write_text(f'{0b11 | (0b11 << 0x10):x}\n')
+        (self.root/'dev/input').mkdir(parents=True)
+        if mapping:
+            self.file('.local/share/lw/controllers.txt', f'03000000{vendor[2:]}{vendor[:2]}00004110000000000000,Pad,{mapping},platform:Linux,\n')
+        return emulators.pads()['pads'][0]
+
+    def nav_of(self, pad, *events, at=None):
+        """O que o pad-nav diz para estes (tipo, código, valor), sem as repetições. `at`: a hora de cada
+        um em ms (sem ela, um a cada 100 ms)."""
+        at = at or [100*i for i in range(len(events))]
+        dev = self.root/'dev/input/event21'
+        dev.write_bytes(b''.join(struct.pack('llHHi', ms//1000, ms%1000*1000, *e) for ms, e in zip(at, events)))
+        said = []
+        with open(dev, 'rb', buffering=0) as f:
+            emulators.nav_read(f, pad, said.append, lambda: True)
+        return [(s['k'], s['v']) for s in said if not s.get('r')]
+
+    def test_nav_names_the_buttons_by_the_mapping(self):
+        # No mapeamento o "a" é o segundo botão, e o R1 é o oitavo.
+        pad = self.fake_pad('a:b1,b:b0,rightshoulder:b7,dpup:h0.1,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,leftx:a0,lefty:a1')
+        self.assertTrue(pad['mapped'])
+        self.assertEqual(self.nav_of(pad, (1, 0x131, 1), (1, 0x131, 0), (1, 0x130, 1), (1, 0x130, 0), (1, 0x137, 1), (1, 0x137, 0)),
+                         [('a', 1), ('a', 0), ('b', 1), ('b', 0), ('r1', 1), ('r1', 0)])
+        self.assertEqual(self.nav_of(pad, (3, 0x11, -1), (3, 0x11, 0), (3, 0x10, 1), (3, 0x10, -1), (3, 0x10, 0)),
+                         [('up', 1), ('up', 0), ('right', 1), ('right', 0), ('left', 1), ('left', 0)])
+
+    def test_nav_without_a_mapping_uses_the_kernel_codes(self):
+        pad = self.fake_pad()
+        self.assertEqual(self.nav_of(pad, (1, 0x130, 1), (1, 0x130, 0), (1, 0x133, 1), (1, 0x133, 0), (1, 0x13c, 1)),
+                         [('a', 1), ('a', 0), ('x', 1), ('x', 0)])        # o guide não é do menu
+
+    def test_nav_sony_pads_swap_x_and_y(self):
+        self.assertEqual(self.nav_of(self.fake_pad(vendor='054c'), (1, 0x134, 1), (1, 0x134, 0)), [('x', 1), ('x', 0)])
+
+    def test_nav_stick_has_slack_and_one_direction_at_a_time(self):
+        pad = self.fake_pad()
+        full = 32767
+        # Inclina para baixo, treme em volta do limite, inclina um pouco para o lado e solta.
+        self.assertEqual(self.nav_of(pad, (3, 1, int(full*.3)), (3, 1, int(full*.7)), (3, 1, int(full*.5)), (3, 1, int(full*.7)),
+                                     (3, 0, int(full*.65)), (3, 0, 0), (3, 1, 0)), [('down', 1), ('down', 0)])
+        # O direcional e o analógico na mesma direção apertam uma vez só.
+        self.assertEqual(self.nav_of(pad, (3, 0x11, 1), (3, 1, full), (3, 0x11, 0), (3, 1, 0)), [('down', 1), ('down', 0)])
+
+    def test_nav_releases_what_was_held_when_the_pad_leaves_or_events_are_lost(self):
+        pad = self.fake_pad()
+        self.assertEqual(self.nav_of(pad, (1, 0x134, 1)), [('y', 1), ('y', 0)])
+        self.assertEqual(self.nav_of(pad, (3, 0x11, 1), (0, 3, 0), (1, 0x130, 1), (1, 0x130, 0)),
+                         [('down', 1), ('down', 0), ('a', 1), ('a', 0)])
+
+    def test_nav_ignores_a_bouncing_button(self):
+        # Gravado do R1 de um GameSir: dois apertos de verdade, com 3 e 2 repiques (ms).
+        times = [37991, 38022, 38051, 38074, 38103, 38110, 38231, 38262, 38291, 38314]
+        events = [(1, 0x137, 1), (1, 0x137, 0)]*5
+        self.assertEqual(self.nav_of(self.fake_pad(), *events, at=times), [('r1', 1), ('r1', 0)]*2)
+        # O L1 do mesmo controle, apertado depressa: cada um conta.
+        times = [38495, 38582, 38691, 38787, 38875, 38995]
+        self.assertEqual(self.nav_of(emulators.pads()['pads'][0], *[(1, 0x136, 1), (1, 0x136, 0)]*3, at=times), [('l1', 1), ('l1', 0)]*3)
+
+    def test_nav_tells_the_release_without_waiting_for_another_event(self):
+        pad = self.fake_pad()
+        r, w = os.pipe()
+        os.write(w, struct.pack('llHHi', 1, 0, 1, 0x134, 1) + struct.pack('llHHi', 1, 100000, 1, 0x134, 0))
+        said, end = [], time.monotonic() + 2
+        with os.fdopen(r, 'rb', buffering=0) as dev:
+            emulators.nav_read(dev, pad, said.append, lambda: len(said) < 2 and time.monotonic() < end)
+        os.close(w)
+        self.assertEqual(said, [{'k': 'y', 'v': 1}, {'k': 'y', 'v': 0}])
+        self.assertLess(time.monotonic(), end)
+
+    def test_nav_tells_the_battery_when_it_changes(self):
+        pad = self.fake_pad()
+        supply = self.root/'sys/class/input/event21/device/device/power_supply/x-battery'
+        self.assertIsNone(emulators.battery_state('event21'))
+        supply.mkdir(parents=True)
+        def charge(value, status='Discharging'):
+            (supply/'capacity').write_text(f'{value}\n')
+            (supply/'status').write_text(status + '\n')
+        for value, status, low in ((21, 'Discharging', None), (20, 'Discharging', 20), (10, 'Discharging', 10), (5, 'Charging', None)):
+            charge(value, status)
+            self.assertEqual(emulators.battery_state('event21'), {'battery': value, 'low': low})
+        charge(50)
+        r, w = os.pipe()
+        said, end = [], time.monotonic() + 0.3
+        def alive():
+            if len(said) == 1: charge(15)
+            return time.monotonic() < end
+        with os.fdopen(r, 'rb', buffering=0) as dev, patch.object(emulators, 'BATTERY_EVERY', 0.02), patch.object(emulators, 'NAV_WAIT', 0.02):
+            emulators.nav_read(dev, pad, said.append, alive)
+        os.close(w)
+        self.assertEqual(said, [{'battery': 50, 'low': None}, {'battery': 15, 'low': 20}])
+
+    def test_nav_repeats_a_held_direction_but_not_a_button(self):
+        pad = self.fake_pad()
+        for event, name, repeats in (((3, 0x11, 1), 'down', True), ((1, 0x130, 1), 'a', False)):
+            with self.subTest(name=name):
+                r, w = os.pipe()
+                os.write(w, struct.pack('llHHi', 0, 0, *event))
+                said, end = [], time.monotonic() + 0.3
+                with os.fdopen(r, 'rb', buffering=0) as dev, patch.object(emulators, 'REPEAT_DELAY', 0.05), \
+                     patch.object(emulators, 'REPEAT_RATE', 0.02), patch.object(emulators, 'NAV_WAIT', 0.05):
+                    emulators.nav_read(dev, pad, said.append, lambda: time.monotonic() < end)
+                os.close(w)
+                self.assertEqual((said[0], said[-1]), ({'k': name, 'v': 1}, {'k': name, 'v': 0}))
+                self.assertEqual({'k': name, 'v': 1, 'r': True} in said, repeats)
+
+    def test_nav_waits_for_a_pad_and_tells_when_it_leaves(self):
+        self.fake_pad()
+        devices = self.root/'proc/bus/input/devices'
+        on = devices.read_text()
+        dev = self.root/'dev/input/event21'
+        steps = iter([lambda: dev.write_bytes(struct.pack('llHHi', 0, 0, 1, 0x130, 1)) and devices.write_text(on),
+                      lambda: devices.write_text(''), lambda: None])
+        devices.write_text('')
+        turns = [True]
+        def sleep(_):
+            step = next(steps, None)
+            if step: step()
+            else: turns.clear()
+        out = io.StringIO()
+        with patch.object(emulators.time, 'sleep', sleep):
+            emulators.nav(out, lambda: bool(turns))
+        self.assertEqual([json.loads(l) for l in out.getvalue().splitlines()],
+                         [{'pad': None}, {'pad': 'GameSir Nova Lite'}, {'k': 'a', 'v': 1}, {'k': 'a', 'v': 0}, {'pad': None}])
+
+    def test_nav_complains_once_about_a_pad_that_does_not_open(self):
+        self.fake_pad()                 # sem o arquivo em /dev/input
+        turns = [1]*6
+        out = io.StringIO()
+        with patch.object(emulators.time, 'sleep', lambda _: turns.pop()):
+            emulators.nav(out, lambda: bool(turns))
+        lines = [json.loads(l) for l in out.getvalue().splitlines()]
+        self.assertEqual([list(l) for l in lines], [['error']])
 
     def test_pad_save_replaces_the_line_of_that_controller(self):
         path = self.file('.local/share/lw/controllers.txt', '# meu comentário\n03000000373500004110000011010000,Velho,a:b9,platform:Linux,\n')

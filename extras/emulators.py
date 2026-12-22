@@ -6,6 +6,7 @@ set EMU KEY VALUE  muda um ajuste (res, fullscreen, vsync, fps) na configuraçã
 apply-pad EMU      põe o controle como player 1 no emulador (PCSX2, Dolphin)
 pads               controles conectados, GUID SDL, mapeamento em controllers.txt, bateria
 pad-watch EVENT    eventos ao vivo do controle (uma linha JSON por evento) para o teste
+pad-nav            os botões do primeiro controle pelo nome, para andar nos menus do LW
 pad-save ...       grava o mapeamento SDL de um controle em controllers.txt
 
 Cada gravação guarda antes uma cópia do arquivo em ~/.local/state/rice-minimal/emulators/
@@ -17,6 +18,7 @@ import fcntl
 import json
 import os
 import re
+import select
 import shutil
 import struct
 import sys
@@ -417,6 +419,199 @@ def watch(event, out=sys.stdout):
                 lo, hi = ranges[code]
                 v = (2*(value - lo)/(hi - lo) - 1) if hi > lo else 0
                 print(json.dumps({'t': 'a', 'i': axes[code], 'v': round(v, 3)}), file=out, flush=True)
+
+
+# ---- navegação: o controle nos menus do LW ---------------------------------------------
+# Só os botões que o menu usa, com o nome que vai na saída.
+NAV = {'a': 'a', 'b': 'b', 'x': 'x', 'y': 'y', 'start': 'start', 'back': 'select', 'leftshoulder': 'l1', 'rightshoulder': 'r1',
+       'dpup': 'up', 'dpdown': 'down', 'dpleft': 'left', 'dpright': 'right'}
+# Sem mapeamento: os códigos que o kernel dá a um controle reconhecido (xpad, hid-playstation…).
+NAV_CODES = {0x130: 'a', 0x131: 'b', 0x133: 'x', 0x134: 'y', 0x136: 'l1', 0x137: 'r1', 0x13a: 'select', 0x13b: 'start',
+             0x220: 'up', 0x221: 'down', 0x222: 'left', 0x223: 'right'}
+HAT_SIDES = {1: (1, -1, 'up'), 2: (0, 1, 'right'), 4: (1, 1, 'down'), 8: (0, -1, 'left')}
+DIRECTIONS = ('up', 'down', 'left', 'right')
+STICK_ON, STICK_OFF = 0.6, 0.4          # entra e sai da direção (a folga evita tremer no limite)
+REPEAT_DELAY, REPEAT_RATE = 0.4, 0.12   # segurar uma direção: primeira repetição e as seguintes (s)
+# Botão gasto repica: solta e volta em 20 a 33 ms num aperto só (medido no R1 de um GameSir); de propósito,
+# o mais rápido medido foi 88 ms. Só conta como solto o que não volta neste tempo (s).
+BOUNCE = 0.06
+BATTERY_LOW = (10, 20)                  # avisos de bateria (%), do mais grave ao mais leve
+BATTERY_EVERY = 60                      # intervalo entre as leituras da carga (s)
+NAV_WAIT = 1.0                          # intervalo entre as procuras de controle (s)
+
+
+def battery_state(event):
+    """{"battery": %, "low": 10, 20 ou None}; None se o controle não informa. Carregando nunca está baixa."""
+    charge = battery(event)
+    if charge is None:
+        return None
+    charging = False
+    for status in (ROOT/'sys/class/input'/event/'device'/'device'/'power_supply').glob('*/status'):
+        try:
+            charging = charging or status.read_text().strip() == 'Charging'
+        except OSError:
+            pass
+    return {'battery': charge, 'low': None if charging else next((level for level in BATTERY_LOW if charge <= level), None)}
+
+
+def nav_binds(pad):
+    """O que cada código do kernel vira: ({botão: nome}, {(eixo do hat, sentido): nome}, (eixo x, eixo y))."""
+    hats = {(axis, way): name for axis, way, name in HAT_SIDES.values()}
+    if not pad.get('mapping'):
+        codes = dict(NAV_CODES)
+        if pad['id'].startswith('054c:'):       # Sony: 0x133 é o triângulo (cima), 0x134 o quadrado
+            codes[0x133], codes[0x134] = 'y', 'x'
+        return codes, hats, (0, 1)
+    buttons, axes = layout(pad['event'])
+    button_at, axis_at = {i: c for c, i in buttons.items()}, {i: c for c, i in axes.items()}
+    codes, hats, stick = {}, {}, {}
+    for pair in pad['mapping'].split(',')[2:]:
+        target, _, value = pair.partition(':')
+        if target in NAV and re.fullmatch(r'b\d+', value):
+            codes[button_at.get(int(value[1:]))] = NAV[target]
+        elif target in NAV and value.startswith('h0.') and value[3:].isdigit() and int(value[3:]) in HAT_SIDES:
+            axis, way, _ = HAT_SIDES[int(value[3:])]
+            hats[(axis, way)] = NAV[target]
+        elif target in ('leftx', 'lefty') and re.fullmatch(r'a\d+', value):
+            stick[target] = axis_at.get(int(value[1:]))
+    codes.pop(None, None)
+    return codes, hats, (stick.get('leftx'), stick.get('lefty'))
+
+
+def stick_side(x, y, now):
+    """A direção do analógico (a do eixo mais inclinado); `now` é a atual, que só cai abaixo de STICK_OFF."""
+    force = {'left': -x, 'right': x, 'up': -y, 'down': y}
+    best = max(force, key=force.get)
+    if now and force[now] >= STICK_OFF and force[best] < force[now] + 0.2:
+        return now
+    return best if force[best] >= STICK_ON else None
+
+
+def nav_read(dev, pad, say, alive):
+    """Lê um controle até ele sair (ou alive() negar). Cada botão sai uma vez ao apertar e uma ao soltar."""
+    codes, hats, (axis_x, axis_y) = nav_binds(pad)
+    ranges = {c: absinfo(dev.fileno(), c) for c in (axis_x, axis_y) if c is not None}
+    held = {}                       # nome → de onde vem (o direcional e o analógico podem dar a mesma direção)
+    stick, side = {axis_x: 0.0, axis_y: 0.0}, None
+    repeat = None                   # (direção, quando repetir)
+    charge, charge_at = None, 0     # a última carga dita e quando ler de novo
+    loose = {}                      # botão que soltou há pouco → (hora do evento, quando vale)
+    fmt, size = 'llHHi', struct.calcsize('llHHi')
+
+    def press(name, source, on):
+        """Aperta ou solta um nome; só a primeira origem aperta e só a última solta."""
+        nonlocal repeat
+        before = bool(held.get(name))
+        held.setdefault(name, set())
+        (held[name].add if on else held[name].discard)(source)
+        if bool(held[name]) == before:
+            return
+        say({'k': name, 'v': 1 if on else 0})
+        if name in DIRECTIONS:
+            if on:
+                repeat = (name, time.monotonic() + REPEAT_DELAY)
+            elif repeat and repeat[0] == name:
+                repeat = None
+
+    def release_all():
+        """Solta tudo o que estava apertado."""
+        loose.clear()
+        for name in [n for n, sources in held.items() if sources]:
+            for source in list(held[name]):
+                press(name, source, False)
+
+    try:
+        while alive():
+            if time.monotonic() >= charge_at:
+                charge_at = time.monotonic() + BATTERY_EVERY
+                fresh = battery_state(pad['event'])
+                if fresh and fresh != charge:
+                    charge = fresh
+                    say(charge)
+            due = [at for _, at in loose.values()] + ([repeat[1]] if repeat else [])
+            wait = max(0, min([NAV_WAIT] + [at - time.monotonic() for at in due]))
+            if not select.select([dev], [], [], wait)[0]:
+                for held_code in [c for c, (_, at) in loose.items() if time.monotonic() >= at]:
+                    del loose[held_code]
+                    press(codes[held_code], held_code, False)
+                if repeat and time.monotonic() >= repeat[1]:
+                    say({'k': repeat[0], 'v': 1, 'r': True})
+                    repeat = (repeat[0], time.monotonic() + REPEAT_RATE)
+                continue
+            chunk = dev.read(size)
+            if not chunk or len(chunk) < size:
+                return
+            sec, usec, kind, code, value = struct.unpack(fmt, chunk)
+            stamp = sec + usec/1e6
+            # A hora é a do evento: se a leitura atrasar, o repique continua reconhecido.
+            for held_code in [c for c, (left, _) in loose.items() if stamp - left >= BOUNCE]:
+                del loose[held_code]
+                press(codes[held_code], held_code, False)
+            if kind == 0 and code == 3:         # SYN_DROPPED: o kernel perdeu eventos, talvez um "soltou"
+                release_all()
+                side = None
+            elif kind == 1 and code in codes and value in (0, 1):
+                if value == 0:
+                    loose[code] = (stamp, time.monotonic() + BOUNCE)
+                elif not loose.pop(code, None):         # voltou logo: é o mesmo aperto
+                    press(codes[code], code, True)
+            elif kind == 3 and code in HATS[:2]:
+                for way in sorted((-1, 1), key=lambda w: w == value):     # solta um lado antes de apertar o outro
+                    name = hats.get((code - HATS[0], way))
+                    if name:
+                        press(name, ('hat', code, way), value == way)
+            elif kind == 3 and code in ranges:
+                lo, hi = ranges[code]
+                stick[code] = (2*(value - lo)/(hi - lo) - 1) if hi > lo else 0.0
+                fresh = stick_side(stick[axis_x], stick[axis_y], side)
+                if fresh != side:
+                    if side:
+                        press(side, 'stick', False)
+                    if fresh:
+                        press(fresh, 'stick', True)
+                    side = fresh
+    finally:
+        release_all()
+
+
+def nav(out=None, alive=None):
+    """lw emu pad-nav: espera um controle e diz os botões dele pelo nome, uma linha JSON por vez.
+
+    {"pad": nome ou null} quando um controle entra ou sai; {"k": botão, "v": 1 ou 0} ao apertar e soltar,
+    com "r": true na repetição de quem segura uma direção; {"battery": %, "low": nível} se ele informa a carga; {"error": …} se o controle não abre."""
+    out = out or sys.stdout
+    parent = os.getppid()
+    # A janela que abriu o fluxo morreu sem fechá-lo: sai junto.
+    alive = alive or (lambda: os.getppid() == parent)
+    say = lambda line: print(json.dumps(line, ensure_ascii=False), file=out, flush=True)
+    shown, failures = '', 0
+    while alive():
+        pad = next((p for p in pads()['pads'] if p['event']), None)
+        if pad:
+            try:
+                with open(ROOT/'dev/input'/pad['event'], 'rb', buffering=0) as dev:
+                    failures = 0
+                    if shown != pad['name']:
+                        shown = pad['name']
+                        say({'pad': shown})
+                    try:
+                        nav_read(dev, pad, say, alive)
+                    except BrokenPipeError:
+                        raise
+                    except OSError:
+                        pass                    # desligou no meio da leitura
+            except BrokenPipeError:
+                raise
+            except OSError as exc:
+                # Ao ligar, a permissão pode levar um instante: só reclama se continuar falhando.
+                failures += 1
+                if failures == 3:
+                    say({'error': f'o controle não abriu: {exc.strerror}'})
+        elif shown is not None:
+            shown = None
+            say({'pad': None})
+        if alive():
+            time.sleep(NAV_WAIT)
 
 
 TARGETS = ['a', 'b', 'x', 'y', 'back', 'guide', 'start', 'leftstick', 'rightstick', 'leftshoulder', 'rightshoulder',

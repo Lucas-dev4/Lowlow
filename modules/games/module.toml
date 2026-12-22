@@ -113,6 +113,14 @@ description = "Pastas onde procurar instaladores de Windows"
 default = "~/Games"
 description = "Pasta dos prefixos do Wine que o LW cria, um por jogo"
 
+[config.saves_dir]
+default = "~/Jogos/Saves"
+description = "Pasta dos backups de saves, com uma subpasta por jogo"
+
+[config.saves_keep]
+default = 10
+description = "Quantas cópias do save guardar por jogo"
+
 [config.retroarch]
 default = "retroarch"
 description = "Comando do RetroArch"
