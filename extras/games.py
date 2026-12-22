@@ -1149,7 +1149,10 @@ def watch(gid):
             if misses == 0 and time.time() - beat >= HEARTBEAT:
                 beat = time.time()
                 update(lambda d: d.get('open_session') and d['open_session'].update(seen=int(beat)))
-        return {'added_hours': close_session(gid, time.time() - WATCH_POLL * 2)}
+        added = close_session(gid, time.time() - WATCH_POLL * 2)
+        import saves  # aqui, e não no topo: o saves.py importa este arquivo
+        saves.auto(gid)
+        return {'added_hours': added}
 
 
 def close_session(gid, end):

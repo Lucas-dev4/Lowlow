@@ -8,6 +8,7 @@ import compat
 import emulators
 import games
 import picker
+import saves
 
 
 def pad_stream(run):
@@ -76,6 +77,16 @@ def register(actions,common):
     choose=add(game,'pick',lambda args: picker.pick(args.time,args.skip))
     choose.add_argument('--time',choices=list(picker.TIMES),default='any')
     choose.add_argument('--not',dest='skip',nargs='+',default=[],metavar='ID')
+    # ---- backup dos saves (saves.py)
+    add(game,'saves',lambda args: saves.listing(args.id)).add_argument('id')
+    add(game,'saves-find',lambda args: saves.find(args.id)).add_argument('id')
+    where=add(game,'saves-set',lambda args: saves.choose(args.id,args.dir))
+    where.add_argument('id')
+    where.add_argument('dir')
+    add(game,'saves-copy',lambda args: saves.copy(args.id)).add_argument('id')
+    back=add(game,'saves-restore',lambda args: saves.restore(args.id,args.copy))
+    back.add_argument('id')
+    back.add_argument('copy')
     # ---- os jogos x o hardware desta máquina (compat.py)
     machine=group('compat')
     add(machine,'scan',lambda args: compat.scan())

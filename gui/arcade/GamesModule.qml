@@ -24,7 +24,7 @@ LwModule {
     function started() { Games.recover(); }
     function entered() { if (!scanned) { scanned = true; Games.scan(true); } }
     // Sair de JOGOS fecha as fichas.
-    function exited() { if (sheets) { sheets.sheet.close(); sheets.installSheet.close(); sheets.pickSheet.close(); } }
+    function exited() { if (sheets) { sheets.sheet.close(); sheets.installSheet.close(); sheets.pickSheet.close(); sheets.savesSheet.close(); } }
     function screenLoaded(item) { screenItem = item; }
 
     // Fecha a ficha e inicia o jogo.
@@ -35,7 +35,7 @@ LwModule {
     }
 
     // Com uma camada aberta, as teclas são dela: nada chega à tela de trás.
-    readonly property Item openLayer: !sheets ? null : [sheets.launchScreen, sheets.pickSheet, sheets.installSheet, sheets.sheet].find(x => x.shown) || null
+    readonly property Item openLayer: !sheets ? null : [sheets.launchScreen, sheets.savesSheet, sheets.pickSheet, sheets.installSheet, sheets.sheet].find(x => x.shown) || null
     function overlayKey(event) {
         padUsed = false;            // uma tecla de verdade: o rodapé volta às dicas do teclado
         const open = openLayer;
@@ -55,7 +55,8 @@ LwModule {
     property var padBattery: null            // carga em %; null: o controle não informa
     property int padWarned: 100              // o menor nível já avisado: cada um avisa uma vez
     readonly property var layerHints: !openLayer ? null
-        : openLayer === sheets.sheet ? [["A", "jogar"], ["X", "status"], ["Y", "favorito"], ["B", "fechar"]]
+        : openLayer === sheets.sheet ? [["A", "jogar"], ["X", "status"], ["Y", "favorito"]].concat(sheets.sheet.hasSaves ? [["select", "saves"]] : [], [["B", "fechar"]])
+        : openLayer === sheets.savesSheet ? [["↑↓", "escolher"], ["A", sheets.savesSheet.finding ? "é esta" : "restaurar"]].concat(sheets.savesSheet.finding ? [] : [["X", "copiar agora"], ["Y", "trocar pasta"]], [["B", "voltar"]])
         : openLayer === sheets.pickSheet ? [["←→", "tempo"]].concat(sheets.pickSheet.result ? [["A", "jogar"], ["X", "outro"]] : [["A", "escolher"]], [["B", "fechar"]])
         : openLayer === sheets.installSheet ? [["↑↓", "escolher"], ["A", "confirmar"], ["B", "voltar"]] : [["B", "fechar"]]
     Binding { target: Games; property: "padHints"; value: !root.padUsed ? null : root.layerHints || (root.screenItem && root.screenItem.padHints) || null }
@@ -101,6 +102,7 @@ LwModule {
             if (k === "a") launchGame(open.gameId);
             else if (k === "x") open.cycleStatus();
             else if (k === "y") Games.toggleFav(open.gameId);
+            else if (k === "select" && open.hasSaves) sheets.savesSheet.openGame(open.gameId);
             else if (k === "b") open.close();
             return;
         }
@@ -108,6 +110,9 @@ LwModule {
             if (code) open.handleKey(padKey(code));
             else if (k === "a") open.handleKey(padKey(Qt.Key_Return));
             else if (k === "b") open.handleKey(padKey(Qt.Key_Escape));
+            else if (k === "x" && open === sheets.savesSheet) open.copyNow();
+            // Nas sugestões, "outra pasta" abre um seletor que o controle não alcança.
+            else if (k === "y" && open === sheets.savesSheet && !open.finding) open.changeFolder();
             else if (k === "x" && open === sheets.pickSheet && open.result) open.draw();
             return;
         }
@@ -134,6 +139,7 @@ LwModule {
         // As horas do primeiro jogo, como a tela aberta as escreve.
         const hours = screenItem && screenItem.hours && Games.games.length ? screenItem.hours(Games.hoursOf(Games.games[0])) : null;
         return { games: Games.games.length, scanning: Games.scanning, session: Games.session, sheet: sheet, hours: hours,
+                 saves: sheets && sheets.savesSheet.shown ? { finding: sheets.savesSheet.finding, busy: sheets.savesSheet.busy, problem: sheets.savesSheet.problem, armed: sheets.savesSheet.armed, rows: sheets.savesSheet.rows.map(r => r.name || r.dir) } : null,
                  pick: sheets && sheets.pickSheet.shown ? { time: sheets.pickSheet.times[sheets.pickSheet.time][0], id: sheets.pickSheet.result ? sheets.pickSheet.result.id : "", problem: sheets.pickSheet.problem } : null,
                  pad: { on: padOn, name: padName || null, used: padUsed, battery: padBattery, chosen: (screenItem && screenItem.chosenId) || "" } };
     }
@@ -226,6 +232,7 @@ LwModule {
             readonly property alias sheet: sheet
             readonly property alias installSheet: installSheet
             readonly property alias pickSheet: pickSheet
+            readonly property alias savesSheet: savesSheet
             readonly property alias launchScreen: launchScreen
             Component.onCompleted: root.sheets = layers
             GameSheet {
@@ -234,6 +241,13 @@ LwModule {
                 keyTarget: root.keyTarget
                 bottomInset: root.footerHeight
                 onLaunch: id => root.launchGame(id)
+                onSaves: id => savesSheet.openGame(id)
+            }
+            SavesSheet {
+                id: savesSheet
+                anchors.fill: parent
+                keyTarget: root.keyTarget
+                bottomInset: root.footerHeight
             }
             InstallSheet {
                 id: installSheet

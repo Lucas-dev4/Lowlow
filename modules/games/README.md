@@ -24,6 +24,18 @@ A grade de capas com filtros (todos, jogando, quero jogar, zerado, largado, `★
 
 **Escolhe pra mim:** `e` (ou `Select` no controle), aqui e no BACKLOG. Você diz quanto tempo tem (até 1 hora, uma noite, sem pressa) e o LW sorteia um jogo de "quero jogar" ou "jogando" e diz o motivo. Pesam o que falta para zerar, quanto costumam durar as suas sessões nele e os favoritos. Não gostou? `e` (ou `X`) pede outro. Mudar o tempo volta à pergunta: só `Enter` (ou `A`) sorteia.
 
+**Saves:** `b` na ficha (ou `Select` no controle). Na primeira vez, o LW sugere a pasta do save e você confirma; daí em diante, copia sozinho quando o jogo fecha, se algo mudou, mesmo com o LW fechado. Tudo fica numa pasta só:
+
+```
+~/Jogos/Saves/
+└── Cavernas de Sal/
+    ├── onde-fica.txt         a pasta original e como recuperar à mão
+    ├── 2026-12-22 21h40/     os arquivos do save, sem zip
+    └── 2026-12-23 19h05/
+```
+
+`Enter` duas vezes volta o save para uma cópia (com o jogo fechado; o atual é copiado antes, então dá para desfazer). Ficam as 10 últimas de cada jogo; o que você puser ali à mão nunca é apagado. Jogos da Steam ficam de fora. As cópias ficam no mesmo disco: para proteger do disco, aponte `saves_dir` para outro.
+
 ### BACKLOG
 
 Quatro colunas: quero jogar, jogando, zerado e largado. A ordem dentro de cada coluna é a prioridade.
@@ -58,6 +70,7 @@ Ajustes rápidos de PCSX2, Dolphin, PPSSPP, RetroArch, Ryujinx, shadPS4 e Azahar
 | `i` / `a` / `r` | BIBLIOTECA | instalar, adicionar à mão, procurar de novo |
 | `e` | BIBLIOTECA, BACKLOG | escolhe pra mim; de novo, pede outro |
 | `f` | BIBLIOTECA, ficha | põe ou tira dos favoritos |
+| `b` (na ficha) | BIBLIOTECA | saves: `Enter` restaura, `c` copia agora, `p` troca a pasta |
 | `Enter` (na ficha) | BIBLIOTECA | joga |
 | setas / `Enter` | BACKLOG | anda, abre a ficha |
 | `Shift+←→` / `Shift+↑↓` | BACKLOG | muda de coluna, muda a prioridade |
@@ -79,6 +92,7 @@ Com um controle ligado, dá para andar em JOGOS sem teclado. O rodapé troca as 
 | `Y` | BIBLIOTECA, ficha | põe ou tira dos favoritos |
 | `Y` + direção | BACKLOG | muda de coluna, muda a prioridade |
 | `L1` / `R1` | JOGOS | troca de tela |
+| `Select` | ficha | saves: `A` restaura, `X` copia agora, `Y` troca a pasta, `B` volta |
 | `Select` | BIBLIOTECA, BACKLOG | escolhe pra mim (`←→` tempo, `A` joga, `X` outro, `B` fecha) |
 | `Start` | BIBLIOTECA, BACKLOG | joga direto o selecionado |
 
@@ -123,6 +137,28 @@ lw game pick --time evening --json
 ```json
 {"ok": true, "action": "game pick", "data": {"id": "wine:exemplo0", "title": "Cavernas de Sal",
   "why": ["pela média, faltam 3 h para zerar: talvez dê hoje"], "time": "evening", "pool": 7, "again": false}, "warnings": []}
+```
+
+Os saves de um jogo: ver as cópias, achar a pasta, confirmar a pasta, copiar agora e restaurar:
+
+```sh
+lw game saves ID --json
+```
+
+```sh
+lw game saves-find ID --json
+```
+
+```sh
+lw game saves-set ID ~/.local/share/meujogo/save
+```
+
+```sh
+lw game saves-copy ID
+```
+
+```sh
+lw game saves-restore ID "2026-12-22 21h40"
 ```
 
 Favoritar pela linha de comando:
@@ -307,7 +343,7 @@ chmod 600 ~/.config/lw/igdb.json
 ## Onde fica
 
 - Telas: `gui/arcade/` (o gancho é `GamesModule.qml`); `gui/Games.qml` guarda a biblioteca na janela
-- Comandos: `extras/cmd_games.py`; a lógica em `extras/games.py`, `compat.py`, `emulators.py` e `picker.py`
+- Comandos: `extras/cmd_games.py`; a lógica em `extras/games.py`, `compat.py`, `emulators.py`, `picker.py` e `saves.py`
 - Config, em `~/.config/lw/config.toml` (estes são os padrões):
 
 ```toml
@@ -317,6 +353,8 @@ ready_dirs = ["~/Downloads/hydra_Jogos"]       # jogos que vêm prontos
 emulator_dirs = ["~/Jogos/Emuladores"]         # AppImages
 download_dirs = ["~/Downloads"]                # onde procurar instaladores
 prefix_dir = "~/Games"                         # prefixos do Wine que o LW cria
+saves_dir = "~/Jogos/Saves"                    # backups dos saves, uma pasta por jogo
+saves_keep = 10                                # cópias por jogo
 retroarch = "retroarch"
 cores_dir = "/usr/lib/libretro"
 emulators = {}                                 # comando por extensão: ".xyz" = "emu {rom}"

@@ -273,6 +273,15 @@ Singleton {
                 else if (d.launch_error && d.launch_error.id === root.launching.id && (!before.launch_error || before.launch_error.at !== d.launch_error.at))
                     root.launching = Object.assign({}, root.launching, { error: d.launch_error.error });
             }
+            // O vigia copiou o save (ou não conseguiu) ao fechar o jogo.
+            if (root.loaded && before.last_session && d.last_session) {
+                const g = root.byId(d.last_session.id), old = (before.games || []).find(x => g && x.id === g.id);
+                const last = g && g.save_last;
+                if (last && last.auto && (!old || !old.save_last || old.save_last.at !== last.at || !old.save_last.auto)) {
+                    if (last.error) root.failed("save de " + g.title + " não copiado: " + last.error);
+                    else if (last.copied) root.changed("save de " + g.title + " copiado · " + last.copied);
+                }
+            }
             root.loaded = true;
         }
         onLoadFailed: root.loaded = true

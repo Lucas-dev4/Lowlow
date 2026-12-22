@@ -524,6 +524,38 @@ class GamesSection(Window):
         say(pad=None)
         self.assertIsNone(self.state()['pad']['battery'])
 
+    def test_saves_are_copied_when_the_game_closes_and_restored_from_the_sheet(self):
+        folder = self.home/'.local/share/jogosave/save'
+        folder.mkdir(parents=True)
+        (folder/'a.sav').write_text('1')
+        self.program('jogosave', f'#!/bin/sh\necho 2 > {folder}/a.sav\nexec sleep 3\n')
+        gid = self.game('jogosave')
+        self.enter()
+        self.until(lambda: self.state().get('games') == 1 and self.state()['pad']['on'])
+        saves = lambda: self.state()['saves']
+        self.pad('a', 'select')
+        self.until(lambda: saves()['finding'] and saves()['rows'] == [str(folder)])      # sem pasta: sugere
+        self.pad('a')
+        first = self.until(lambda: not saves()['finding'] and saves()['rows'])[0]
+        self.pad('b')
+        self.assertIsNone(saves())
+        self.assertEqual(self.state()['sheet']['id'], gid)                               # volta para a ficha
+        self.pad('a')                                                                    # joga: o save muda
+        self.until(lambda: self.doc()['games'][0].get('sessions'))
+        self.until(lambda: 'save de' in self.state()['message'])
+        self.assertEqual((folder/'a.sav').read_text(), '2\n')
+        self.ipc('openSheet', gid)
+        self.ipc('key', 'b')
+        self.until(lambda: len(saves()['rows']) == 2)
+        self.pad('down', 'a')
+        self.assertEqual(saves()['armed'], first)                                        # pede confirmação
+        self.pad('b')
+        self.assertEqual(saves()['armed'], '')
+        self.assertEqual((folder/'a.sav').read_text(), '2\n')
+        self.pad('a', 'a')
+        self.until(lambda: (folder/'a.sav').read_text() == '1')
+        self.until(lambda: 'restaurado' in self.state()['message'])
+
     def test_the_pad_carries_a_game_in_the_backlog_one_step_at_a_time(self):
         for name in ('b1', 'b2', 'b3'):
             self.program(name, '#!/bin/sh\nexit 0\n')

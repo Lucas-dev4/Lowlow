@@ -1848,6 +1848,21 @@ class Games(unittest.TestCase):
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             cli.main(['game','pick','--time','ontem'])
 
+    def test_the_saves_go_through_the_envelope(self):
+        gid = self.data('game','add','--exe',str(self.exe),'--title','Um')['added']['id']
+        folder = self.home/'data/um'
+        folder.mkdir(parents=True)
+        (folder/'a.sav').write_text('1')
+        self.assertEqual(self.data('game','saves',gid),{'dir':None,'folder':str(self.home/'Jogos/Saves/Um'),'keep':10,'copies':[]})
+        self.assertEqual([c['dir'] for c in self.data('game','saves-find',gid)['candidates']],[])
+        self.assertIn('escolha antes',self.refused('game','saves-copy',gid))
+        first = self.data('game','saves-set',gid,str(folder))['copied']
+        (folder/'a.sav').write_text('2')
+        self.assertTrue(self.data('game','saves-copy',gid)['copied'])
+        self.assertEqual(self.data('game','saves-restore',gid,first)['restored'],first)
+        self.assertEqual((folder/'a.sav').read_text(),'1')
+        self.assertIn('não encontrada',self.refused('game','saves-restore',gid,'x'))
+
     def test_the_watchers_are_not_commands(self):
         # O vigia da sessão e o da instalação rodam direto: desligar JOGOS não pode pará-los.
         for name in ('watch','install-run'):
