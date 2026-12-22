@@ -14,8 +14,9 @@ Item {
     property string title: ""
     signal open(string id)
     signal launch(string id)
+    signal picker()              // ESCOLHE PRA MIM: a ficha é do gancho
     signal installer()           // INSTALAR: the install sheet, owned by the window
-    readonly property var hints: Games.padHints || [["←↑↓→", "mover"], ["⏎", "abrir"], ["tab", "filtro"], ["f", "favorito"], ["/", "buscar"], ["i", "instalar"], ["a", "adicionar"], ["r", "procurar"]]
+    readonly property var hints: Games.padHints || [["←↑↓→", "mover"], ["⏎", "abrir"], ["tab", "filtro"], ["f", "favorito"], ["e", "escolhe"], ["/", "buscar"], ["i", "instalar"], ["a", "adicionar"], ["r", "procurar"]]
 
     readonly property var filters: [["todos", ""], ["jogando", "playing"], ["quero jogar", "want"], ["zerado", "done"], ["largado", "dropped"], ["★", "fav"]]
     property int filter: 0
@@ -28,7 +29,7 @@ Item {
         .sort((a, b) => (a.missing - b.missing) || (b.last_played || 0) - (a.last_played || 0) || a.title.localeCompare(b.title, "pt"))
 
     // O controle (GamesModule.qml): as dicas daqui e o jogo que o Start abre.
-    readonly property var padHints: [["←↑↓→", "mover"], ["A", "abrir"], ["start", "jogar"], ["X", "filtro"], ["Y", "favorito"], ["L1/R1", "tela"]]
+    readonly property var padHints: [["←↑↓→", "mover"], ["A", "abrir"], ["start", "jogar"], ["select", "escolhe"], ["X", "filtro"], ["Y", "favorito"], ["L1/R1", "tela"]]
     readonly property string chosenId: shown[grid.currentIndex] ? shown[grid.currentIndex].id : ""
 
     // Horas → texto ("—" sem dados).
@@ -116,6 +117,7 @@ Item {
         if (event.key === Qt.Key_Tab) { filter = (filter + 1) % filters.length; choose(0); return true; }
         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && shown[grid.currentIndex]) { open(shown[grid.currentIndex].id); return true; }
         if (t === "f") { if (chosenId) Games.toggleFav(chosenId); return true; }
+        if (t === "e") { picker(); return true; }
         if (t === "a") { addGame(); return true; }
         if (t === "i") { installer(); return true; }
         if (t === "r") { Games.scan(); return true; }

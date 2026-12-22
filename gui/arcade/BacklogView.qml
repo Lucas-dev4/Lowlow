@@ -15,9 +15,10 @@ Item {
     property string title: ""
     signal open(string id)
     signal launch(string id)
-    readonly property var hints: Games.padHints || [["←↑↓→", "mover"], ["⇧←→", "coluna"], ["⇧↑↓", "prioridade"], ["⏎", "abrir"]]
+    signal picker()              // ESCOLHE PRA MIM: a ficha é do gancho
+    readonly property var hints: Games.padHints || [["←↑↓→", "mover"], ["⇧←→", "coluna"], ["⇧↑↓", "prioridade"], ["⏎", "abrir"], ["e", "escolhe"]]
     // O controle (GamesModule.qml): as dicas daqui e o jogo que o Start abre.
-    readonly property var padHints: [["←↑↓→", "mover"], ["Y+←→", "coluna"], ["Y+↑↓", "prioridade"], ["A", "abrir"], ["start", "jogar"], ["L1/R1", "tela"]]
+    readonly property var padHints: [["←↑↓→", "mover"], ["Y+←→", "coluna"], ["Y+↑↓", "prioridade"], ["A", "abrir"], ["start", "jogar"], ["select", "escolhe"], ["L1/R1", "tela"]]
     readonly property string chosenId: selected ? selected.id : ""
 
     readonly property var columns: [["want", "QUERO JOGAR"], ["playing", "JOGANDO"], ["done", "ZERADO"], ["dropped", "LARGADO"]]
@@ -58,6 +59,7 @@ Item {
         if (event.key === Qt.Key_Right) { col = Math.min(3, col + 1); clampRow(); return true; }
         if (event.key === Qt.Key_Down) { row = Math.min(lists[col].length - 1, row + 1); return true; }
         if (event.key === Qt.Key_Up) { row = Math.max(0, row - 1); return true; }
+        if (t === "e") { picker(); return true; }
         if (!selected) return false;
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { open(selected.id); return true; }
         return false;

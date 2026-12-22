@@ -7,6 +7,7 @@ import json
 import compat
 import emulators
 import games
+import picker
 
 
 def pad_stream(run):
@@ -72,6 +73,9 @@ def register(actions,common):
     hide=add(game,'rec-hide',lambda args: games.rec_hide(args.igdb_id,args.clear))
     hide.add_argument('igdb_id',type=int,nargs='?')
     hide.add_argument('--clear',action='store_true')
+    choose=add(game,'pick',lambda args: picker.pick(args.time,args.skip))
+    choose.add_argument('--time',choices=list(picker.TIMES),default='any')
+    choose.add_argument('--not',dest='skip',nargs='+',default=[],metavar='ID')
     # ---- os jogos x o hardware desta máquina (compat.py)
     machine=group('compat')
     add(machine,'scan',lambda args: compat.scan())

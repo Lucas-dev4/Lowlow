@@ -24,7 +24,7 @@ LwModule {
     function started() { Games.recover(); }
     function entered() { if (!scanned) { scanned = true; Games.scan(true); } }
     // Sair de JOGOS fecha as fichas.
-    function exited() { if (sheets) { sheets.sheet.close(); sheets.installSheet.close(); } }
+    function exited() { if (sheets) { sheets.sheet.close(); sheets.installSheet.close(); sheets.pickSheet.close(); } }
     function screenLoaded(item) { screenItem = item; }
 
     // Fecha a ficha e inicia o jogo.
@@ -35,7 +35,7 @@ LwModule {
     }
 
     // Com uma camada aberta, as teclas são dela: nada chega à tela de trás.
-    readonly property Item openLayer: !sheets ? null : [sheets.launchScreen, sheets.installSheet, sheets.sheet].find(x => x.shown) || null
+    readonly property Item openLayer: !sheets ? null : [sheets.launchScreen, sheets.pickSheet, sheets.installSheet, sheets.sheet].find(x => x.shown) || null
     function overlayKey(event) {
         padUsed = false;            // uma tecla de verdade: o rodapé volta às dicas do teclado
         const open = openLayer;
@@ -54,6 +54,7 @@ LwModule {
     property var padName: undefined          // undefined: ainda não se sabe; null: nenhum
     readonly property var layerHints: !openLayer ? null
         : openLayer === sheets.sheet ? [["A", "jogar"], ["X", "status"], ["Y", "favorito"], ["B", "fechar"]]
+        : openLayer === sheets.pickSheet ? [["←→", "tempo"]].concat(sheets.pickSheet.result ? [["A", "jogar"], ["X", "outro"]] : [["A", "escolher"]], [["B", "fechar"]])
         : openLayer === sheets.installSheet ? [["↑↓", "escolher"], ["A", "confirmar"], ["B", "voltar"]] : [["B", "fechar"]]
     Binding { target: Games; property: "padHints"; value: !root.padUsed ? null : root.layerHints || (root.screenItem && root.screenItem.padHints) || null }
     Process {
@@ -95,12 +96,14 @@ LwModule {
             if (code) open.handleKey(padKey(code));
             else if (k === "a") open.handleKey(padKey(Qt.Key_Return));
             else if (k === "b") open.handleKey(padKey(Qt.Key_Escape));
+            else if (k === "x" && open === sheets.pickSheet) open.draw();
             return;
         }
         const at = screenItem;
         if (!at) return;
         if (k === "l1" || k === "r1") { openScreen(current + (k === "r1" ? 1 : -1)); return; }
         if (k === "start") { if (at.chosenId) launchGame(at.chosenId); return; }
+        if (k === "select") { if (at.picker) at.picker(); return; }
         if (code) {
             // Segurar só repete o que anda; o que grava (ordem do BACKLOG, resolução) vai um por vez.
             const carry = padShift && at instanceof BacklogView;
@@ -119,6 +122,7 @@ LwModule {
         // As horas do primeiro jogo, como a tela aberta as escreve.
         const hours = screenItem && screenItem.hours && Games.games.length ? screenItem.hours(Games.hoursOf(Games.games[0])) : null;
         return { games: Games.games.length, scanning: Games.scanning, session: Games.session, sheet: sheet, hours: hours,
+                 pick: sheets && sheets.pickSheet.shown ? { time: sheets.pickSheet.times[sheets.pickSheet.time][0], id: sheets.pickSheet.result ? sheets.pickSheet.result.id : "", problem: sheets.pickSheet.problem } : null,
                  pad: { on: padOn, name: padName || null, used: padUsed, chosen: (screenItem && screenItem.chosenId) || "" } };
     }
     function act(op, arg) {
@@ -139,6 +143,7 @@ LwModule {
         ignoreUnknownSignals: true
         function onOpen(id) { root.sheets.sheet.openGame(id); }
         function onLaunch(id) { root.launchGame(id); }
+        function onPicker() { root.sheets.pickSheet.openSheet(); }
         function onInstaller() { root.sheets.installSheet.openSheet(); }
     }
 
@@ -198,6 +203,7 @@ LwModule {
             id: layers
             readonly property alias sheet: sheet
             readonly property alias installSheet: installSheet
+            readonly property alias pickSheet: pickSheet
             readonly property alias launchScreen: launchScreen
             Component.onCompleted: root.sheets = layers
             GameSheet {
@@ -212,6 +218,13 @@ LwModule {
                 anchors.fill: parent
                 keyTarget: root.keyTarget
                 bottomInset: root.footerHeight
+            }
+            PickSheet {
+                id: pickSheet
+                anchors.fill: parent
+                keyTarget: root.keyTarget
+                bottomInset: root.footerHeight
+                onLaunch: id => root.launchGame(id)
             }
             LaunchScreen {
                 id: launchScreen

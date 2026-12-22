@@ -466,6 +466,40 @@ class GamesSection(Window):
         self.pad('a', 'start', 'y')                         # sem jogo: nada acontece
         self.assertIsNone(self.state()['sheet'])
 
+    def test_pick_for_me_asks_the_time_draws_and_plays(self):
+        ids = set()
+        for name in ('b1', 'b2'):
+            self.program(name, '#!/bin/sh\nexec sleep 6\n')
+            ids.add(self.game(name))
+        self.enter()
+        self.until(lambda: self.state().get('games') == 2 and self.state()['pad']['on'])
+        pick = lambda: self.state()['pick']
+        self.ipc('key', 'e')
+        self.assertEqual(pick(), {'time': 'evening', 'id': '', 'problem': ''})      # pergunta antes
+        self.pad('b')
+        self.assertIsNone(pick())
+        self.pad('select', 'left')
+        self.assertEqual(pick()['time'], 'short')
+        self.pad('a')
+        first = self.until(lambda: pick()['id'])
+        self.pad('x')                                       # outro: nunca o mesmo
+        second = self.until(lambda: pick()['id'] != first and pick()['id'])
+        self.assertEqual({first, second}, ids)
+        self.pad('a')
+        self.until(lambda: (self.state().get('session') or {}).get('id') == second)
+        self.assertIsNone(pick())
+
+    def test_pick_for_me_says_when_there_is_nothing_to_pick(self):
+        self.game()
+        self.lw('game', 'set', self.doc()['games'][0]['id'], 'status=done')
+        self.enter()
+        self.ipc('open', '1')
+        self.ipc('key', 'e')
+        self.ipc('key', 'Return')
+        self.until(lambda: 'nenhum jogo' in self.state()['pick']['problem'])
+        self.ipc('go', 'system')                            # sair de JOGOS fecha
+        self.assertIsNone(self.state()['pick'])
+
     def test_the_pad_carries_a_game_in_the_backlog_one_step_at_a_time(self):
         for name in ('b1', 'b2', 'b3'):
             self.program(name, '#!/bin/sh\nexit 0\n')

@@ -1839,6 +1839,15 @@ class Games(unittest.TestCase):
         save.assert_called_once_with('g','n',['a=b0','b=b1'])
         self.assertIn('pcsx2',[e['id'] for e in self.data('emu','list')['emulators']])
 
+    def test_pick_goes_through_the_envelope(self):
+        self.assertIn('nenhum jogo',self.refused('game','pick'))
+        gid = self.data('game','add','--exe',str(self.exe),'--title','Um')['added']['id']
+        self.assertEqual(self.data('game','pick','--time','short'),
+                         {'id':gid,'title':'Um','why':['você ainda não começou'],'time':'short','pool':1,'again':False})
+        self.assertTrue(self.data('game','pick','--not',gid)['again'])
+        with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
+            cli.main(['game','pick','--time','ontem'])
+
     def test_the_watchers_are_not_commands(self):
         # O vigia da sessão e o da instalação rodam direto: desligar JOGOS não pode pará-los.
         for name in ('watch','install-run'):

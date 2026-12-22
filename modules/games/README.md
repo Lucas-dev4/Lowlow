@@ -22,6 +22,8 @@ A grade de capas com filtros (todos, jogando, quero jogar, zerado, largado, `★
 
 **Exemplo:** baixei um jogo pelo Hydra. Aperto `i` (INSTALAR): ele aparece em "prontos para jogar", `Enter` escolhe o executável certo e o jogo entra com prefixo próprio e Proton-GE ligado. Se for um instalador (`setup.exe`), o mesmo `Enter` roda a instalação num prefixo novo e depois pergunta qual `.exe` é o jogo.
 
+**Escolhe pra mim:** `e` (ou `Select` no controle), aqui e no BACKLOG. Você diz quanto tempo tem (até 1 hora, uma noite, sem pressa) e o LW sorteia um jogo de "quero jogar" ou "jogando" e diz o motivo. Pesam o que falta para zerar, quanto costumam durar as suas sessões nele e os favoritos. Não gostou? `e` (ou `X`) pede outro.
+
 ### BACKLOG
 
 Quatro colunas: quero jogar, jogando, zerado e largado. A ordem dentro de cada coluna é a prioridade.
@@ -54,6 +56,7 @@ Ajustes rápidos de PCSX2, Dolphin, PPSSPP, RetroArch, Ryujinx, shadPS4 e Azahar
 | setas / `Enter` | BIBLIOTECA | anda, abre a ficha |
 | `Tab` / `/` | BIBLIOTECA | troca o filtro, busca |
 | `i` / `a` / `r` | BIBLIOTECA | instalar, adicionar à mão, procurar de novo |
+| `e` | BIBLIOTECA, BACKLOG | escolhe pra mim; de novo, pede outro |
 | `f` | BIBLIOTECA, ficha | põe ou tira dos favoritos |
 | `Enter` (na ficha) | BIBLIOTECA | joga |
 | setas / `Enter` | BACKLOG | anda, abre a ficha |
@@ -76,6 +79,7 @@ Com um controle ligado, dá para andar em JOGOS sem teclado. O rodapé troca as 
 | `Y` | BIBLIOTECA, ficha | põe ou tira dos favoritos |
 | `Y` + direção | BACKLOG | muda de coluna, muda a prioridade |
 | `L1` / `R1` | JOGOS | troca de tela |
+| `Select` | BIBLIOTECA, BACKLOG | escolhe pra mim (`←→` tempo, `A` joga, `X` outro, `B` fecha) |
 | `Start` | BIBLIOTECA, BACKLOG | joga direto o selecionado |
 
 O menu só ouve o controle com o LW em foco, na seção JOGOS e sem jogo aberto. Buscar, adicionar à mão e trocar de seção continuam no teclado. Controle genérico precisa do mapeamento de EMULADORES (`m`).
@@ -106,6 +110,17 @@ lw game list --json
 {"ok": true, "action": "game list", "data": {"games": [{"id": "wine:exemplo0", "title": "Cavernas de Sal",
   "source": "wine", "status": "playing", "hours": 31.5, "est_hours": 50, "fav": true,
   "sessions": [{"start": 1795637473, "end": 1795642873}, …], …}, …]}, "warnings": []}
+```
+
+Sortear um jogo para o tempo que você tem (`short`, `evening` ou `any`; `--not` pula os que já saíram):
+
+```sh
+lw game pick --time evening --json
+```
+
+```json
+{"ok": true, "action": "game pick", "data": {"id": "wine:exemplo0", "title": "Cavernas de Sal",
+  "why": ["pela média, faltam 3 h para zerar: talvez dê hoje"], "time": "evening", "pool": 7, "again": false}, "warnings": []}
 ```
 
 Favoritar pela linha de comando:
@@ -290,7 +305,7 @@ chmod 600 ~/.config/lw/igdb.json
 ## Onde fica
 
 - Telas: `gui/arcade/` (o gancho é `GamesModule.qml`); `gui/Games.qml` guarda a biblioteca na janela
-- Comandos: `extras/cmd_games.py`; a lógica em `extras/games.py`, `compat.py` e `emulators.py`
+- Comandos: `extras/cmd_games.py`; a lógica em `extras/games.py`, `compat.py`, `emulators.py` e `picker.py`
 - Config, em `~/.config/lw/config.toml` (estes são os padrões):
 
 ```toml

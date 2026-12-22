@@ -423,10 +423,10 @@ def watch(event, out=sys.stdout):
 
 # ---- navegação: o controle nos menus do LW ---------------------------------------------
 # Só os botões que o menu usa, com o nome que vai na saída.
-NAV = {'a': 'a', 'b': 'b', 'x': 'x', 'y': 'y', 'start': 'start', 'leftshoulder': 'l1', 'rightshoulder': 'r1',
+NAV = {'a': 'a', 'b': 'b', 'x': 'x', 'y': 'y', 'start': 'start', 'back': 'select', 'leftshoulder': 'l1', 'rightshoulder': 'r1',
        'dpup': 'up', 'dpdown': 'down', 'dpleft': 'left', 'dpright': 'right'}
 # Sem mapeamento: os códigos que o kernel dá a um controle reconhecido (xpad, hid-playstation…).
-NAV_CODES = {0x130: 'a', 0x131: 'b', 0x133: 'x', 0x134: 'y', 0x136: 'l1', 0x137: 'r1', 0x13b: 'start',
+NAV_CODES = {0x130: 'a', 0x131: 'b', 0x133: 'x', 0x134: 'y', 0x136: 'l1', 0x137: 'r1', 0x13a: 'select', 0x13b: 'start',
              0x220: 'up', 0x221: 'down', 0x222: 'left', 0x223: 'right'}
 HAT_SIDES = {1: (1, -1, 'up'), 2: (0, 1, 'right'), 4: (1, 1, 'down'), 8: (0, -1, 'left')}
 DIRECTIONS = ('up', 'down', 'left', 'right')
