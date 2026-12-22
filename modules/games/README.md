@@ -62,9 +62,25 @@ Ajustes rápidos de PCSX2, Dolphin, PPSSPP, RetroArch, Ryujinx, shadPS4 e Azahar
 | `f` / `v` / `p` | EMULADORES | tela cheia, vsync, FPS na tela |
 | `c` / `t` / `m` | EMULADORES | controle como player 1, testar, mapear |
 
+## Controle
+
+Com um controle ligado, dá para andar em JOGOS sem teclado. O rodapé troca as dicas para as do controle no primeiro botão, e volta às do teclado na primeira tecla.
+
+| Botão | Onde | Faz |
+|---|---|---|
+| direcional / analógico esquerdo | todas, menos DESEMPENHO | anda (segurar repete); em EMULADORES, `←→` muda a resolução |
+| `A` | BIBLIOTECA, BACKLOG | abre a ficha; na ficha, joga |
+| `B` | ficha, INSTALAR | volta; na tela não faz nada (não fecha o LW) |
+| `X` | BIBLIOTECA / ficha | troca o filtro / troca o status |
+| `Y` + direção | BACKLOG | muda de coluna, muda a prioridade |
+| `L1` / `R1` | JOGOS | troca de tela |
+| `Start` | BIBLIOTECA, BACKLOG | joga direto o selecionado |
+
+O menu só ouve o controle com o LW em foco, na seção JOGOS e sem jogo aberto. Buscar, adicionar à mão e trocar de seção continuam no teclado. Controle genérico precisa do mapeamento de EMULADORES (`m`).
+
 ## Comandos `lw`
 
-Todos aceitam `--json`, menos o `emu pad-watch`, que imprime uma linha JSON por evento.
+Todos aceitam `--json`, menos o `emu pad-watch` e o `emu pad-nav`, que imprimem uma linha JSON por evento.
 
 Abrir o LW em JOGOS:
 
@@ -185,6 +201,18 @@ lw emu set pcsx2 res 3
 
 ```sh
 lw emu pads --json
+```
+
+Os botões do controle pelo nome, como o menu os recebe (`Ctrl+C` sai):
+
+```sh
+lw emu pad-nav
+```
+
+```json
+{"pad": "GameSir Nova Lite"}
+{"k": "down", "v": 1}
+{"k": "down", "v": 0}
 ```
 
 ## Dependências

@@ -390,6 +390,87 @@ class GamesSection(Window):
         time.sleep(1.5)
         self.assertEqual(self.db.stat().st_mtime_ns, before)
 
+    def pad(self, *names):
+        """Aperta (e solta) botões do controle, como o pad-nav diria."""
+        for name in names:
+            for value in (1, 0):
+                self.ipc('act', 'pad', json.dumps({'k': name, 'v': value}))
+
+    def hold(self, name, value=1):
+        self.ipc('act', 'pad', json.dumps({'k': name, 'v': value}))
+
+    def order(self, status):
+        """Os títulos de uma coluna do BACKLOG, na ordem gravada."""
+        return [g['title'] for g in sorted((g for g in self.doc()['games'] if g['status'] == status), key=lambda g: g['order'])]
+
+    def test_the_pad_walks_the_menu_and_plays(self):
+        for name in ('b1', 'b2'):
+            self.program(name, '#!/bin/sh\nexec sleep 6\n')
+            self.game(name)
+        self.enter()
+        self.until(lambda: self.state().get('games') == 2 and self.state()['pad']['on'])
+        first = self.state()['pad']['chosen']
+        self.pad('right')
+        second = self.state()['pad']['chosen']
+        self.assertNotEqual(first, second)
+        self.assertTrue(self.state()['pad']['used'])
+        self.pad('b')                                      # na raiz não fecha a janela
+        self.assertEqual(self.state()['section'], 'games')
+        self.pad('r1')
+        self.assertEqual(self.state()['view'], 1)
+        self.pad('l1', 'l1')
+        self.assertEqual(self.state()['view'], 0)
+        self.pad('a')                                      # a ficha; ←→ não mexe no progresso
+        gid = self.until(lambda: self.state()['sheet'])['id']
+        self.pad('right', 'b')
+        self.assertIsNone(self.state()['sheet'])
+        self.pad('a', 'x')
+        self.until(lambda: next(g for g in self.doc()['games'] if g['id'] == gid)['status'] == 'playing')
+        self.assertEqual({g['progress'] for g in self.doc()['games']}, {0})
+        self.pad('a')
+        self.until(lambda: (self.state().get('session') or {}).get('id') == gid)
+        # Com o jogo aberto o controle é do jogo.
+        self.assertFalse(self.state()['pad']['on'])
+        self.pad('r1')
+        self.assertEqual(self.state()['view'], 0)
+        self.until(lambda: self.state()['pad']['on'])      # o jogo fechou: volta ao menu
+
+    def test_the_pad_carries_a_game_in_the_backlog_one_step_at_a_time(self):
+        for name in ('b1', 'b2', 'b3'):
+            self.program(name, '#!/bin/sh\nexit 0\n')
+            self.game(name)
+        self.enter()
+        self.until(lambda: self.state().get('games') == 3 and self.state()['pad']['on'])
+        self.pad('r1')
+        self.until(lambda: self.state()['pad']['chosen'])
+        ids = {g['id']: g['title'] for g in self.doc()['games']}
+        top = ids[self.state()['pad']['chosen']]
+        self.hold('y')
+        self.hold('down')
+        self.ipc('act', 'pad', json.dumps({'k': 'down', 'v': 1, 'r': True}))     # segurar não leva de novo
+        self.hold('down', 0)
+        self.until(lambda: self.order('want').index(top) == 1)
+        time.sleep(0.5)
+        self.assertEqual(self.order('want').index(top), 1)
+        self.pad('right')
+        self.until(lambda: self.order('playing') == [top])
+        self.hold('y', 0)
+        self.pad('left')                                    # sem o Y, só anda
+        self.assertEqual(self.order('playing'), [top])
+
+    def test_the_pad_is_off_outside_games_and_a_key_brings_the_keyboard_back(self):
+        self.game()
+        self.enter()
+        self.until(lambda: self.state()['pad']['on'])
+        self.pad('right')
+        self.assertTrue(self.state()['pad']['used'])
+        self.ipc('key', 'Right')
+        self.assertFalse(self.state()['pad']['used'])
+        self.ipc('go', 'system')
+        self.assertFalse(self.state()['pad']['on'])
+        self.pad('r1')
+        self.assertEqual((self.state()['section'], self.state()['view']), ('system', 0))
+
     def test_the_sheets_take_the_keys_and_close_when_the_section_changes(self):
         gid = self.game()
         self.enter()

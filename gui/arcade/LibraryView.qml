@@ -15,7 +15,7 @@ Item {
     signal open(string id)
     signal launch(string id)
     signal installer()           // INSTALAR: the install sheet, owned by the window
-    readonly property var hints: [["←↑↓→", "mover"], ["⏎", "abrir"], ["tab", "filtro"], ["/", "buscar"], ["i", "instalar"], ["a", "adicionar"], ["r", "procurar"]]
+    readonly property var hints: Games.padHints || [["←↑↓→", "mover"], ["⏎", "abrir"], ["tab", "filtro"], ["/", "buscar"], ["i", "instalar"], ["a", "adicionar"], ["r", "procurar"]]
 
     readonly property var filters: [["todos", ""], ["jogando", "playing"], ["quero jogar", "want"], ["zerado", "done"], ["largado", "dropped"]]
     property int filter: 0
@@ -24,6 +24,10 @@ Item {
         .filter(g => !filters[filter][1] || g.status === filters[filter][1])
         .filter(g => !needle || (g.title + " " + g.source).toLowerCase().includes(needle))
         .sort((a, b) => (a.missing - b.missing) || (b.last_played || 0) - (a.last_played || 0) || a.title.localeCompare(b.title, "pt"))
+
+    // O controle (GamesModule.qml): as dicas daqui e o jogo que o Start abre.
+    readonly property var padHints: [["←↑↓→", "mover"], ["A", "abrir"], ["start", "jogar"], ["X", "filtro"], ["L1/R1", "tela"]]
+    readonly property string chosenId: shown[grid.currentIndex] ? shown[grid.currentIndex].id : ""
 
     // Horas → texto ("—" sem dados).
     function hours(h) { return Games.hoursLabel(h, "—"); }

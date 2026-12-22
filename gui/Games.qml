@@ -39,6 +39,9 @@ Singleton {
     // Só um aviso nas recomendações; jogo sem requisito conhecido não aparece aqui.
     property var compat: ({})
 
+    // As dicas do rodapé enquanto o controle está em uso (null: teclado). O GamesModule.qml preenche.
+    property var padHints: null
+
     signal failed(string message)
     signal changed(string message)
 

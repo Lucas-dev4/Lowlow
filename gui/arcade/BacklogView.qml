@@ -15,7 +15,10 @@ Item {
     property string title: ""
     signal open(string id)
     signal launch(string id)
-    readonly property var hints: [["←↑↓→", "mover"], ["⇧←→", "coluna"], ["⇧↑↓", "prioridade"], ["⏎", "abrir"]]
+    readonly property var hints: Games.padHints || [["←↑↓→", "mover"], ["⇧←→", "coluna"], ["⇧↑↓", "prioridade"], ["⏎", "abrir"]]
+    // O controle (GamesModule.qml): as dicas daqui e o jogo que o Start abre.
+    readonly property var padHints: [["←↑↓→", "mover"], ["Y+←→", "coluna"], ["Y+↑↓", "prioridade"], ["A", "abrir"], ["start", "jogar"], ["L1/R1", "tela"]]
+    readonly property string chosenId: selected ? selected.id : ""
 
     readonly property var columns: [["want", "QUERO JOGAR"], ["playing", "JOGANDO"], ["done", "ZERADO"], ["dropped", "LARGADO"]]
     readonly property var lists: columns.map(c => Games.column(c[0]))

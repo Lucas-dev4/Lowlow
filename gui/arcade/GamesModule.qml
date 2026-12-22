@@ -1,10 +1,12 @@
 import QtQuick
+import Quickshell.Io
 import qs
 import qs.components
 
 // GamesModule.qml — o gancho de JOGOS: a sessão na seção fechada, fontes e sessão na barra lateral,
 // a ficha do jogo, INSTALAR e a tela de lançamento por cima da janela, o último scan no rodapé e as
-// mensagens do que os jogos fazem. Quem chama os comandos é o Games.qml.
+// mensagens do que os jogos fazem. Também lê o controle (lw emu pad-nav) e o transforma nas ações
+// das telas. Quem chama os comandos é o Games.qml.
 LwModule {
     id: root
 
@@ -33,11 +35,80 @@ LwModule {
     }
 
     // Com uma camada aberta, as teclas são dela: nada chega à tela de trás.
+    readonly property Item openLayer: !sheets ? null : [sheets.launchScreen, sheets.installSheet, sheets.sheet].find(x => x.shown) || null
     function overlayKey(event) {
-        const open = !sheets ? null : [sheets.launchScreen, sheets.installSheet, sheets.sheet].find(x => x.shown);
+        padUsed = false;            // uma tecla de verdade: o rodapé volta às dicas do teclado
+        const open = openLayer;
         if (!open) return false;
         open.handleKey(event);
         return true;
+    }
+
+    // ---- o controle no menu --------------------------------------------------------------
+    // Só com JOGOS à vista e em foco, sem jogo aberto ou abrindo e fora do teste/mapeamento de
+    // EMULADORES: jogar nunca mexe no menu atrás do jogo.
+    readonly property bool padOn: active && !parked && Window.active && !Games.session
+        && !(Games.launching && !Games.launching.error) && !(screenItem && screenItem.mode)
+    property bool padUsed: false             // o último comando veio do controle
+    property bool padShift: false            // Y apertado: no BACKLOG, leva o jogo junto
+    property var padName: undefined          // undefined: ainda não se sabe; null: nenhum
+    readonly property var layerHints: !openLayer ? null
+        : openLayer === sheets.sheet ? [["A", "jogar"], ["X", "status"], ["B", "fechar"]]
+        : openLayer === sheets.installSheet ? [["↑↓", "escolher"], ["A", "confirmar"], ["B", "voltar"]] : [["B", "fechar"]]
+    Binding { target: Games; property: "padHints"; value: !root.padUsed ? null : root.layerHints || (root.screenItem && root.screenItem.padHints) || null }
+    Process {
+        running: root.padOn
+        command: Theme.lw.concat(["emu", "pad-nav"])
+        onRunningChanged: root.padShift = false
+        stdout: SplitParser { onRead: line => { let ev = null; try { ev = JSON.parse(line); } catch (e) { return; } root.padEvent(ev); } }
+    }
+    // Uma linha do pad-nav: controle que entrou ou saiu, erro ou botão.
+    function padEvent(ev) {
+        if (ev.error) { Games.failed(ev.error); return; }
+        if (ev.pad !== undefined) {
+            if (padName !== undefined && padName !== ev.pad) Games.changed(ev.pad ? "🎮 " + ev.pad : "🎮 controle desconectado");
+            padName = ev.pad;
+            if (!ev.pad) padUsed = false;
+            return;
+        }
+        if (!padOn) return;                  // o que chegou depois de o jogo começar a abrir
+        if (ev.k === "y") padShift = ev.v === 1;
+        if (ev.v !== 1) return;
+        padUsed = true;
+        padPress(ev.k, ev.r === true);
+    }
+    // O evento de tecla que as telas entendem.
+    function padKey(code, modifiers) { return { key: code, text: "", modifiers: modifiers || 0, accepted: false }; }
+    // Um botão → a ação da camada aberta ou da tela.
+    function padPress(k, repeated) {
+        const code = { up: Qt.Key_Up, down: Qt.Key_Down, left: Qt.Key_Left, right: Qt.Key_Right }[k];
+        const open = openLayer;
+        if (open === (sheets && sheets.sheet) && open) {
+            // ←→ não chega aqui: na ficha ele muda o progresso.
+            if (k === "a") launchGame(open.gameId);
+            else if (k === "x") open.cycleStatus();
+            else if (k === "b") open.close();
+            return;
+        }
+        if (open) {
+            if (code) open.handleKey(padKey(code));
+            else if (k === "a") open.handleKey(padKey(Qt.Key_Return));
+            else if (k === "b") open.handleKey(padKey(Qt.Key_Escape));
+            return;
+        }
+        const at = screenItem;
+        if (!at) return;
+        if (k === "l1" || k === "r1") { openScreen(current + (k === "r1" ? 1 : -1)); return; }
+        if (k === "start") { if (at.chosenId) launchGame(at.chosenId); return; }
+        if (code) {
+            // Segurar só repete o que anda; o que grava (ordem do BACKLOG, resolução) vai um por vez.
+            const carry = padShift && at instanceof BacklogView;
+            const writes = carry || (at instanceof EmulatorsView && (k === "left" || k === "right"));
+            if (!(repeated && writes)) at.handleKey(padKey(code, carry ? Qt.ShiftModifier : 0));
+        }
+        else if (k === "a" && at.chosenId) at.handleKey(padKey(Qt.Key_Return));
+        else if (k === "x" && at instanceof LibraryView) at.handleKey(padKey(Qt.Key_Tab));
+        // B aqui não faz nada: Esc na tela fecharia o LW.
     }
 
     // ---- IPC dos testes
@@ -45,13 +116,16 @@ LwModule {
         const sheet = sheets && sheets.sheet.shown ? { id: sheets.sheet.gameId, hours: sheets.sheet.hoursShown } : null;
         // As horas do primeiro jogo, como a tela aberta as escreve.
         const hours = screenItem && screenItem.hours && Games.games.length ? screenItem.hours(Games.hoursOf(Games.games[0])) : null;
-        return { games: Games.games.length, scanning: Games.scanning, session: Games.session, sheet: sheet, hours: hours };
+        return { games: Games.games.length, scanning: Games.scanning, session: Games.session, sheet: sheet, hours: hours,
+                 pad: { on: padOn, name: padName || null, used: padUsed, chosen: (screenItem && screenItem.chosenId) || "" } };
     }
     function act(op, arg) {
         switch (op) {
         // Abre a ficha de um jogo (vazio fecha).
         case "openSheet": if (arg) sheets.sheet.openGame(arg); else sheets.sheet.close(); break;
         case "installer": openSection(); sheets.installSheet.openSheet(); break;
+        // Uma linha do pad-nav, como se viesse do controle.
+        case "pad": padEvent(JSON.parse(arg)); break;
         default: return false;
         }
         return true;

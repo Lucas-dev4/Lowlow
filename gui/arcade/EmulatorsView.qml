@@ -13,7 +13,10 @@ Item {
     property string title: ""
     readonly property var hints: mode === "map" ? [["aperte", "o botão pedido"], ["s", "pular"], ["esc", "cancelar"]]
         : mode === "test" ? [["esc", "fecha o teste"]]
+        : Games.padHints ? Games.padHints
         : [["↑↓", "emulador"], ["←→", "resolução"], ["f", "tela cheia"], ["v", "vsync"], ["p", "fps"], ["c", "controle"], ["t", "testar"], ["m", "mapear"]]
+
+    readonly property var padHints: [["↑↓", "emulador"], ["←→", "resolução"], ["L1/R1", "tela"]]
 
     property var emus: []
     property var pads: []

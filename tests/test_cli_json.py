@@ -1858,6 +1858,14 @@ class Games(unittest.TestCase):
                 self.assertEqual(cli.main(['emu','pad-watch','event3']),code)
             self.assertEqual(out.getvalue(),'{"error": "sumiu"}\n' if code else '')
 
+    def test_pad_nav_streams_without_envelope(self):
+        for effect, code, said in ((lambda: print('{"pad": null}'),0,'{"pad": null}\n'),(BrokenPipeError(),0,''),
+                                   (OSError('sumiu'),1,'{"error": "sumiu"}\n')):
+            out = StringIO()
+            with redirect_stdout(out), patch.object(cmd_games.emulators,'nav',side_effect=effect):
+                self.assertEqual(cli.main(['emu','pad-nav']),code)
+            self.assertEqual(out.getvalue(),said)
+
     def test_lw_games_opens_the_window_on_games(self):
         with patch.object(cli,'gui',return_value=0) as gui:
             self.assertEqual(cli.main(['games']),0)

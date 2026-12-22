@@ -1,7 +1,7 @@
 """Subcomandos do módulo JOGOS: a biblioteca (game), o hardware (compat) e os emuladores (emu)."""
 # cmd_games.py — os comandos declarados em modules/games/module.toml (contrato em docs/modulos.md).
 # Só chama a lógica (games.py, compat.py e emulators.py); o envelope JSON e os erros são do cli.py.
-# O `emu pad-watch` é um fluxo: uma linha JSON por evento, sem envelope. O vigia da sessão e o da
+# O `emu pad-watch` e o `emu pad-nav` são fluxos: uma linha JSON por evento, sem envelope. O vigia da sessão e o da
 # instalação (games.py watch e install-run) rodam direto: ninguém os chama à mão.
 import json
 import compat
@@ -9,10 +9,10 @@ import emulators
 import games
 
 
-def pad_watch(args):
-    """lw emu pad-watch EVENTO: os eventos do controle, linha a linha; devolve o código de saída."""
+def pad_stream(run):
+    """Roda um fluxo do controle, linha a linha; devolve o código de saída."""
     try:
-        emulators.watch(args.event)
+        run()
     except (KeyboardInterrupt,BrokenPipeError):
         pass
     except (OSError,ValueError) as exc:
@@ -86,7 +86,8 @@ def register(actions,common):
     add(emu,'apply-pad',lambda args: emulators.apply_pad(args.emulator)).add_argument('emulator')
     live=emu.add_parser('pad-watch')
     live.add_argument('event')
-    live.set_defaults(run=pad_watch,stream=True)
+    live.set_defaults(run=lambda args: pad_stream(lambda: emulators.watch(args.event)),stream=True)
+    emu.add_parser('pad-nav').set_defaults(run=lambda args: pad_stream(emulators.nav),stream=True)
     save=add(emu,'pad-save',lambda args: emulators.pad_save(args.guid,args.name,args.pairs))
     save.add_argument('guid')
     save.add_argument('name')

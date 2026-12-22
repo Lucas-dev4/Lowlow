@@ -14,7 +14,8 @@ Item {
 
     property Item keyTarget: null
     property string title: ""
-    readonly property var hints: [["clique", "abre no IGDB"], ["passe o mouse", "joguei / não quero"], [Modules.altKeys, "seção"]]
+    readonly property var hints: Games.padHints || [["clique", "abre no IGDB"], ["passe o mouse", "joguei / não quero"], [Modules.altKeys, "seção"]]
+    readonly property var padHints: [["L1/R1", "tela"]]
     // Esta tela não usa teclas próprias.
     function handleKey(event) { return false; }
 
