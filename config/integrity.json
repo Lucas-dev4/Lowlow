@@ -11,7 +11,7 @@
   "config/fish/functions/y.fish": "a4a654bbd7e3c033e695a484924f09e3abe1b98d0520899adece2e8aa6b88575",
   "config/greeter/greeter.toml": "de61ddb7c9bdfd232ce7e78c8a3f7a24d69679ee1f7a254685c0370f89506235",
   "config/hypr/rice-appearance.lua": "ccfc26b95448eb04b56dc3406d5b7dd85f3e20bf9c91b050038b9f5f9898778a",
-  "config/hypr/rice-integration.lua": "4c6a0fd51b1a006d77d56be4001d068eacb361b276758ed0fe7cd68ff0bc021e",
+  "config/hypr/rice-integration.lua": "3d8e93f6197254f47e7846c240a48b454bc42d2afe07893c8a5c18cc1c85595a",
   "config/hypr/rice-minimal.lua": "ffbb2d470cd1ba170a012a4e74ab9b23f05c04ff46e5fbb288753a37fc502fc7",
   "config/kitty/kitty.conf": "21fbd3744e80e9698bc34c58142d8bfae42d342e388944b90c5d23475f7b6392",
   "config/nemo/actions/rice-neovim.nemo_action": "c63a5454ee4653a4f93d0690a452c622043ffb138b84d7322ce3c3c6695639ab",
