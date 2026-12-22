@@ -1,6 +1,7 @@
 # Testes do config/nvim/init.lua: o Neovim abre pela primeira vez num HOME temporário e os plugins
 # (vim.pack) têm que carregar na mesma abertura. Sem rede: o git troca o GitHub por repositórios
 # falsos locais (url.insteadOf), com o mínimo que o init.lua usa de cada plugin.
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -180,6 +181,161 @@ class FirstOpen(unittest.TestCase):
         self.assertIn('\n42\n', out)
         self.assertNotIn('pio', out.split('## ')[0])
         self.assertNotIn('PLACA', out)
+
+    # ---- Ferramentas: :Org, casos, vários arquivos, erros, :Prototipos, dobras --------
+
+    def write(self, name, text):
+        path = self.home/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def boxes(self, file, inp, out=None):
+        """Caixas de entrada e de saída esperada do arquivo, onde o init.lua as guarda."""
+        folder = self.home/'.local/state/nvim/rice-run'
+        folder.mkdir(parents=True, exist_ok=True)
+        base = folder/f'{file.name}-{hashlib.sha256(str(file).encode()).hexdigest()[:12]}'
+        Path(f'{base}.in').write_text(inp)
+        if out is not None:
+            Path(f'{base}.out').write_text(out)
+
+    def open(self, file, lua, timeout=60):
+        """Abre o arquivo (headless), roda o lua e devolve o que ele escreveu."""
+        p = subprocess.run(['nvim', '--headless', str(file), '-c', 'lua io.stdout:write(' + lua + ')', '-c', 'qa!'],
+                           capture_output=True, text=True, env=self.env(), cwd=self.home, timeout=timeout)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout
+
+    def panel(self, file, lhs, until, before=''):
+        """Aperta a tecla e devolve o painel de saída quando o texto aparecer."""
+        return self.open(file, '(function() %s vim.fn.maparg("%s", "n", false, true).callback(); local t = ""; '
+                         'vim.wait(20000, function() for _, b in ipairs(vim.api.nvim_list_bufs()) do '
+                         'if vim.api.nvim_buf_get_name(b):match("%%[saida%%]$") then '
+                         't = table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false), "\\n") end end '
+                         'return t:find("%s", 1, true) ~= nil end); return t end)()' % (before, lhs, until))
+
+    def test_org_glues_if_and_for_and_leaves_strings_alone(self):
+        file = self.write('org.c', 'int main()\n{\n    if (x) { for (;;) {} }   \n    char *s = "if (a)";\n}\n')
+        out = self.open(file, '(function() vim.cmd("Org"); '
+                        'return table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\\n") end)()')
+        self.assertEqual(out, 'int main()\n{\n\tif(x) { for(;;) {} }\n\tchar *s = "if (a)";\n}')
+
+    def test_org_puts_nasm_in_columns(self):
+        file = self.write('org.asm', 'section .text\n_start:\nmov   rax,1    ; write\n  syscall ; chama\n')
+        out = self.open(file, '(function() vim.cmd("Org"); '
+                        'return table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\\n") end)()')
+        self.assertEqual(out, 'section .text\n_start:\n\tmov     rax,1  ; write\n\tsyscall        ; chama')
+
+    def test_cases_show_time_and_memory_and_stop_at_the_limit(self):
+        file = self.write('soma.py', 'a, b = map(int, input().split())\nif a == 0:\n    while True: pass\nprint(a + b)\n')
+        self.boxes(file, '3 4\n---\n1 1\n---\n0 0\n', '7\n---\n3\n---\n0\n')
+        out = self.panel(file, '<C-R>', 'casos certos', before='vim.cmd("Limite 0.5");')
+        self.assertIn('(3 casos, limite de 0.5 s cada)', out)
+        self.assertRegex(out, r'caso 1: OK  \(\d+\.\d\d s, [\d.]+ MB\)')
+        self.assertRegex(out, r'caso 2: ERRO  \(\d+\.\d\d s, [\d.]+ MB; - esperado, \+ obtido\)\n  @@ -1 \+1 @@\n  -3\n  \+2')
+        self.assertIn('caso 3: ERRO  passou do limite de 0.5 s', out)
+        self.assertIn('[ FAIL ] 1/3 casos certos', out)
+
+    def test_the_limit_is_kept_per_file(self):
+        file = self.write('lim.py', 'print(1)\n')
+        self.open(file, '(function() vim.cmd("Limite 2"); return "" end)()')
+        out = self.open(file, '(function() local m; vim.notify = function(s) m = s end; vim.cmd("Limite"); return m end)()')
+        self.assertIn('Limite de lim.py: 2 s por caso', out)
+
+    @unittest.skipUnless(shutil.which('gcc'), 'precisa do gcc')
+    def test_ctrl_r_joins_only_the_sources_that_main_includes(self):
+        self.write('proj/b.h', '#ifndef B_H\n#define B_H\nint dobro(int x);\n#endif\n')
+        self.write('proj/b.c', '#include "b.h"\nint dobro(int x) { return 2 * x; }\n')
+        self.write('proj/solto.c', '#include <stdio.h>\nint main() { return 0; }\n')
+        main = self.write('proj/main.c', '#include <stdio.h>\n#include "b.h"\nint main()\n{\n\tprintf("%d\\n", dobro(21));\n\treturn 0;\n}\n')
+        out = self.panel(main, '<C-R>', 'saiu com')
+        self.assertIn('main.c b.c -o', out)
+        self.assertNotIn('solto.c', out)
+        self.assertRegex(out, r'\n42\n\n\[ OK \] saiu com 0 em \d+\.\d\d s')
+
+    @unittest.skipUnless(shutil.which('gcc'), 'precisa do gcc')
+    def test_gcc_errors_in_portuguese_and_the_alt_e_list(self):
+        file = self.write('erro.c', '#include <stdio.h>\nint main()\n{\n\tprintf("%d\\n", vis);\n\treturn 0;\n}\n')
+        out = self.open(file, '(function() vim.lsp.enable({ "clangd_c", "clangd_cpp" }, false); '
+                        'vim.fn.maparg("<C-R>", "n", false, true).callback(); '
+                        'vim.wait(20000, function() return #vim.fn.getqflist() > 0 end); '
+                        'vim.fn.maparg("<A-e>", "n", false, true).callback(); '
+                        'for _, b in ipairs(vim.api.nvim_list_bufs()) do if vim.api.nvim_buf_get_name(b):match("%[erros%]$") then '
+                        'return table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false), "\\n") end end return "" end)()')
+        self.assertIn('erro.c:4  erro   ‘vis’ não foi declarado', out)
+
+    @unittest.skipUnless(shutil.which('gcc'), 'precisa do gcc')
+    def test_prototipos_fixes_and_adds_declarations_in_the_header(self):
+        self.write('pr/lista.h', '#ifndef LISTA_H\n#define LISTA_H\n\nint soma(int a);\n\n#endif\n')
+        c = self.write('pr/lista.c', '#include "lista.h"\nint soma(int a, int b) { return a + b; }\n'
+                       'static int escondida(void) { return 0; }\nvoid limpa(int *v) { v[0] = 0; }\n')
+        self.open(c, '(function() vim.cmd("Prototipos"); return "" end)()')
+        self.assertEqual((self.home/'pr/lista.h').read_text(),
+                         '#ifndef LISTA_H\n#define LISTA_H\n\nint soma(int a, int b);\n\nvoid limpa(int *v);\n\n#endif\n')
+
+    def test_a_brace_on_its_own_line_folds_from_the_for_line(self):
+        file = self.write('dobra.c', 'int main()\n{\n\tfor(;;)\n\t{\n\t\tx++;\n\t}\n}\n')
+        out = self.open(file, 'table.concat(vim.tbl_map(rice_brace_fold, { 1, 3, 4, 5, 7 }), " ")')
+        self.assertEqual(out, '>1 >2 2 2 1')
+
+    def test_a_header_follows_its_pair(self):
+        self.write('par/a.c', 'int main() { return 0; }\n')
+        self.write('par/b.cpp', 'int main() { return 0; }\n')
+        self.write('par/a.h', '')
+        self.write('par/b.h', '')
+        out = self.open(self.home/'par/a.h', '(function() vim.cmd("edit par/b.h"); '
+                        'return vim.bo[vim.fn.bufnr("par/a.h")].filetype .. " " .. vim.bo.filetype end)()')
+        self.assertEqual(out, 'c cpp')
+
+    # ---- Novidades: atalhos de código, procurar, clangd, depurar ------------------------
+
+    def test_fori_and_tab_becomes_a_for_in_the_template_style(self):
+        file = self.write('snip.c', 'int main()\n{\n\tfori\n}\n')
+        out = self.open(file, '(function() vim.lsp.enable({ "clangd_c", "clangd_cpp" }, false); vim.cmd.stopinsert(); '
+                        'vim.api.nvim_win_set_cursor(0, { 3, 0 }); '
+                        'vim.api.nvim_feedkeys(vim.keycode("A<Tab>"), "xt", false); '
+                        'return table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\\n") end)()')
+        # Os campos (Tab de um para o outro) só dá para conferir digitando num terminal de verdade.
+        self.assertEqual(out, 'int main()\n{\n\tfor(int i = 0; i < n; i++)\n\t{\n\t\t\n\t}\n}')
+
+    def test_ctrl_p_finds_by_scattered_letters_and_alt_f_lists_the_lines(self):
+        (self.home/'busca/.git').mkdir(parents=True)
+        self.write('busca/src/soma.c', 'int soma(int a, int b) { return a + b; }\n')
+        main = self.write('busca/main.c', 'int soma(int a, int b);\nint main() { return soma(1, 2); }\n')
+        out = self.open(main, '(function() local list = rice_find("somc"); '
+                        'vim.ui.input = function(_, cb) cb("soma(") end; '
+                        'vim.fn.maparg("<A-f>", "n", false, true).callback(); '
+                        'vim.wait(5000, function() return vim.bo.filetype == "qf" end); '
+                        'local ll = vim.fn.getloclist(vim.fn.win_getid(vim.fn.winnr("#")), { title = 1, items = 1 }); '
+                        'return list[1] .. " | " .. ll.title .. " | " .. vim.bo.filetype end)()')
+        self.assertEqual(out, 'busca/src/soma.c | Procurar: soma(  (3) | qf')
+
+    @unittest.skipUnless(shutil.which('clangd'), 'precisa do clangd')
+    def test_clangd_marks_errors_while_typing_in_portuguese(self):
+        file = self.write('lsp.c', '#include <stdio.h>\nint main()\n{\n\tprintf("%d\\n", y);\n\treturn 0;\n}\n')
+        out = self.open(file, '(function() vim.wait(15000, function() return #vim.diagnostic.get(0) > 0 end); '
+                        'local d = vim.diagnostic.get(0)[1]; local before = vim.diagnostic.config().virtual_text; '
+                        'vim.fn.maparg("<A-e>", "n", false, true).callback(); '
+                        'return tostring(before) .. " | " .. vim.diagnostic.config().virtual_text.format(d) end)()')
+        self.assertEqual(out, 'false | ‘y’ não foi declarado')
+
+    @unittest.skipUnless(shutil.which('gdb') and shutil.which('gcc'), 'precisa do gdb e do gcc')
+    def test_f9_and_f5_stop_at_the_line_with_the_input_box_values(self):
+        file = self.write('dbg/d.c', '#include <stdio.h>\nint main()\n{\n\tint a, b;\n\tscanf("%d %d", &a, &b);\n'
+                          '\tint s = a + b;\n\tprintf("%d\\n", s);\n\treturn 0;\n}\n')
+        self.boxes(file, '2 3\n')
+        out = self.open(file, '(function() vim.api.nvim_win_set_cursor(0, { 6, 0 }); '
+                        'vim.fn.maparg("<F9>", "n", false, true).callback(); '
+                        'vim.fn.maparg("<F5>", "n", false, true).callback(); '
+                        'local function vars() for _, b in ipairs(vim.api.nvim_list_bufs()) do '
+                        'if vim.api.nvim_buf_get_name(b):match("Termdebug%-variables") then '
+                        'return table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false), "\\n") end end return "" end; '
+                        'vim.wait(20000, function() return vars():find("b%s+3") ~= nil end); '
+                        'local p = vim.fn.sign_getplaced(vim.fn.bufnr("d.c"), { group = "TermDebug" })[1]; local pc; '
+                        'for _, s in ipairs(p.signs) do if s.name == "debugPC" then pc = s.lnum end end; '
+                        'return vars() .. "\\n## " .. tostring(pc) end)()', timeout=90)
+        self.assertRegex(out, r'int\s+a\s+2\nint\s+b\s+3')
+        self.assertTrue(out.endswith('## 6'), out)
 
 
 class Files(unittest.TestCase):

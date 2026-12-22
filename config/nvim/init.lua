@@ -4,6 +4,8 @@
 -- vem no Neovim: só pywal.nvim (cores do wallpaper) e which-key (mapa de atalhos).
 -- Na primeira abertura baixa os dois e já carrega, sem precisar fechar e reabrir.
 -- Foco: C/C++ e Assembly (NASM x86-64 e ARM), mas serve para qualquer linguagem.
+-- Sem plugin, pelo que já vem no Neovim: clangd (completar e erros enquanto
+-- digita), gdb pelo termdebug (F5), busca de arquivos (Ctrl+P) e atalhos de código.
 --
 -- Esqueceu um atalho? F1 mostra todos. No modo normal, Espaço abre o menu.
 -- =============================================================================
@@ -50,8 +52,26 @@ opt.listchars = { tab = "→ ", trail = "·", nbsp = "␣" }
 -- 2. Tipos de arquivo: Assembly
 -- -----------------------------------------------------------------------------
 -- .asm/.nasm usam a sintaxe NASM (x86-64). .s/.S ficam como GAS, que cobre ARM.
+-- .h segue o par: com b.cpp ao lado é C++; com b.c (ou sem par), C. O Neovim
+-- abriria todo .h como C++, e o clangd acusaria erros falsos num trabalho de C.
+local function header_type(path)
+	local root, dir = path:sub(1, -3), vim.fs.dirname(path)
+	for _, ext in ipairs({ "cpp", "cc", "cxx" }) do
+		if vim.uv.fs_stat(root .. "." .. ext) then return "cpp" end
+	end
+	if vim.uv.fs_stat(root .. ".c") then return "c" end
+	local ok, iter = pcall(vim.fs.dir, dir)
+	if ok then
+		for name in iter do
+			if name:match("%.c$") then return "c" end
+			if name:match("%.cpp$") or name:match("%.cc$") or name:match("%.cxx$") then return "cpp" end
+		end
+	end
+	return "c"
+end
+
 vim.filetype.add({
-	extension = { asm = "nasm", nasm = "nasm", s = "asm", S = "asm" },
+	extension = { asm = "nasm", nasm = "nasm", s = "asm", S = "asm", h = header_type },
 })
 
 -- Comentários corretos para "gc" (comentar linhas), nativo do Neovim.
@@ -188,8 +208,14 @@ function _G.rice_statusline()
 		table.insert(parts, " PLACA " .. vim.fn.fnamemodify(board_ports()[1] or "sem USB", ":t") .. " |")
 	end
 	table.insert(parts, " %f%m%r %=")
-	local count = vim.diagnostic.count(0)
-	local errors, warns = count[vim.diagnostic.severity.ERROR] or 0, count[vim.diagnostic.severity.WARN] or 0
+	-- O mesmo erro pode vir do Ctrl+R e do clangd: conta o maior dos dois, não a soma.
+	local build = vim.api.nvim_get_namespaces()["rice-build"]
+	local function count(sev)
+		local all = #vim.diagnostic.get(0, { severity = sev })
+		local mine = build and #vim.diagnostic.get(0, { namespace = build, severity = sev }) or 0
+		return math.max(mine, all - mine)
+	end
+	local errors, warns = count(vim.diagnostic.severity.ERROR), count(vim.diagnostic.severity.WARN)
 	if errors > 0 then table.insert(parts, "%#DiagnosticError#E" .. errors .. "%* ") end
 	if warns > 0 then table.insert(parts, "%#DiagnosticWarn#W" .. warns .. "%* ") end
 	-- Mostra se o buffer indenta com TAB ou espaços.
@@ -800,7 +826,13 @@ map("i", "<BS>", function()
 end, { expr = true })
 
 -- Enter entre { } abre um bloco com a linha do meio já indentada.
+-- Com o menu de completar aberto: item escolhido nas setas entra; sem escolha,
+-- o menu fecha e o Enter quebra a linha (digitar "return" + Enter não trava).
 map("i", "<CR>", function()
+	if vim.fn.pumvisible() == 1 then
+		if vim.fn.complete_info({ "selected" }).selected ~= -1 then return "<C-y>" end
+		return "<C-e><CR>"
+	end
 	local before, after = around()
 	return (before == "{" and after == "}") and "<CR><Esc>O" or "<CR>"
 end, { expr = true })
@@ -978,6 +1010,7 @@ end
 
 -- Passos (comandos em sequência) para o arquivo atual, ou nil e um motivo.
 -- mode "mem" (:Memoria): compila sem otimização e roda no valgrind (ou com o sanitizer).
+-- mode "debug" (F5): compila sem otimização e sem sanitizer, para o gdb.
 -- Em C/C++ o terceiro valor diz qual arquivo tem o main e o que ficou de fora.
 local function steps_for(file, buf, mode)
 	local ft, bin = vim.bo[buf].filetype, build .. "/" .. vim.fn.fnamemodify(file, ":t:r")
@@ -988,7 +1021,7 @@ local function steps_for(file, buf, mode)
 	if ft == "c" or ft == "cpp" then
 		local target, sources, skipped = c_sources(file, ft)
 		if not target then return nil, sources end
-		bin = build .. "/" .. vim.fn.fnamemodify(target, ":t:r") .. (mode == "mem" and "-mem" or "")
+		bin = build .. "/" .. vim.fn.fnamemodify(target, ":t:r") .. (mode == "mem" and "-mem" or mode == "debug" and "-dbg" or "")
 		local cc
 		if ft == "c" then
 			cc = { "gcc", "-std=c23", "-Wall", "-Wextra", "-g" }
@@ -1000,6 +1033,8 @@ local function steps_for(file, buf, mode)
 			table.insert(cc, "-O0")
 			-- Sem valgrind, o sanitizer de endereço faz o mesmo papel (vazamento incluído).
 			if not valgrind then vim.list_extend(cc, { "-fsanitize=address,undefined", "-fno-omit-frame-pointer" }) end
+		elseif mode == "debug" then
+			table.insert(cc, "-O0")   -- sem otimização: cada linha do código existe no programa
 		elseif ft == "cpp" then
 			-- Sanitizers acusam overflow de int e acesso fora da memória em tempo de execução.
 			vim.list_extend(cc, { "-O2", "-fsanitize=address,undefined" })
@@ -1115,7 +1150,108 @@ local function normalize(lines)
 	return out
 end
 
-local TEST_TIMEOUT_MS = 10000
+-- Limite de tempo de cada caso: 10 s, ou o que o :Limite gravou para o arquivo.
+local DEFAULT_LIMIT = 10
+
+local function limit_path(file)
+	return (input_path(file):gsub("%.in$", ".limite"))
+end
+
+local function time_limit(file)
+	local saved = vim.fn.filereadable(limit_path(file)) == 1 and tonumber(vim.fn.readfile(limit_path(file))[1] or "")
+	return saved and saved > 0 and saved or DEFAULT_LIMIT
+end
+
+local function seconds(n) return string.format("%g s", n) end
+
+vim.api.nvim_create_user_command("Limite", function(o)
+	local file = code_file()
+	if not file then return vim.notify("Limite: abra um arquivo de código", vim.log.levels.WARN) end
+	local name = vim.fn.fnamemodify(file, ":t")
+	if o.args == "" then
+		return vim.notify(("Limite de %s: %s por caso (:Limite 2 muda, :Limite 0 volta ao padrão)"):format(name, seconds(time_limit(file))))
+	end
+	local n = tonumber((o.args:gsub(",", ".")))
+	if not n or n < 0 then return vim.notify("Limite: use segundos, ex.: :Limite 1 ou :Limite 0.5", vim.log.levels.WARN) end
+	vim.fn.mkdir(inputs, "p")
+	if n == 0 then
+		vim.fn.delete(limit_path(file))
+	else
+		-- Gravação atômica: arquivo temporário e rename.
+		local tmp = limit_path(file) .. ".tmp"
+		vim.fn.writefile({ tostring(n) }, tmp)
+		vim.uv.fs_rename(tmp, limit_path(file))
+	end
+	vim.notify(("Limite de %s: %s por caso"):format(name, seconds(time_limit(file))))
+end, { nargs = "?", desc = "Limite de tempo de cada caso do Ctrl+R (em segundos)" })
+
+-- Mede o programa: tempo, pico de memória (RAM) e o limite de tempo. Um Python
+-- pequeno roda o programa e grava "segundos kB estourou" num arquivo. Sem python3,
+-- o programa roda direto e só o tempo aparece.
+local MEASURE = [[
+import signal, subprocess, sys, time
+out, limit, cmd = sys.argv[1], float(sys.argv[2]), sys.argv[3:]
+start = time.perf_counter()
+try:
+    p = subprocess.Popen(cmd)
+except OSError as e:
+    print(e, file=sys.stderr)
+    sys.exit(127)
+signal.signal(signal.SIGTERM, lambda *_: (p.kill(), sys.exit(143)))
+# Pico de RAM (VmHWM) lido do /proc enquanto roda, só depois que o processo virou o
+# programa (cmdline igual): antes disso ele ainda é uma cópia deste Python.
+argv = ('\0'.join(cmd) + '\0').encode()
+peak, tle = 0, 0
+while p.poll() is None:
+    elapsed = time.perf_counter() - start
+    if limit > 0 and elapsed > limit:
+        p.kill()
+        p.wait()
+        tle = 1
+        break
+    try:
+        with open(f'/proc/{p.pid}/cmdline', 'rb') as f:
+            mine = f.read() == argv
+        if mine:
+            with open(f'/proc/{p.pid}/status') as f:
+                for line in f:
+                    if line.startswith('VmHWM:'):
+                        peak = max(peak, int(line.split()[1]))
+                        break
+    except OSError:
+        pass
+    time.sleep(0 if elapsed < 0.05 else 0.002)
+secs = time.perf_counter() - start
+with open(out, 'w') as f:
+    f.write(f'{secs:.4f} {peak} {tle}')
+code = p.returncode
+sys.exit(code if code >= 0 else 128 - code)
+]]
+
+local measure_count = 0
+-- Devolve o comando embrulhado e o arquivo onde a medida vai sair (ou o comando puro).
+local function measured(cmd, limit)
+	if vim.fn.executable("python3") == 0 then return cmd, nil end
+	measure_count = measure_count + 1
+	local stats = build .. "/medida-" .. vim.fn.getpid() .. "-" .. measure_count
+	vim.fn.delete(stats)
+	return vim.list_extend({ "python3", "-c", MEASURE, stats, tostring(limit or 0) }, cmd), stats
+end
+
+-- Lê a medida: { secs, mb, tle } ou nil.
+local function read_measure(stats)
+	if not stats or vim.fn.filereadable(stats) == 0 then return nil end
+	local secs, kb, tle = (vim.fn.readfile(stats)[1] or ""):match("^(%S+) (%d+) (%d)")
+	vim.fn.delete(stats)
+	if not secs then return nil end
+	-- 0 kB: o programa acabou antes da primeira leitura; a memória fica de fora.
+	return { secs = tonumber(secs), mb = tonumber(kb) > 0 and tonumber(kb) / 1024 or nil, tle = tle == "1" }
+end
+
+local function memory(mb)
+	return mb < 10 and string.format("%.1f MB", mb) or string.format("%d MB", math.floor(mb + 0.5))
+end
+
 -- Sem isso o UBSan só avisa e o programa segue com código 0 (o caso passaria como OK).
 local SANITIZER_ENV = { UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1" }
 -- :Memoria: erro de memória sai com 99, para não confundir com o código do programa.
@@ -1129,7 +1265,8 @@ local MEMORY_ENV = { UBSAN_OPTIONS = "halt_on_error=1:print_stacktrace=1:exitcod
 local function run_tests(cmd, file, tests, gen)
 	local cwd = vim.fn.fnamemodify(file, ":h")
 	local passed, failed = 0, 0
-	write({ string.format("$ %s  (%d casos)", vim.fn.fnamemodify(cmd[#cmd], ":t"), #tests) }, "Comment")
+	local limit = time_limit(file)
+	write({ string.format("$ %s  (%d casos, limite de %s cada)", vim.fn.fnamemodify(cmd[#cmd], ":t"), #tests, seconds(limit)) }, "Comment")
 
 	local function case(i)
 		if run.gen ~= gen then return end
@@ -1141,7 +1278,8 @@ local function run_tests(cmd, file, tests, gen)
 		end
 		local stdout, stderr, timed_out = {}, {}, false
 		local started = vim.uv.hrtime()
-		local job = vim.fn.jobstart(cmd, {
+		local wrapped, stats = measured(cmd, limit)
+		local job = vim.fn.jobstart(wrapped, {
 			cwd = cwd,
 			env = SANITIZER_ENV,
 			stdout_buffered = true,
@@ -1151,26 +1289,30 @@ local function run_tests(cmd, file, tests, gen)
 			on_exit = function(_, code)
 				if run.gen ~= gen then return end
 				run.job = nil
-				local secs = (vim.uv.hrtime() - started) / 1e9
+				local m = read_measure(stats)
+				local secs = m and m.secs or (vim.uv.hrtime() - started) / 1e9
+				-- Tempo e pico de memória de cada caso, como num juiz online.
+				local cost = string.format("%.2f s", secs) .. (m and m.mb and (", " .. memory(m.mb)) or "")
 				local got = normalize(stdout)
+				if m and m.tle then timed_out = true end
 				if timed_out or code ~= 0 then
 					failed = failed + 1
 					write({ string.format("caso %s: ERRO  %s", t.label,
-						timed_out and string.format("passou de %d s", TEST_TIMEOUT_MS / 1000) or ("saiu com " .. code)) }, "DiagnosticError")
+						timed_out and ("passou do limite de " .. seconds(limit)) or ("saiu com " .. code .. "  (" .. cost .. ")")) }, "DiagnosticError")
 					-- Mensagem do sanitizer / erro de execução.
 					local err = normalize(stderr)
 					if #err > 0 then write(vim.tbl_map(function(l) return "  " .. l end, err), "WarningMsg") end
 				elseif not t.output then
-					write({ string.format("caso %s: sem saída esperada, saída obtida:", t.label) }, "WarningMsg")
+					write({ string.format("caso %s: sem saída esperada  (%s), saída obtida:", t.label, cost) }, "WarningMsg")
 					write(vim.tbl_map(function(l) return "  " .. l end, got))
 				else
 					local want = normalize(t.output)
 					if vim.deep_equal(want, got) then
 						passed = passed + 1
-						write({ string.format("caso %s: OK  (%.2f s)", t.label, secs) }, "DiagnosticOk")
+						write({ string.format("caso %s: OK  (%s)", t.label, cost) }, "DiagnosticOk")
 					else
 						failed = failed + 1
-						write({ string.format("caso %s: ERRO  (- esperado, + obtido)", t.label) }, "DiagnosticError")
+						write({ string.format("caso %s: ERRO  (%s; - esperado, + obtido)", t.label, cost) }, "DiagnosticError")
 						local diff = vim.diff(table.concat(want, "\n") .. "\n", table.concat(got, "\n") .. "\n", { ctxlen = 2 })
 						for _, line in ipairs(vim.split(diff, "\n", { trimempty = true })) do
 							local c = line:sub(1, 1)
@@ -1192,9 +1334,10 @@ local function run_tests(cmd, file, tests, gen)
 		run.job = job
 		vim.fn.chansend(job, table.concat(t.input, "\n") .. "\n")
 		vim.fn.chanclose(job, "stdin")
+		-- Quem corta no limite é o medidor; isto é a garantia se ele não existir ou travar.
 		vim.defer_fn(function()
 			if run.job == job then timed_out = true; vim.fn.jobstop(job) end
-		end, TEST_TIMEOUT_MS)
+		end, math.floor((stats and limit + 5 or limit) * 1000))
 	end
 	case(1)
 end
@@ -1333,9 +1476,14 @@ end
 -- da linha, contados na barra de baixo) e uma lista que o Alt+E percorre.
 local build_ns = vim.api.nvim_create_namespace("rice-build")
 -- O ● na lateral fica sempre; a mensagem no fim da linha e o sublinhado só com Alt+E.
+-- Vale para os erros da compilação e para os do clangd (enquanto digita).
+local diag_text   -- definida mais abaixo: traduz e esconde o erro repetido
 local function build_marks(show)
-	vim.diagnostic.config({ virtual_text = show and { spacing = 2, prefix = "●" } or false,
-		underline = show, signs = true, severity_sort = true }, build_ns)
+	local cfg = { virtual_text = show and { spacing = 2, prefix = "●", format = function(d) return diag_text(d) end } or false,
+		underline = show, signs = true, severity_sort = true,
+		float = { format = function(d) return diag_text(d) or d.message end } }
+	vim.diagnostic.config(cfg)
+	vim.diagnostic.config(cfg, build_ns)
 end
 build_marks(false)
 local build_errors = { index = 0 }
@@ -1448,6 +1596,51 @@ local function gcc_pt(line)
 	return (line:gsub("%z(%d+)%z", function(n) return quoted[tonumber(n)] end))
 end
 
+-- O clangd (enquanto digita) fala como o clang: aspas retas e outras frases.
+-- As aspas viram ‘ ’ e as frases dele vêm antes da tabela do gcc.
+local CLANG_PT = {
+	{ "use of undeclared identifier ‘(.-)’", "‘%1’ não foi declarado" },
+	{ "call to undeclared function ‘(.-)’; ISO C99 and later do not support implicit function declarations",
+		"função ‘%1’ usada sem declaração (falta o #include ou o protótipo no .h?)" },
+	{ "call to undeclared library function ‘(.-)’ with type ‘(.-)’; ISO C99 and later do not support implicit function declarations",
+		"função ‘%1’ usada sem o #include dela" },
+	{ "variable ‘(.-)’ is uninitialized when used here", "‘%1’ é usada sem valor inicial" },
+	{ "variable ‘(.-)’ may be uninitialized when used here", "‘%1’ pode ser usada sem valor inicial" },
+	{ "too few arguments to function call, expected (%d+), have (%d+)", "poucos argumentos na chamada: esperava %1, recebeu %2" },
+	{ "too many arguments to function call, expected (%d+), have (%d+)", "argumentos demais na chamada: esperava %1, recebeu %2" },
+	{ "non%-void function does not return a value in all control paths", "a função pode chegar ao fim sem return (ela devolve um valor)" },
+	{ "non%-void function does not return a value", "falta o return (a função devolve um valor)" },
+	{ "incompatible pointer to integer conversion", "ponteiro onde se espera um número" },
+	{ "incompatible integer to pointer conversion", "número onde se espera um ponteiro (faltou o &?)" },
+	{ "member reference type ‘(.-)’ is a pointer; did you mean to use ‘%->’%?", "‘%1’ é ponteiro: use ->" },
+	{ "no member named ‘(.-)’ in ‘(.-)’", "‘%2’ não tem o campo ‘%1’" },
+	{ "array index (%S+) is past the end of the array %(that has type ‘(.-)’%)", "o índice %1 passa do fim do vetor (‘%2’)" },
+	{ "format specifies type ‘(.-)’ but the argument has type ‘(.-)’", "o formato espera ‘%1’, mas o argumento é ‘%2’" },
+	{ "using the result of an assignment as a condition without parentheses", "atribuição usada como condição: quis dizer == ?" },
+	{ "comparison of integers of different signs: ‘(.-)’ and ‘(.-)’", "comparação entre inteiro com sinal e sem sinal: ‘%1’ e ‘%2’" },
+	{ "expression result unused", "o resultado desta expressão não é usado" },
+	{ "‘(.-)’ file not found", "arquivo ‘%1’ não encontrado" },
+	{ "expected ‘(.-)’ after expression", "esperava ‘%1’ depois da expressão" },
+	{ "expected ‘(.-)’ at end of declaration", "esperava ‘%1’ no fim da declaração" },
+	{ "^in included file: ", "No arquivo incluído: " },
+	{ " %(fix available%)", " (tem correção: Ctrl+.)" },
+}
+
+-- Texto de cada marcação. Erro da compilação numa linha que o clangd já marcou
+-- some (nil): a mesma mensagem não aparece duas vezes.
+diag_text = function(d)
+	if d.namespace == build_ns then
+		for _, o in ipairs(vim.diagnostic.get(d.bufnr, { lnum = d.lnum })) do
+			if o.namespace ~= build_ns then return nil end
+		end
+		return d.message
+	end
+	-- O clangd começa com maiúscula ("Use of..."); a tabela está em minúsculas.
+	local msg = d.message:gsub("^%u", string.lower):gsub("'([^'\n]-)'", "‘%1’")
+	for _, t in ipairs(CLANG_PT) do msg = msg:gsub(t[1], t[2]) end
+	return gcc_pt(msg)
+end
+
 local function build_diagnostics(lines, cwd)
 	vim.diagnostic.reset(build_ns)
 	local by_buf, items = {}, {}
@@ -1501,7 +1694,11 @@ end
 -- Alt+Shift+E: próximo erro da última compilação (dá a volta).
 local function jump_error(dir)
 	local n = #vim.fn.getqflist()
-	if n == 0 then return vim.notify("A última compilação não deixou erros nem avisos") end
+	if n == 0 then
+		-- Sem compilação com erro: os do clangd no arquivo aberto.
+		if #vim.diagnostic.get(0) > 0 then return vim.diagnostic.jump({ count = dir, float = true }) end
+		return vim.notify("A última compilação não deixou erros nem avisos")
+	end
 	goto_error(dir > 0 and (build_errors.index % n + 1) or ((build_errors.index - 2) % n + 1))
 end
 
@@ -1679,7 +1876,10 @@ local function run_file(mode)
 				if #data > 0 then write(data) end
 			end
 		end
-		run.job = vim.fn.jobstart(cmd, {
+		-- O programa (último passo) roda pelo medidor: tempo e memória dele, sem a compilação.
+		local runcmd, stats = cmd, nil
+		if not compiling and mode ~= "mem" then runcmd, stats = measured(cmd, 0) end
+		run.job = vim.fn.jobstart(runcmd, {
 			cwd = vim.fn.fnamemodify(file, ":h"),
 			env = mode == "mem" and MEMORY_ENV or SANITIZER_ENV,
 			on_stdout = output,
@@ -1705,7 +1905,9 @@ local function run_file(mode)
 						or string.format("[ %s ] sem erros de memória; saiu com %d em %.2f s", code == 0 and "OK" or "FAIL", code, ms / 1000)
 					return write({ "", text }, (code == 0 and not leaked) and "DiagnosticOk" or "DiagnosticError")
 				end
-				write({ "", string.format("[ %s ] saiu com %d em %.2f s", code == 0 and "OK" or "FAIL", code, ms / 1000) },
+				local m = read_measure(stats)
+				write({ "", string.format("[ %s ] saiu com %d em %.2f s%s", code == 0 and "OK" or "FAIL", code,
+					m and m.secs or ms / 1000, m and m.mb and (", " .. memory(m.mb)) or "") },
 					code == 0 and "DiagnosticOk" or "DiagnosticError")
 			end,
 		})
@@ -2213,8 +2415,12 @@ local function asm_open(level)
 	asm_refresh()
 end
 
-vim.api.nvim_create_user_command("Asm", function(o) asm_open(o.args) end,
-	{ nargs = "?", desc = "Assembly gerado pelo gcc (:Asm 2 para -O2)" })
+-- O termdebug (F5) cria um :Asm dele; enquanto depura, o nosso sai e depois volta.
+local function asm_command()
+	vim.api.nvim_create_user_command("Asm", function(o) asm_open(o.args) end,
+		{ nargs = "?", desc = "Assembly gerado pelo gcc (:Asm 2 para -O2)" })
+end
+asm_command()
 
 local asm_group = vim.api.nvim_create_augroup("RiceAsm", { clear = true })
 vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
@@ -2512,6 +2718,436 @@ for _, key in ipairs({ "<C-S-]>", "<C-}>", "<A-]>" }) do
 end
 
 -- -----------------------------------------------------------------------------
+-- 10d. clangd: erros enquanto digita, completar e ir para a definição
+-- -----------------------------------------------------------------------------
+-- O Neovim 0.12 fala com o clangd sem plugin. Sem compile_commands.json, o clangd
+-- usa os mesmos padrões do Ctrl+R (C23 e C++20). Os erros seguem a regra do
+-- Ctrl+R: só o ● na lateral, e o Alt+E mostra a mensagem.
+-- F12 vai para a definição (também no b.h), Shift+F12 lista onde o nome é usado,
+-- F2 renomeia em todos os arquivos, Alt+K mostra a documentação, Ctrl+. aplica a
+-- correção sugerida e Ctrl+Espaço abre o menu de completar.
+local CLANGD_ROOT = { "compile_commands.json", "compile_flags.txt", ".clangd", ".git" }
+
+local function clangd(filetypes, std)
+	return {
+		cmd = { "clangd", "--background-index", "--header-insertion=never", "--completion-style=detailed",
+			"--function-arg-placeholders=0" },   -- printf( com o cursor dentro, sem texto de exemplo
+		filetypes = filetypes,
+		init_options = { fallbackFlags = { std } },
+		root_dir = function(buf, on_dir)
+			local file = vim.api.nvim_buf_get_name(buf)
+			if file == "" or vim.bo[buf].buftype ~= "" or file:sub(1, #inputs + 1) == inputs .. "/" then return end
+			-- Projeto de placa sem compile_commands.json: o clangd não acharia o Arduino.h
+			-- e marcaria tudo como erro. Fica desligado até o "pio run -t compiledb".
+			local board = board_root(file, buf)
+			if board and not vim.uv.fs_stat(board .. "/compile_commands.json") then return end
+			on_dir(vim.fs.root(file, CLANGD_ROOT) or vim.fs.dirname(file))
+		end,
+	}
+end
+
+if vim.fn.executable("clangd") == 1 then
+	vim.lsp.config("clangd_c", clangd({ "c" }, "-std=c23"))
+	vim.lsp.config("clangd_cpp", clangd({ "cpp", "objcpp", "cuda" }, "-std=c++20"))
+	vim.lsp.enable({ "clangd_c", "clangd_cpp" })
+end
+
+-- O menu de completar abre sozinho ao digitar letras, ".", "->" e "::". Nada vem
+-- escolhido: Tab aceita o primeiro, as setas escolhem e Enter aceita o escolhido.
+opt.completeopt = { "menuone", "noselect", "popup", "fuzzy" }
+opt.pumheight = 12
+local COMPLETE_ON = {}
+for c in ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_.>:"):gmatch(".") do
+	table.insert(COMPLETE_ON, c)
+end
+
+vim.api.nvim_create_autocmd("LspAttach", {
+	group = vim.api.nvim_create_augroup("RiceLsp", { clear = true }),
+	callback = function(args)
+		local client = vim.lsp.get_client_by_id(args.data.client_id)
+		if not client then return end
+		local buf = args.buf
+		if client:supports_method("textDocument/completion") then
+			client.server_capabilities.completionProvider.triggerCharacters = COMPLETE_ON
+			vim.lsp.completion.enable(true, client.id, buf, { autotrigger = true })
+		end
+		local function bmap(modes, lhs, fn, desc) map(modes, lhs, fn, { buffer = buf, desc = desc }) end
+		-- As listas vão para a lista da janela (loclist): a do Ctrl+R (Alt+E) fica intacta.
+		bmap({ "n", "i" }, "<F12>", function() vim.lsp.buf.definition({ loclist = true }) end, "Ir para a definição")
+		for _, key in ipairs({ "<S-F12>", "<F24>" }) do
+			bmap({ "n", "i" }, key, function() vim.lsp.buf.references(nil, { loclist = true }) end, "Onde o nome é usado")
+		end
+		bmap({ "n", "i" }, "<F2>", vim.lsp.buf.rename, "Renomear em todos os arquivos")
+		bmap({ "n", "i" }, "<A-k>", vim.lsp.buf.hover, "Documentação do nome")
+		bmap({ "n", "i", "x" }, "<C-.>", vim.lsp.buf.code_action, "Correção sugerida")
+		bmap("i", "<C-Space>", vim.lsp.completion.get, "Abrir o menu de completar")
+	end,
+})
+
+-- -----------------------------------------------------------------------------
+-- 10e. Depurar com o gdb: F9 marca a linha, F5 roda até ela
+-- -----------------------------------------------------------------------------
+-- Usa o termdebug, que vem com o Neovim. F5 compila sem otimização e abre o gdb
+-- com o programa; o teclado do programa vem da caixa de entrada (o primeiro
+-- caso), como no Ctrl+R. Parado numa linha: F10 passa por ela, F11 entra na
+-- função, Shift+F11 sai da função, F5 segue até a próxima marca e Shift+F5
+-- encerra. Uma janela mostra as variáveis locais; K no nome mostra o valor.
+-- A coluna de entrada e saída fecha enquanto depura e volta no fim.
+local dbg = { running = false, stdin = nil, column = false }
+local break_ns = vim.api.nvim_create_namespace("rice-break")
+vim.g.termdebug_config = { variables_window = 1, variables_window_height = 10, sign = "◆" }
+
+local function break_marks(buf, lnum)
+	return vim.api.nvim_buf_get_extmarks(buf, break_ns, { lnum - 1, 0 }, { lnum - 1, -1 }, {})
+end
+
+-- F9: marca ou desmarca a linha (antes ou durante a depuração).
+local function toggle_break()
+	local buf = vim.api.nvim_get_current_buf()
+	if not is_code(buf) then return end
+	local lnum = vim.fn.line(".")
+	local marks = break_marks(buf, lnum)
+	if #marks > 0 then
+		for _, m in ipairs(marks) do vim.api.nvim_buf_del_extmark(buf, break_ns, m[1]) end
+		if dbg.running then vim.cmd("Clear") end
+	else
+		vim.api.nvim_buf_set_extmark(buf, break_ns, lnum - 1, 0,
+			{ sign_text = "◆", sign_hl_group = "DiagnosticError", priority = 30 })
+		if dbg.running then vim.cmd("Break") end
+	end
+end
+
+local function debug_open(file, bin)
+	-- A coluna da direita, a lista de erros e o asm saem para o gdb caber.
+	dbg.column = (run.input_win and vim.api.nvim_win_is_valid(run.input_win))
+		or (run.win and vim.api.nvim_win_is_valid(run.win)) or false
+	quietly(function()
+		for _, win in ipairs({ run.input_win, run.win }) do
+			if win and vim.api.nvim_win_is_valid(win) and #vim.api.nvim_tabpage_list_wins(0) > 1 then
+				vim.api.nvim_win_close(win, true)
+			end
+		end
+		vim.api.nvim_set_current_win(code_window())
+	end)
+	run.input_win, run.win = nil, nil
+	errlist_close()
+	asm_close()
+	local ins = split_cases(box_lines(input_path(file)))
+	dbg.stdin = nil
+	if ins[1] then
+		dbg.stdin = build .. "/depurar.in"
+		vim.fn.writefile(ins[1], dbg.stdin)
+	end
+	vim.cmd.packadd("termdebug")
+	dbg.running = true
+	vim.cmd("Termdebug " .. vim.fn.fnameescape(bin))
+end
+
+local function debug_start()
+	if dbg.running then return vim.cmd("Continue") end
+	if vim.fn.executable("gdb") == 0 then return vim.notify("Falta o gdb: sudo pacman -S gdb", vim.log.levels.WARN) end
+	local file, buf = saved_code()
+	if not file then return end
+	if board_root(file, buf) then
+		return vim.notify("F5 depura programas do computador; na placa, use o serial (Ctrl+R)", vim.log.levels.WARN)
+	end
+	local ft = vim.bo[buf].filetype
+	if ft ~= "c" and ft ~= "cpp" and ft ~= "nasm" then
+		return vim.notify("F5 depura C, C++ e NASM", vim.log.levels.WARN)
+	end
+	local steps, reason, info = steps_for(file, buf, "debug")
+	if not steps then return vim.notify(reason, vim.log.levels.WARN) end
+	if info then
+		if #info.sources > 1 then vim.cmd("silent! wall") end
+		file = info.target
+	end
+	local dir, bin = vim.fn.fnamemodify(file, ":h"), steps[#steps][1]
+	vim.fn.mkdir(build, "p")
+	vim.api.nvim_echo({ { "Compilando para depurar…", "Comment" } }, false, {})
+	-- Todos os passos menos o último (rodar), em sequência.
+	local function compile(i)
+		if i == #steps then return debug_open(file, bin) end
+		vim.system(steps[i], { cwd = dir, text = true }, vim.schedule_wrap(function(out)
+			if out.code == 0 then return compile(i + 1) end
+			-- Não compilou: os erros aparecem como no Ctrl+R.
+			run.gen = (run.gen or 0) + 1
+			panel()
+			local lines = vim.tbl_map(gcc_pt, vim.split((out.stderr or "") .. (out.stdout or ""), "\n", { trimempty = true }))
+			write({ "$ " .. table.concat(vim.tbl_map(function(a)
+				return a:sub(1, 1) == "/" and vim.fn.fnamemodify(a, ":t") or a end, steps[i]), " ") }, "Comment")
+			write(lines)
+			build_diagnostics(lines, dir)
+			write({ "", "[ FAIL ] não compilou; nada para depurar" }, "DiagnosticError")
+		end))
+	end
+	compile(1)
+end
+
+local debug_group = vim.api.nvim_create_augroup("RiceDebug", { clear = true })
+vim.api.nvim_create_autocmd("User", {
+	pattern = "TermdebugStartPre",
+	group = debug_group,
+	callback = function() pcall(vim.api.nvim_del_user_command, "Asm") end,
+})
+
+vim.api.nvim_create_autocmd("User", {
+	pattern = "TermdebugStartPost",
+	group = debug_group,
+	callback = function()
+		if not dbg.running then return end
+		pcall(vim.fn.TermDebugSendCommand, "set confirm off")   -- Shift+F5 sai sem perguntar
+		-- As marcas do F9 viram pontos de parada do gdb.
+		for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+			if vim.api.nvim_buf_is_loaded(buf) then
+				for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, break_ns, 0, -1, {})) do
+					vim.cmd(('Break "%s:%d"'):format(vim.api.nvim_buf_get_name(buf), m[2] + 1))
+				end
+			end
+		end
+		-- ":Run < arquivo" não serve: com argumentos o termdebug descarta o próprio
+		-- run. A entrada vai pelo "set args" do gdb, e o :Run sai sem argumentos.
+		if dbg.stdin then pcall(vim.fn.TermDebugSendCommand, "set args < " .. dbg.stdin) end
+		vim.cmd("Run")
+		-- O foco volta para o código: os F10/F11 andam por ele.
+		vim.schedule(function()
+			vim.cmd.stopinsert()
+			if run.code_win and vim.api.nvim_win_is_valid(run.code_win) then
+				quietly(function() vim.api.nvim_set_current_win(run.code_win) end)
+			end
+		end)
+	end,
+})
+
+vim.api.nvim_create_autocmd("User", {
+	pattern = "TermdebugStopPost",
+	group = debug_group,
+	callback = function()
+		asm_command()   -- o termdebug já apagou o :Asm dele
+		if not dbg.running then return end
+		dbg.running = false
+		-- O console do gdb fica na tela com "[Process exited]": sai junto.
+		for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+			local name = vim.fs.basename(vim.api.nvim_buf_get_name(buf))
+			if vim.bo[buf].buftype == "terminal" and (name == "gdb" or name == "Termdebug-gdb-console") then
+				pcall(vim.api.nvim_buf_delete, buf, { force = true })
+			end
+		end
+		-- A coluna de entrada e saída volta como estava.
+		if dbg.column then
+			vim.schedule(function()
+				if run.code_win and vim.api.nvim_win_is_valid(run.code_win) then
+					vim.api.nvim_set_current_win(run.code_win)
+					open_all()
+				end
+			end)
+		end
+	end,
+})
+
+local function debug_stop()
+	if dbg.running then pcall(vim.fn.TermDebugSendCommand, "quit") end
+end
+
+local function debugging(cmd)
+	return function()
+		if not dbg.running then return vim.notify("Nada sendo depurado: F5 começa") end
+		vim.cmd(cmd)
+	end
+end
+
+local ALL = { "n", "i", "x", "t" }
+map(ALL, "<F5>", debug_start, { desc = "Depurar: começar / continuar até a próxima marca" })
+for _, key in ipairs({ "<S-F5>", "<F17>" }) do map(ALL, key, debug_stop, { desc = "Depurar: encerrar" }) end
+map({ "n", "i", "x" }, "<F9>", toggle_break, { desc = "Depurar: marcar / desmarcar a linha" })
+map(ALL, "<F10>", debugging("Over"), { desc = "Depurar: passar pela linha" })
+map(ALL, "<F11>", debugging("Step"), { desc = "Depurar: entrar na função" })
+for _, key in ipairs({ "<S-F11>", "<F23>" }) do map(ALL, key, debugging("Finish"), { desc = "Depurar: sair da função" }) end
+
+-- -----------------------------------------------------------------------------
+-- 10f. Procurar: Ctrl+P acha um arquivo pelo nome, Ctrl+Shift+F um texto
+-- -----------------------------------------------------------------------------
+-- A pasta é a do projeto (a que tem .git, platformio.ini, Makefile...); sem nada
+-- disso, a do arquivo. Ctrl+P escreve ":find " e a lista filtra enquanto você
+-- digita, com as letras fora de ordem (fuzzy): "mnc" acha "main.c". Enter abre.
+-- Ctrl+Shift+F (ou Alt+F) pergunta o texto e lista as linhas embaixo do código;
+-- Enter vai até a linha e q fecha a lista.
+local PROJECT_MARKERS = { ".git", "platformio.ini", "compile_commands.json", "Makefile", "CMakeLists.txt" }
+local FILE_LIMIT = 20000
+
+local function project_root()
+	local file = code_file()
+	local base = file and vim.fs.dirname(file) or vim.fn.getcwd()
+	local root = vim.fs.root(file or base, PROJECT_MARKERS) or base
+	-- Um .git na pasta pessoal (dotfiles) faria procurar no HOME inteiro.
+	if root == vim.fs.normalize("~") then root = base end
+	return root
+end
+
+local found   -- arquivos do projeto, lidos uma vez por Ctrl+P
+function _G.rice_find(arg)
+	if not found then
+		local root = project_root()
+		local cmd = has("fd") and { "fd", "--type", "f", "--hidden", "--exclude", ".git", "--exclude", ".pio", "--color", "never" }
+			or has("rg") and { "rg", "--files", "--hidden", "--glob", "!.git", "--glob", "!.pio" } or nil
+		local list
+		if cmd then
+			list = vim.split(vim.system(cmd, { cwd = root, text = true }):wait().stdout or "", "\n", { trimempty = true })
+		else
+			list = vim.fs.find(function() return true end, { path = root, type = "file", limit = FILE_LIMIT })
+		end
+		found = {}
+		for i = 1, math.min(#list, FILE_LIMIT) do
+			local path = list[i]:sub(1, 1) == "/" and list[i] or (root .. "/" .. list[i])
+			found[i] = vim.fn.fnamemodify(path, ":.")   -- o :find não entende o ~
+		end
+	end
+	if arg == "" then return found end
+	return vim.fn.matchfuzzy(found, arg)
+end
+opt.findfunc = "v:lua.rice_find"
+opt.wildmode = "noselect:lastused,full"
+opt.wildoptions = "pum,fuzzy"
+
+local find_group = vim.api.nvim_create_augroup("RiceFind", { clear = true })
+vim.api.nvim_create_autocmd("CmdlineChanged", {
+	group = find_group,
+	pattern = ":",
+	callback = function()
+		if vim.fn.getcmdline():match("^%s*fin?d?!?%s") then vim.fn.wildtrigger() end
+	end,
+})
+vim.api.nvim_create_autocmd("CmdlineLeave", { group = find_group, callback = function() found = nil end })
+
+local function find_file()
+	quietly(function() vim.api.nvim_set_current_win(code_window()) end)
+	local visual = vim.fn.mode():match("^[vV\22]")
+	vim.cmd.stopinsert()
+	vim.api.nvim_feedkeys(vim.keycode((visual and "<Esc>" or "") .. ":find "), "n", false)
+end
+
+local function search_in(root, query)
+	local cmd = has("rg") and { "rg", "--vimgrep", "--smart-case", "--fixed-strings", "--hidden", "--glob", "!.git",
+		"--glob", "!.pio", "--max-columns", "300", "--", query }
+		or { "grep", "-rnIF", "--exclude-dir=.git", "--exclude-dir=.pio", "--", query, "." }
+	vim.system(cmd, { cwd = root, text = true }, vim.schedule_wrap(function(out)
+		local items = {}
+		for line in vim.gsplit(out.stdout or "", "\n", { trimempty = true }) do
+			local f, l, c, text = line:match("^(.-):(%d+):(%d+):(.*)$")
+			if not cmd[2]:match("vimgrep") or not f then
+				f, l, text = line:match("^(.-):(%d+):(.*)$")
+				c = nil
+			end
+			if f then
+				table.insert(items, { filename = vim.fs.normalize(root .. "/" .. (f:gsub("^%./", ""))),
+					lnum = tonumber(l), col = tonumber(c) or 1, text = vim.trim(text) })
+				if #items >= 2000 then break end
+			end
+		end
+		if #items == 0 then return vim.notify("Nada encontrado: " .. query) end
+		local win = code_window()
+		vim.fn.setloclist(win, {}, " ", { title = ("Procurar: %s  (%d)"):format(query, #items), items = items })
+		vim.api.nvim_set_current_win(win)
+		vim.cmd("lopen")
+	end))
+end
+
+local function search_text()
+	local root = project_root()
+	local default = vim.fn.expand("<cword>")
+	if vim.fn.mode():match("^[vV]") then
+		default = table.concat(vim.fn.getregion(vim.fn.getpos("v"), vim.fn.getpos(".")), " ")
+	end
+	vim.ui.input({ prompt = "Procurar em " .. vim.fn.fnamemodify(root, ":~") .. ": ", default = default }, function(query)
+		if query and query ~= "" then search_in(root, query) end
+	end)
+end
+
+-- q fecha as listas do Neovim (procurar, F12 e Shift+F12).
+vim.api.nvim_create_autocmd("FileType", {
+	group = find_group,
+	pattern = "qf",
+	callback = function(args)
+		vim.keymap.set("n", "q", "<Cmd>close<CR>", { buffer = args.buf, desc = "Fechar a lista" })
+	end,
+})
+
+map({ "n", "i", "x" }, "<C-p>", find_file, { desc = "Procurar arquivo pelo nome" })
+for _, key in ipairs({ "<C-S-f>", "<C-S-F>", "<A-f>" }) do
+	map({ "n", "i", "x" }, key, search_text, { desc = "Procurar texto nos arquivos do projeto" })
+end
+
+-- -----------------------------------------------------------------------------
+-- 10g. Atalhos de código: palavra curta + Tab vira um bloco pronto
+-- -----------------------------------------------------------------------------
+-- No começo da linha (ou depois de um espaço), "fori" + Tab vira o for inteiro,
+-- no estilo dos modelos: for( colado e { } em linhas próprias. Tab pula para o
+-- próximo campo a preencher (Shift+Tab volta). A lista fica no README.
+local SNIPPETS = {
+	c = {
+		fori = "for(int ${1:i} = 0; $1 < ${2:n}; $1++)\n{\n\t$0\n}",
+		forr = "for(int ${1:i} = ${2:n} - 1; $1 >= 0; $1--)\n{\n\t$0\n}",
+		wh = "while(${1:condição})\n{\n\t$0\n}",
+		ifs = "if(${1:condição})\n{\n\t$0\n}",
+		ife = "if(${1:condição})\n{\n\t$2\n}\nelse\n{\n\t$0\n}",
+		sw = "switch(${1:valor})\n{\n\tcase ${2:1}:\n\t\t$0\n\t\tbreak;\n\tdefault:\n\t\tbreak;\n}",
+		st = "typedef struct ${1:Nome}\n{\n\t$0\n} $1;",
+		fn = "${1:int} ${2:nome}(${3:void})\n{\n\t$0\n}",
+		pf = 'printf("${1:%d}\\\\n"${2:, x});$0',
+		sf = 'scanf("${1:%d}", ${2:&x});$0',
+	},
+	nasm = {
+		sys = "mov     rax, ${1:1}  ; ${2:write}\nmov     rdi, ${3:1}\nmov     rsi, ${4:msg}\nmov     rdx, ${5:len}\nsyscall$0",
+		exit = "mov     rax, 60  ; exit(0)\nxor     rdi, rdi\nsyscall$0",
+	},
+}
+SNIPPETS.cpp = vim.tbl_extend("force", {}, SNIPPETS.c, {
+	fa = "for(auto &${1:x} : ${2:v})\n{\n\t$0\n}",
+	vi = "vector<${1:int}> ${2:v}(${3:n});$0",
+	rv = "for(auto &${1:x} : ${2:v}) cin >> $1;$0",
+	co = "cout << ${1:x} << '\\\\n';$0",
+	ci = "cin >> ${1:x};$0",
+})
+SNIPPETS.arduino = SNIPPETS.cpp
+
+-- A palavra antes do cursor, se ela for um atalho (palavra inteira, depois de espaço).
+local function snippet_here()
+	local list = SNIPPETS[vim.bo.filetype]
+	if not list then return nil end
+	local col = vim.api.nvim_win_get_cursor(0)[2]
+	local before = vim.api.nvim_get_current_line():sub(1, col)
+	local word = before:match("[%w_]+$")
+	if not (word and list[word]) then return nil end
+	local prev = before:sub(-#word - 1, -#word - 1)
+	if prev ~= "" and not prev:match("%s") then return nil end
+	return word, list[word]
+end
+
+function _G.rice_snippet_expand()
+	local word, body = snippet_here()
+	if not word then return end
+	local row, col = unpack(vim.api.nvim_win_get_cursor(0))
+	vim.api.nvim_buf_set_text(0, row - 1, col - #word, row - 1, col, { "" })
+	vim.api.nvim_win_set_cursor(0, { row, col - #word })
+	vim.snippet.expand(body)
+end
+
+-- Tab, nesta ordem: atalho de código; item do menu escolhido nas setas; próximo
+-- campo do bloco (o menu que abriu enquanto você preenchia fecha); primeiro item
+-- do menu; e por fim um TAB de verdade.
+map("i", "<Tab>", function()
+	local pum = vim.fn.pumvisible() == 1
+	if snippet_here() then
+		return (pum and "<C-e>" or "") .. "<Cmd>lua rice_snippet_expand()<CR>"
+	end
+	if pum and vim.fn.complete_info({ "selected" }).selected ~= -1 then return "<C-y>" end
+	if vim.snippet.active({ direction = 1 }) then
+		return (pum and "<C-e>" or "") .. "<Cmd>lua vim.snippet.jump(1)<CR>"
+	end
+	if pum then return "<C-n><C-y>" end
+	return "<Tab>"
+end, { expr = true, desc = "Atalho de código, completar ou TAB" })
+
+-- -----------------------------------------------------------------------------
 -- 11. Mapa de atalhos (which-key) e menu do Espaço
 -- -----------------------------------------------------------------------------
 -- F1, em qualquer modo, mostra todos os atalhos do modo atual com a descrição.
@@ -2537,6 +3173,10 @@ map("n", "<leader>a", function()
 	if asmv.win and vim.api.nvim_win_is_valid(asmv.win) then asm_close() else asm_open() end
 end, { desc = "Ver o Assembly gerado (:Asm)" })
 map("n", "<leader>v", function() run_file("mem") end, { desc = "Procurar erros de memória (:Memoria)" })
+map("n", "<leader>d", debug_start, { desc = "Depurar com o gdb (F5)" })
+map("n", "<leader>f", find_file, { desc = "Procurar arquivo (Ctrl+P)" })
+map("n", "<leader>/", search_text, { desc = "Procurar texto no projeto (Ctrl+Shift+F)" })
+map("n", "<leader>l", ":Limite ", { desc = "Limite de tempo dos casos (:Limite)" })
 map("n", "<leader>z", fold("zM"), { desc = "Encolher todos os blocos" })
 map("n", "<leader>Z", fold("zR"), { desc = "Abrir todos os blocos" })
 

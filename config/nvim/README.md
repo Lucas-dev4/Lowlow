@@ -6,7 +6,7 @@ Abre com `nvim arquivo`, pelo "Abrir no Neovim" do Nemo ou pelo `Ctrl+T` → `nv
 
 ## O que faz
 
-Um `init.lua` só, sem distro, para o Neovim 0.12 ou mais novo. Os plugins vêm pelo `vim.pack`, o gerenciador que já vem no Neovim, e são só dois: `pywal.nvim` (as cores do wallpaper, que o LW escreve em `~/.cache/wal/colors-wal.vim`) e `which-key.nvim` (o mapa de atalhos). Na primeira abertura ele baixa os dois e já carrega, sem precisar fechar e reabrir. Abrir um arquivo já entra no modo de inserção, e o arquivo salva sozinho (ao sair do modo de inserção, ao trocar de janela e 300 ms depois de parar de digitar). A barra de baixo não usa plugin: mostra o modo, a branch, o arquivo, erros e avisos, se a indentação é TAB ou espaço, o tipo do arquivo e a posição. Trocar o wallpaper troca as cores na hora, também com o Neovim aberto.
+Um `init.lua` só, sem distro, para o Neovim 0.12 ou mais novo. Os plugins vêm pelo `vim.pack`, o gerenciador que já vem no Neovim, e são só dois: `pywal.nvim` (as cores do wallpaper, que o LW escreve em `~/.cache/wal/colors-wal.vim`) e `which-key.nvim` (o mapa de atalhos). Na primeira abertura ele baixa os dois e já carrega, sem precisar fechar e reabrir. Abrir um arquivo já entra no modo de inserção, e o arquivo salva sozinho (ao sair do modo de inserção, ao trocar de janela e 300 ms depois de parar de digitar). A barra de baixo não usa plugin: mostra o modo, a branch, o arquivo, erros e avisos, se a indentação é TAB ou espaço, o tipo do arquivo e a posição. Trocar o wallpaper troca as cores na hora, também com o Neovim aberto. O resto vem do próprio Neovim, sem plugin: o clangd (completar e erros enquanto digita), o gdb pelo termdebug (depurar com F5), a busca de arquivos (`Ctrl+P`) e os atalhos de código (`fori` + `Tab`).
 
 As cores do código usam a paleta inteira do wallpaper: o pywal.nvim sozinho pinta quase tudo com a mesma cor, então o `init.lua` dá uma cor para cada papel. Palavras de controle (`if`, `for`, `return`) ficam em color5, definições de função em color4, chamadas de função em color12, tipos em color3, strings em color2, números e constantes num laranja (mistura de color1 com color3), `#include`/macros em color6, campos de struct em color13, parâmetros em color11 itálico e comentários em color8 itálico. Quando a linguagem tem parser do treesitter (o C já vem com o Neovim), ele liga sozinho e separa campo, parâmetro e chamada; sem parser, vale a sintaxe antiga com as mesmas cores. No C++ (que não tem parser aqui) o `init.lua` ensina à sintaxe antiga os tipos da biblioteca padrão (`vector`, `string`, `map`, `unique_ptr`…, em lilás, mistura de color4 com color5, para não confundir com `int`), o `std::` e as chamadas `nome(`.
 
@@ -14,7 +14,7 @@ As cores do código usam a paleta inteira do wallpaper: o pywal.nvim sozinho pin
 
 ### CÓDIGO
 
-O arquivo aberto, à esquerda. TAB real de 4 colunas, a convenção de C e Assembly. `.asm`/`.nasm` abrem como NASM (x86-64) e `.s`/`.S` como GAS (ARM).
+O arquivo aberto, à esquerda. TAB real de 4 colunas, a convenção de C e Assembly. `.asm`/`.nasm` abrem como NASM (x86-64) e `.s`/`.S` como GAS (ARM). O `.h` segue o par: com `b.cpp` ao lado é C++, com `b.c` (ou sem par) é C. O Neovim sozinho abriria todo `.h` como C++.
 
 `:Org` (ou `Espaço`, `o`) organiza os espaços do arquivo; com uma seleção, `:'<,'>Org` (ou `Espaço`, `o` na seleção) organiza só aquele trecho. Em todo arquivo ele tira os espaços do fim das linhas e esvazia as linhas só de espaço (no Markdown os espaços do fim ficam, porque lá são quebra de linha). Por linguagem:
 
@@ -43,11 +43,67 @@ Para trabalhos com vários arquivos (`main.c` + `b.c` + `b.h`):
 
 **Exemplo:** mudei os parâmetros de `inserir` no `b.c`: `Espaço`, `p` corrige o `b.h`; `Ctrl+R` compila `main.c` + `b.c`; deu erro no `b.h`: `Alt+E` abre a lista e `Enter` me leva até a linha.
 
+### COMPLETAR E ERROS ENQUANTO DIGITA
+
+Em C e C++ o clangd (pacote `clang`) liga sozinho. Sem `compile_commands.json`, ele usa os mesmos padrões do `Ctrl+R` (C23 e C++20), então o `bits/stdc++.h` e o `bool` do C23 funcionam.
+
+- **Completar.** O menu abre ao digitar letras, `.`, `->` e `::`, sem nada escolhido. `Tab` aceita o primeiro item; as setas escolhem outro e `Enter` aceita o escolhido. Sem escolha, o `Enter` fecha o menu e quebra a linha, então `return` + `Enter` não trava. Função entra como `printf(` com o cursor dentro. `Ctrl+Espaço` abre o menu à força.
+- **Erros enquanto digita.** Seguem a mesma regra dos erros da compilação: só o `●` na lateral e a contagem na barra; `Alt+E` mostra as mensagens no fim da linha, traduzidas como as do gcc (`‘y’ não foi declarado`). Quando o mesmo erro vem do clangd e do `Ctrl+R`, aparece uma vez só e conta uma vez na barra. Sem compilação com erro, `Alt+Shift+E` anda pelos erros do clangd.
+- **Navegar.** `F12` vai para a definição, também no `b.h` ou no `b.c`. `Shift+F12` lista onde o nome é usado, embaixo do código (`Enter` vai, `q` fecha). `F2` renomeia em todos os arquivos. `Alt+K` mostra a documentação e `Ctrl+.` aplica a correção que o clangd sugere.
+
+Num projeto de placa (PLACA) o clangd fica desligado: sem o `compile_commands.json` ele não acharia o `Arduino.h` e marcaria tudo como erro. Para ligar, gere o arquivo uma vez na pasta do projeto:
+
+```sh
+pio run -t compiledb
+```
+
+**Exemplo:** digito `vector<int> v(3);`, Enter, `v.pu` e `Tab`: vira `v.push_back(` com o cursor dentro.
+
+### DEPURAR
+
+Com o gdb, pelo termdebug que vem com o Neovim, para C, C++ e NASM. `F9` marca a linha (um `◆` vermelho na lateral; `F9` de novo desmarca). `F5` compila sem otimização e sem sanitizer, fecha a coluna de entrada e saída e abre o gdb com o programa. O teclado do programa vem da caixa de entrada (o primeiro caso), como no `Ctrl+R`. O programa para na primeira linha marcada e a linha atual fica destacada. Uma janela mostra as variáveis locais; `K` num nome mostra o valor.
+
+Parado: `F10` passa pela linha, `F11` entra na função, `Shift+F11` sai dela, `F5` segue até a próxima marca e `Shift+F5` encerra. No fim, o gdb fecha e a coluna de entrada e saída volta. Se não compilar, os erros aparecem como no `Ctrl+R`. Na janela do gdb dá para digitar os comandos dele (`print v[3]`).
+
+**Exemplo:** o resultado sai errado: `F9` na linha da conta, `F5`; a janela de variáveis mostra `a = 2`, `b = 3`, que vieram da caixa de entrada; `F10` e vejo o valor novo de `s`.
+
+### PROCURAR
+
+A pasta procurada é a do projeto (a que tem `.git`, `platformio.ini`, `Makefile`…); sem nada disso, a do arquivo.
+
+- **`Ctrl+P`** procura um arquivo pelo nome: escreve `:find ` e a lista filtra enquanto você digita, com as letras fora de ordem (`somc` acha `src/soma.c`). `Enter` abre.
+- **`Ctrl+Shift+F`** (ou `Alt+F`) procura um texto em todos os arquivos (palavra do cursor como sugestão). As linhas encontradas aparecem embaixo do código: `Enter` vai até a linha, `q` fecha. Usa o `ripgrep` (`fd` no `Ctrl+P`); sem eles, o `grep` e uma busca mais lenta.
+
+**Exemplo:** onde mais eu chamo `inserir(`? `Ctrl+Shift+F`, `inserir(`, `Enter`.
+
+### ATALHOS DE CÓDIGO
+
+Uma palavra curta + `Tab`, no começo da linha ou depois de um espaço, vira um bloco pronto, no estilo dos modelos (`for(` colado e `{ }` em linhas próprias). `Tab` pula para o próximo campo e `Shift+Tab` volta.
+
+| Palavra | Vira | Onde |
+|---|---|---|
+| `fori` / `forr` | `for(int i = 0; i < n; i++)` / o mesmo de trás para a frente | C, C++ |
+| `wh`, `ifs`, `ife` | `while(…)`, `if(…)`, `if(…) … else …` | C, C++ |
+| `sw` | `switch` com um `case` e o `default` | C, C++ |
+| `st` | `typedef struct Nome { … } Nome;` | C, C++ |
+| `fn` | função `int nome(void) { … }` | C, C++ |
+| `pf` / `sf` | `printf("%d\n", x);` / `scanf("%d", &x);` | C, C++ |
+| `fa` | `for(auto &x : v)` | C++ |
+| `vi` / `rv` | `vector<int> v(n);` / lê o vetor com `cin` | C++ |
+| `co` / `ci` | `cout << x << '\n';` / `cin >> x;` | C++ |
+| `sys` / `exit` | chamada de sistema `write` / `exit(0)` | NASM |
+
+A lista fica na tabela `SNIPPETS` do `init.lua`.
+
+**Exemplo:** `fori`, `Tab`, `k`, `Tab`, `num`, `Tab`, `s++;` dá `for(int k = 0; k < num; k++)` com `s++;` dentro do bloco.
+
 ### ENTRADA e SAÍDA
 
 Arquivos que o `Ctrl+R` sabe rodar (C, C++, NASM, ARM, Python, Lua, shell) abrem com uma coluna à direita: a entrada do programa em cima e a saída embaixo. Não é um terminal: o que o programa lê vem da caixa de entrada, que fica guardada por arquivo. Com vários casos separados por uma linha `---` e a saída esperada preenchida (`Alt+O`), o `Ctrl+R` confere caso por caso e mostra a diferença. Os casos são só os das caixas: arquivos como `a1.in`/`a1.out` na pasta não são usados.
 
-**Exemplo:** quero testar um exercício com dois exemplos: abro `a.cpp`, escrevo `3 4`, uma linha `---` e `10 20` na entrada; `Alt+O`, escrevo `7`, `---`, `30`; `Ctrl+R`. A saída mostra `caso 1: OK` e `caso 2: OK`.
+Cada caso mostra o tempo e o pico de memória do programa, como num juiz online (`caso 1: OK  (0.31 s, 12 MB)`), e para no limite de tempo: 10 s, ou o que você escolher para aquele arquivo com `:Limite 1` (vale `:Limite 0.5`; `:Limite` sozinho mostra o atual e `:Limite 0` volta ao padrão). Quem passa do limite aparece como `caso 3: ERRO  passou do limite de 1 s`. A execução comum (sem casos) também termina com o tempo e a memória, só do programa, sem contar a compilação. Em C++ o `Ctrl+R` liga o sanitizer, que deixa o programa mais lento e com mais memória; o tempo serve para comparar versões, não como o tempo exato do juiz. A memória vem do `/proc` enquanto o programa roda (precisa do `python3`); um programa que acaba em menos de 1 ms fica sem ela.
+
+**Exemplo:** quero testar um exercício com dois exemplos e limite de 1 s: abro `a.cpp`, `:Limite 1`, escrevo `3 4`, uma linha `---` e `10 20` na entrada; `Alt+O`, escrevo `7`, `---`, `30`; `Ctrl+R`. A saída mostra `caso 1: OK  (0.00 s, 3.1 MB)` e `caso 2: OK  (…)`.
 
 ### PLACA
 
@@ -70,7 +126,7 @@ pio project init -b esp32dev -O framework=arduino -O monitor_speed=115200
 | Tecla | Onde | Faz |
 |---|---|---|
 | `F1` | qualquer modo | mapa de atalhos |
-| `Espaço` | modo normal | menu: `s` salvar, `q` sair, `o` organizar, `r` rodar, `b` compilar para a placa, `m` serial da placa, `i` entrada, `e` saída esperada, `1` `2` `3` código/entrada/saída, `t` terminal, `c` cores, `u` atualizar plugins, `h` .c/.h, `p` protótipos, `a` asm, `v` memória, `z`/`Z` encolher/abrir tudo, `?` todos os atalhos |
+| `Espaço` | modo normal | menu: `s` salvar, `q` sair, `o` organizar, `r` rodar, `b` compilar para a placa, `m` serial da placa, `i` entrada, `e` saída esperada, `l` limite de tempo, `1` `2` `3` código/entrada/saída, `t` terminal, `c` cores, `u` atualizar plugins, `h` .c/.h, `p` protótipos, `a` asm, `v` memória, `d` depurar, `f` procurar arquivo, `/` procurar texto, `z`/`Z` encolher/abrir tudo, `?` todos os atalhos |
 | `Ctrl+S` / `Ctrl+Q` | qualquer modo | salva / sai (pergunta se algo não foi salvo) |
 | `Ctrl+Z` / `Ctrl+Y` | qualquer modo | desfaz / refaz |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | qualquer modo | copia / recorta (sem seleção, a linha inteira) / cola, pelo clipboard do sistema |
@@ -89,6 +145,16 @@ pio project init -b esp32dev -O framework=arduino -O monitor_speed=115200
 | `Alt+Shift+E` | qualquer modo | vai para o próximo erro |
 | `Alt+H` | qualquer modo | troca entre `.c` e `.h` |
 | `Ctrl+Shift+[` / `Ctrl+Shift+]` | código | encolhe / abre o bloco do cursor (também `Alt+[` / `Alt+]`) |
+| `Tab` | inserção | atalho de código (`fori`…), aceita o item do menu de completar, pula para o próximo campo ou TAB |
+| `Ctrl+Espaço` | inserção, C/C++ | abre o menu de completar |
+| `F12` / `Shift+F12` | C/C++ | vai para a definição / lista onde o nome é usado |
+| `F2` | C/C++ | renomeia em todos os arquivos |
+| `Alt+K` / `Ctrl+.` | C/C++ | documentação do nome / correção sugerida |
+| `F9` | código | marca / desmarca a linha para o depurador |
+| `F5` / `Shift+F5` | qualquer modo | depura (ou continua até a próxima marca) / encerra |
+| `F10` / `F11` / `Shift+F11` | depurando | passa pela linha / entra na função / sai da função |
+| `Ctrl+P` | qualquer modo | procura arquivo pelo nome |
+| `Ctrl+Shift+F` | qualquer modo | procura texto no projeto (também `Alt+F`) |
 | clique em `▾`/`▸` | código | encolhe / abre o bloco |
 
 ## Comandos `lw`
@@ -113,6 +179,7 @@ Dentro do Neovim:
 - `:Org` organiza os espaços do arquivo inteiro; `:'<,'>Org`, só da seleção.
 - `:RiceTheme` recarrega as cores do wallpaper.
 - `:Alterna`, `:Prototipos`, `:Asm [nível]`, e `:Memoria`: veja FERRAMENTAS DE C.
+- `:Limite [segundos]` mostra ou muda o limite de tempo de cada caso do arquivo: veja ENTRADA e SAÍDA.
 - `:LwUpdate` procura atualizações dos plugins e mostra o que muda; `:w` confirma, `:q` desiste. O nome antigo, `:RiceUpdate`, ainda funciona e avisa do novo.
 
 ## Dependências
@@ -126,10 +193,10 @@ sudo pacman -S --needed neovim git
 Opcionais: o que some sem cada uma.
 
 ```sh
-sudo pacman -S --needed base-devel wl-clipboard nasm aarch64-linux-gnu-gcc qemu-user python lua
+sudo pacman -S --needed base-devel wl-clipboard nasm aarch64-linux-gnu-gcc qemu-user python lua clang gdb fd ripgrep
 ```
 
-`base-devel` (o `gcc`/`g++` do `Ctrl+R` em C e C++), `wl-clipboard` (`Ctrl+C`/`Ctrl+V` com os outros programas), `nasm` (Assembly x86-64), `aarch64-linux-gnu-gcc` e `qemu-user` (Assembly ARM), `python` e `lua` (rodar esses arquivos). O modo PLACA pede `platformio-core` e o usuário no grupo `uucp`. O `Ctrl+T` usa o `kitty`, que já é do SISTEMA.
+`base-devel` (o `gcc`/`g++` do `Ctrl+R` em C e C++), `wl-clipboard` (`Ctrl+C`/`Ctrl+V` com os outros programas), `nasm` (Assembly x86-64), `aarch64-linux-gnu-gcc` e `qemu-user` (Assembly ARM), `python` e `lua` (rodar esses arquivos; o `python` também mede o tempo e a memória dos casos), `clang` (o clangd: completar e erros enquanto digita), `gdb` (depurar com F5), `fd` e `ripgrep` (`Ctrl+P` e `Ctrl+Shift+F` mais rápidos). O modo PLACA pede `platformio-core` e o usuário no grupo `uucp`. O `Ctrl+T` usa o `kitty`, que já é do SISTEMA.
 
 ## Problemas comuns
 
@@ -171,7 +238,13 @@ nvim --headless -c 'lua vim.pack.update(nil, { target = "lockfile", force = true
 
 **`Ctrl+/` não comenta.** Alguns terminais não mandam essa tecla. No Kitty funciona; em outro, use `gcc` no modo normal.
 
-**Sobrou `~/.local/share/nvim/lazy/`.** É do gerenciador antigo e não é mais lido. Pode apagar quando quiser; o LW não apaga.
+**O completar e os erros enquanto digita não aparecem.** Falta o clangd (`sudo pacman -S clang`), ou o arquivo é de um projeto de placa sem `compile_commands.json` (veja COMPLETAR E ERROS ENQUANTO DIGITA). Para ver se ele ligou: `:checkhealth vim.lsp`.
+
+**O clangd acusa erro que o `Ctrl+R` não acusa.** Ele só conhece os padrões (C23 e C++20) e os arquivos da pasta. Para opções próprias, ponha um `compile_flags.txt` na pasta do projeto, com uma opção por linha (ex.: `-std=c17`).
+
+**Os casos não mostram a memória.** O medidor usa o `python3`; sem ele, só o tempo aparece. Programas que acabam em menos de 1 ms também ficam sem a memória.
+
+**Sobrou `~/.local/share/nvim/lazy/` (ou `~/.config/nvim/lazy-lock.json`).** São do gerenciador antigo e não é mais lido. Pode apagar quando quiser; o LW não apaga.
 
 ## Onde fica
 
@@ -179,5 +252,5 @@ nvim --headless -c 'lua vim.pack.update(nil, { target = "lockfile", force = true
 - Versões dos plugins: `config/nvim/nvim-pack-lock.json` → `~/.config/nvim/nvim-pack-lock.json`
 - Plugins baixados: `~/.local/share/nvim/site/pack/core/opt/`
 - Cores: `~/.cache/wal/colors-wal.vim`, escrito pelo tema do LW (`extras/theme/`)
-- Entradas do `Ctrl+R`: `~/.local/state/nvim/rice-run/`; binários: `~/.cache/nvim/rice-run/`
+- Entradas, saídas esperadas e limites do `Ctrl+R` (`.in`, `.out`, `.limite`): `~/.local/state/nvim/rice-run/`; binários e a entrada do F5: `~/.cache/nvim/rice-run/`
 - Escolha do editor: `[system] editor` em `~/.config/lw/config.toml` (padrão `"neovim"`)
