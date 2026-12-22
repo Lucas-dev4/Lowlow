@@ -432,6 +432,9 @@ HAT_SIDES = {1: (1, -1, 'up'), 2: (0, 1, 'right'), 4: (1, 1, 'down'), 8: (0, -1,
 DIRECTIONS = ('up', 'down', 'left', 'right')
 STICK_ON, STICK_OFF = 0.6, 0.4          # entra e sai da direção (a folga evita tremer no limite)
 REPEAT_DELAY, REPEAT_RATE = 0.4, 0.12   # segurar uma direção: primeira repetição e as seguintes (s)
+# Botão gasto repica: solta e volta em 20 a 33 ms num aperto só (medido no R1 de um GameSir); de propósito,
+# o mais rápido medido foi 88 ms. Só conta como solto o que não volta neste tempo (s).
+BOUNCE = 0.06
 NAV_WAIT = 1.0                          # intervalo entre as procuras de controle (s)
 
 
@@ -475,6 +478,7 @@ def nav_read(dev, pad, say, alive):
     held = {}                       # nome → de onde vem (o direcional e o analógico podem dar a mesma direção)
     stick, side = {axis_x: 0.0, axis_y: 0.0}, None
     repeat = None                   # (direção, quando repetir)
+    loose = {}                      # botão que soltou há pouco → (hora do evento, quando vale)
     fmt, size = 'llHHi', struct.calcsize('llHHi')
 
     def press(name, source, on):
@@ -494,14 +498,19 @@ def nav_read(dev, pad, say, alive):
 
     def release_all():
         """Solta tudo o que estava apertado."""
+        loose.clear()
         for name in [n for n, sources in held.items() if sources]:
             for source in list(held[name]):
                 press(name, source, False)
 
     try:
         while alive():
-            wait = NAV_WAIT if not repeat else max(0, min(NAV_WAIT, repeat[1] - time.monotonic()))
+            due = [at for _, at in loose.values()] + ([repeat[1]] if repeat else [])
+            wait = max(0, min([NAV_WAIT] + [at - time.monotonic() for at in due]))
             if not select.select([dev], [], [], wait)[0]:
+                for held_code in [c for c, (_, at) in loose.items() if time.monotonic() >= at]:
+                    del loose[held_code]
+                    press(codes[held_code], held_code, False)
                 if repeat and time.monotonic() >= repeat[1]:
                     say({'k': repeat[0], 'v': 1, 'r': True})
                     repeat = (repeat[0], time.monotonic() + REPEAT_RATE)
@@ -509,12 +518,20 @@ def nav_read(dev, pad, say, alive):
             chunk = dev.read(size)
             if not chunk or len(chunk) < size:
                 return
-            _, _, kind, code, value = struct.unpack(fmt, chunk)
+            sec, usec, kind, code, value = struct.unpack(fmt, chunk)
+            stamp = sec + usec/1e6
+            # A hora é a do evento: se a leitura atrasar, o repique continua reconhecido.
+            for held_code in [c for c, (left, _) in loose.items() if stamp - left >= BOUNCE]:
+                del loose[held_code]
+                press(codes[held_code], held_code, False)
             if kind == 0 and code == 3:         # SYN_DROPPED: o kernel perdeu eventos, talvez um "soltou"
                 release_all()
                 side = None
             elif kind == 1 and code in codes and value in (0, 1):
-                press(codes[code], code, value == 1)
+                if value == 0:
+                    loose[code] = (stamp, time.monotonic() + BOUNCE)
+                elif not loose.pop(code, None):         # voltou logo: é o mesmo aperto
+                    press(codes[code], code, True)
             elif kind == 3 and code in HATS[:2]:
                 for way in sorted((-1, 1), key=lambda w: w == value):     # solta um lado antes de apertar o outro
                     name = hats.get((code - HATS[0], way))

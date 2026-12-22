@@ -158,10 +158,12 @@ class Emulators(unittest.TestCase):
             self.file('.local/share/lw/controllers.txt', f'03000000{vendor[2:]}{vendor[:2]}00004110000000000000,Pad,{mapping},platform:Linux,\n')
         return emulators.pads()['pads'][0]
 
-    def nav_of(self, pad, *events):
-        """O que o pad-nav diz para estes (tipo, código, valor), sem as repetições."""
+    def nav_of(self, pad, *events, at=None):
+        """O que o pad-nav diz para estes (tipo, código, valor), sem as repetições. `at`: a hora de cada
+        um em ms (sem ela, um a cada 100 ms)."""
+        at = at or [100*i for i in range(len(events))]
         dev = self.root/'dev/input/event21'
-        dev.write_bytes(b''.join(struct.pack('llHHi', 0, 0, *e) for e in events))
+        dev.write_bytes(b''.join(struct.pack('llHHi', ms//1000, ms%1000*1000, *e) for ms, e in zip(at, events)))
         said = []
         with open(dev, 'rb', buffering=0) as f:
             emulators.nav_read(f, pad, said.append, lambda: True)
@@ -198,6 +200,26 @@ class Emulators(unittest.TestCase):
         self.assertEqual(self.nav_of(pad, (1, 0x134, 1)), [('y', 1), ('y', 0)])
         self.assertEqual(self.nav_of(pad, (3, 0x11, 1), (0, 3, 0), (1, 0x130, 1), (1, 0x130, 0)),
                          [('down', 1), ('down', 0), ('a', 1), ('a', 0)])
+
+    def test_nav_ignores_a_bouncing_button(self):
+        # Gravado do R1 de um GameSir: dois apertos de verdade, com 3 e 2 repiques (ms).
+        times = [37991, 38022, 38051, 38074, 38103, 38110, 38231, 38262, 38291, 38314]
+        events = [(1, 0x137, 1), (1, 0x137, 0)]*5
+        self.assertEqual(self.nav_of(self.fake_pad(), *events, at=times), [('r1', 1), ('r1', 0)]*2)
+        # O L1 do mesmo controle, apertado depressa: cada um conta.
+        times = [38495, 38582, 38691, 38787, 38875, 38995]
+        self.assertEqual(self.nav_of(emulators.pads()['pads'][0], *[(1, 0x136, 1), (1, 0x136, 0)]*3, at=times), [('l1', 1), ('l1', 0)]*3)
+
+    def test_nav_tells_the_release_without_waiting_for_another_event(self):
+        pad = self.fake_pad()
+        r, w = os.pipe()
+        os.write(w, struct.pack('llHHi', 1, 0, 1, 0x134, 1) + struct.pack('llHHi', 1, 100000, 1, 0x134, 0))
+        said, end = [], time.monotonic() + 2
+        with os.fdopen(r, 'rb', buffering=0) as dev:
+            emulators.nav_read(dev, pad, said.append, lambda: len(said) < 2 and time.monotonic() < end)
+        os.close(w)
+        self.assertEqual(said, [{'k': 'y', 'v': 1}, {'k': 'y', 'v': 0}])
+        self.assertLess(time.monotonic(), end)
 
     def test_nav_repeats_a_held_direction_but_not_a_button(self):
         pad = self.fake_pad()

@@ -35,7 +35,7 @@
   "extras/compat-data.json": "eddb2339a986156c1835c39c641a9957f39078a908b211a63ed6dfe555048dfe",
   "extras/compat.py": "e2e2d6e58deb89171d27f2335ab77c933c3f1924f474b86fd63be69a23f7743d",
   "extras/doctor.py": "dd2ff148249ffaf464703a108088a36d0639d4974fa76e2af8b6e04d7bb9428b",
-  "extras/emulators.py": "c7dce6dbe2026cd418ef1152656e5dbd174eff6556599082ed81e79e1e37b92c",
+  "extras/emulators.py": "45426851aa7c4abdb03cf1295ff21dd7ad947e211d649dd1e56d82697785d73c",
   "extras/games-list.json": "a4d839a0d234f08e810dddb107592d19aceb82298de6a09816f8219465b8757c",
   "extras/games.py": "dd197e7e3083d53de6878de1dc19fd522ae04cf3a29b8737a621fbfe530e309d",
   "extras/library.py": "bfcc4af2e664e9e33d7430fa022e74a1db163ee8a74680b152d7fdc679ef49fe",
