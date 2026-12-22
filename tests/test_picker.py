@@ -68,6 +68,16 @@ class Picker(unittest.TestCase):
         self.assertEqual(why(game('a', est_hours=6)), ['pela média, falta 1 h para zerar'])
         self.assertEqual(why(game('a', fav=True, sessions=sessions(40, 40))), ['suas sessões costumam durar 40 min', 'é um dos seus favoritos'])
 
+    def test_duo_takes_only_games_for_two_even_finished(self):
+        library = [game('a'), game('b', duo=True), game('c', 'done', duo=True, progress=100, est_hours=9), game('d', 'dropped', duo=True)]
+        got = Counter(self.pick(library, 'any', duo=True, seed=i)['id'] for i in range(200))
+        self.assertEqual(set(got), {'b', 'c'})
+        self.assertEqual(self.pick([library[2]], duo=True)['why'], ['dá para dois no mesmo PC, e você já zerou'])
+        self.assertEqual(self.pick([game('x', duo=True, igdb={'local': 4})], duo=True)['why'], ['até 4 jogam no mesmo PC'])
+        self.assertEqual(self.pick([game('x', duo=True)])['why'], ['está em "jogando"'])
+        with self.assertRaisesRegex(ValueError, 'a dois'):
+            self.pick(library[:1], duo=True)
+
     def test_another_one_never_repeats_until_all_came_out(self):
         library = [game('a'), game('b'), game('c')]
         out = []

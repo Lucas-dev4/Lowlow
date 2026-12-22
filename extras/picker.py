@@ -33,6 +33,12 @@ def typical(game):
     return statistics.median(times)/3600 if len(times) >= 2 else None
 
 
+def duo_text(game):
+    """O motivo do sorteio a dois."""
+    players = (game.get('igdb') or {}).get('local') or 0
+    return (f'até {players} jogam no mesmo PC' if players > 2 else 'dá para dois no mesmo PC') + (', e você já zerou' if game.get('status') == 'done' else '')
+
+
 def weigh(game, time):
     """(peso no sorteio, motivos) de um jogo para esse tempo."""
     room, rest, usual = TIMES[time], left(game), typical(game)
@@ -57,14 +63,20 @@ def weigh(game, time):
     if max(game.get('hours') or 0, game.get('hours_source') or 0) < 0.1:
         weight *= 1.5 if not room else 1
         why.append('você ainda não começou')
-    return weight, why or ['está em "' + {'want': 'quero jogar', 'playing': 'jogando'}[game['status']] + '"']
+    return weight, why or ['está em "' + {'want': 'quero jogar', 'playing': 'jogando', 'done': 'zerado'}[game['status']] + '"']
 
 
-def pick(time='any', skip=(), rng=random):
-    """Sorteia um jogo. `skip`: os que já saíram; quando todos saíram, começa de novo."""
+def pick(time='any', skip=(), duo=False, rng=random):
+    """Sorteia um jogo; `duo`: só os de jogar a dois no mesmo PC, até os já zerados (dá para jogar de novo). `skip`: os que já saíram; quando todos saíram, começa de novo."""
     if time not in TIMES:
         raise ValueError('tempo inválido: ' + time)
-    pool = [g for g in games.load()['games'] if g.get('status') in ('want', 'playing') and not g.get('missing') and (g.get('progress') or 0) < 100]
+    library = [g for g in games.load()['games'] if not g.get('missing')]
+    if duo:
+        pool = [g for g in library if g.get('duo') and g.get('status') != 'dropped']
+    else:
+        pool = [g for g in library if g.get('status') in ('want', 'playing') and (g.get('progress') or 0) < 100]
+    if not pool and duo:
+        raise ValueError('nenhum jogo marcado "a dois": marque na ficha do jogo (d)')
     if not pool:
         raise ValueError('nenhum jogo em "quero jogar" ou "jogando" para escolher')
     fresh = [g for g in pool if g['id'] not in skip]
@@ -72,5 +84,7 @@ def pick(time='any', skip=(), rng=random):
     # Recomeçando, só não repete o que acabou de sair.
     fresh = fresh or [g for g in pool if g['id'] != skip[-1]] or pool
     weighed = [weigh(g, time) for g in fresh]
+    if duo:
+        weighed = [(weight, [duo_text(g)] + [w for w in why if not w.startswith('está em')]) for g, (weight, why) in zip(fresh, weighed)]
     at = rng.choices(range(len(fresh)), weights=[w for w, _ in weighed])[0]
-    return {'id': fresh[at]['id'], 'title': fresh[at]['title'], 'why': weighed[at][1], 'time': time, 'pool': len(pool), 'again': again}
+    return {'id': fresh[at]['id'], 'title': fresh[at]['title'], 'why': weighed[at][1], 'time': time, 'duo': duo, 'pool': len(pool), 'again': again}

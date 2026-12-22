@@ -55,9 +55,9 @@ LwModule {
     property var padBattery: null            // carga em %; null: o controle não informa
     property int padWarned: 100              // o menor nível já avisado: cada um avisa uma vez
     readonly property var layerHints: !openLayer ? null
-        : openLayer === sheets.sheet ? [["A", "jogar"], ["X", "status"], ["Y", "favorito"]].concat(sheets.sheet.hasSaves ? [["select", "saves"]] : [], [["B", "fechar"]])
+        : openLayer === sheets.sheet ? [["A", "jogar"], ["X", "status"], ["Y", "favorito"], ["L1", "a dois"]].concat(sheets.sheet.hasSaves ? [["select", "saves"]] : [], [["B", "fechar"]])
         : openLayer === sheets.savesSheet ? [["↑↓", "escolher"], ["A", sheets.savesSheet.finding ? "é esta" : "restaurar"]].concat(sheets.savesSheet.finding ? [] : [["X", "copiar agora"], ["Y", "trocar pasta"]], [["B", "voltar"]])
-        : openLayer === sheets.pickSheet ? [["←→", "tempo"]].concat(sheets.pickSheet.result ? [["A", "jogar"], ["X", "outro"]] : [["A", "escolher"]], [["B", "fechar"]])
+        : openLayer === sheets.pickSheet ? [["←→", "tempo"], ["↑↓", "a dois"]].concat(sheets.pickSheet.result ? [["A", "jogar"], ["X", "outro"]] : [["A", "escolher"]], [["B", "fechar"]])
         : openLayer === sheets.installSheet ? [["↑↓", "escolher"], ["A", "confirmar"], ["B", "voltar"]] : [["B", "fechar"]]
     Binding { target: Games; property: "padHints"; value: !root.padUsed ? null : root.layerHints || (root.screenItem && root.screenItem.padHints) || null }
     Process {
@@ -102,12 +102,14 @@ LwModule {
             if (k === "a") launchGame(open.gameId);
             else if (k === "x") open.cycleStatus();
             else if (k === "y") Games.toggleFav(open.gameId);
+            else if (k === "l1") Games.toggleDuo(open.gameId);
             else if (k === "select" && open.hasSaves) sheets.savesSheet.openGame(open.gameId);
             else if (k === "b") open.close();
             return;
         }
         if (open) {
-            if (code) open.handleKey(padKey(code));
+            // Segurar ↑↓ no "Escolhe" não fica trocando de resposta.
+            if (code) { if (!(repeated && open === sheets.pickSheet)) open.handleKey(padKey(code)); }
             else if (k === "a") open.handleKey(padKey(Qt.Key_Return));
             else if (k === "b") open.handleKey(padKey(Qt.Key_Escape));
             else if (k === "x" && open === sheets.savesSheet) open.copyNow();
@@ -140,7 +142,7 @@ LwModule {
         const hours = screenItem && screenItem.hours && Games.games.length ? screenItem.hours(Games.hoursOf(Games.games[0])) : null;
         return { games: Games.games.length, scanning: Games.scanning, session: Games.session, sheet: sheet, hours: hours,
                  saves: sheets && sheets.savesSheet.shown ? { finding: sheets.savesSheet.finding, busy: sheets.savesSheet.busy, problem: sheets.savesSheet.problem, armed: sheets.savesSheet.armed, rows: sheets.savesSheet.rows.map(r => r.name || r.dir) } : null,
-                 pick: sheets && sheets.pickSheet.shown ? { time: sheets.pickSheet.times[sheets.pickSheet.time][0], id: sheets.pickSheet.result ? sheets.pickSheet.result.id : "", problem: sheets.pickSheet.problem } : null,
+                 pick: sheets && sheets.pickSheet.shown ? { duo: sheets.pickSheet.duo, time: sheets.pickSheet.times[sheets.pickSheet.time][0], id: sheets.pickSheet.result ? sheets.pickSheet.result.id : "", problem: sheets.pickSheet.problem } : null,
                  pad: { on: padOn, name: padName || null, used: padUsed, battery: padBattery, chosen: (screenItem && screenItem.chosenId) || "" } };
     }
     function act(op, arg) {

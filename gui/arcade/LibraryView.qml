@@ -18,10 +18,10 @@ Item {
     signal installer()           // INSTALAR: the install sheet, owned by the window
     readonly property var hints: Games.padHints || [["←↑↓→", "mover"], ["⏎", "abrir"], ["tab", "filtro"], ["f", "favorito"], ["e", "escolhe"], ["/", "buscar"], ["i", "instalar"], ["a", "adicionar"], ["r", "procurar"]]
 
-    readonly property var filters: [["todos", ""], ["jogando", "playing"], ["quero jogar", "want"], ["zerado", "done"], ["largado", "dropped"], ["★", "fav"]]
+    readonly property var filters: [["todos", ""], ["jogando", "playing"], ["quero jogar", "want"], ["zerado", "done"], ["largado", "dropped"], ["★", "fav"], ["2P", "duo"]]
     property int filter: 0
-    // O jogo passa nesse filtro? ("" é todos; "fav" junta os favoritos de qualquer status)
-    function passes(g, key) { return !key || (key === "fav" ? !!g.fav : g.status === key); }
+    // O jogo passa nesse filtro? ("" é todos; "fav" e "duo", a dois, valem para qualquer status)
+    function passes(g, key) { return !key || (key === "fav" || key === "duo" ? !!g[key] : g.status === key); }
     readonly property string needle: search.text.toLowerCase()
     readonly property var shown: Games.games
         .filter(g => passes(g, filters[filter][1]))
@@ -117,6 +117,7 @@ Item {
         if (event.key === Qt.Key_Tab) { filter = (filter + 1) % filters.length; choose(0); return true; }
         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && shown[grid.currentIndex]) { open(shown[grid.currentIndex].id); return true; }
         if (t === "f") { if (chosenId) Games.toggleFav(chosenId); return true; }
+        if (t === "d") { if (chosenId) Games.toggleDuo(chosenId); return true; }
         if (t === "e") { picker(); return true; }
         if (t === "a") { addGame(); return true; }
         if (t === "i") { installer(); return true; }
@@ -337,6 +338,7 @@ Item {
                 Behavior on y { NumberAnimation { duration: 250; easing.type: Theme.ease } }
                 Behavior on border.color { ColorAnimation { duration: 200 } }
                 Tag { x: 6; y: 6; visible: !!cell.modelData.fav; label: "★"; tint: Theme.accent }
+                Tag { anchors.right: parent.right; anchors.bottom: parent.bottom; anchors.margins: 6; visible: !!cell.modelData.duo; label: "2P"; tint: Theme.blue }
             }
             Item {
                 anchors.top: cover.bottom

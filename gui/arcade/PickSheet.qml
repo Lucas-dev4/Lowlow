@@ -14,6 +14,7 @@ Item {
     signal launch(string id)
 
     readonly property var times: [["short", "até 1 hora"], ["evening", "uma noite"], ["any", "sem pressa"]]
+    property bool duo: false                 // só os de jogar a dois no mesmo PC
     property int time: 1                     // o último tempo escolhido fica para a próxima
     property var result: null                // {id, title, why, …}; null: ainda na pergunta
     property var seen: []                    // os que já saíram desde que abriu
@@ -29,7 +30,7 @@ Item {
     function draw() {
         const mine = ++asked;
         const skip = seen.length ? ["--not"].concat(seen) : [];
-        Games.run(["game", "pick", "--time", times[time][0]].concat(skip), (ok, data, error) => {
+        Games.run(["game", "pick", "--time", times[time][0]].concat(duo ? ["--duo"] : [], skip), (ok, data, error) => {
             if (!root || mine !== root.asked) return;
             root.problem = ok ? "" : error;
             root.result = ok ? data : null;
@@ -41,18 +42,21 @@ Item {
         const next = Math.max(0, Math.min(times.length - 1, index));
         if (next === time) return;
         time = next;
-        result = null;
-        problem = "";
-        asked++;
+        ask();
     }
+    // Sozinho ou a dois: outro conjunto de jogos, então os que já saíram recomeçam.
+    function setDuo(on) { if (on === duo) return; duo = on; seen = []; ask(); }
+    // Volta à pergunta.
+    function ask() { result = null; problem = ""; asked++; }
     // Enter: sorteia (na pergunta) ou joga.
     function act() { if (result) { const id = result.id; close(); launch(id); } else draw(); }
-    // Teclas: ←→ tempo, Enter sorteia/joga, e outro, Esc fecha.
+    // Teclas: ←→ tempo, ↑↓ (ou d) sozinho ou a dois, Enter sorteia/joga, e outro, Esc fecha.
     function handleKey(event) {
         if (!shown) return false;
         if (event.key === Qt.Key_Escape) close();
         else if (event.key === Qt.Key_Left) setTime(time - 1);
         else if (event.key === Qt.Key_Right) setTime(time + 1);
+        else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down || event.text === "d") setDuo(!duo);
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) act();
         else if (event.text === "e" && result) draw();
         return true;
@@ -89,7 +93,7 @@ Item {
             width: parent.width - 40
             spacing: 16
 
-            RiceText { text: "ESCOLHE PRA MIM"; font.pixelSize: 18; font.weight: Font.ExtraBold }
+            RiceText { text: root.duo ? "ESCOLHE PRA NÓS" : "ESCOLHE PRA MIM"; font.pixelSize: 18; font.weight: Font.ExtraBold }
             Row {
                 spacing: 6
                 RiceText { anchors.verticalCenter: parent.verticalCenter; rightPadding: 8; text: "quanto tempo você tem?"; color: Theme.dim }
@@ -103,6 +107,13 @@ Item {
                         onClicked: root.setTime(index)
                     }
                 }
+            }
+
+            Row {
+                spacing: 6
+                RiceText { anchors.verticalCenter: parent.verticalCenter; rightPadding: 8; text: "quem vai jogar?       "; color: Theme.dim }
+                Chip { label: "só eu"; on: !root.duo; onClicked: root.setDuo(false) }
+                Chip { label: "a dois"; on: root.duo; onClicked: root.setDuo(true) }
             }
 
             // ---- o escolhido ----

@@ -146,6 +146,11 @@ Singleton {
         const g = byId(id);
         if (g) set(id, ["fav=" + !g.fav], g.fav ? "[ - ] " + g.title + " saiu dos favoritos" : "[ ★ ] " + g.title + " nos favoritos");
     }
+    // Marca ou desmarca "a dois" (jogar em dupla no mesmo PC).
+    function toggleDuo(id) {
+        const g = byId(id);
+        if (g) set(id, ["duo=" + !g.duo], g.title + (g.duo ? " não é mais a dois" : " dá para jogar a dois"));
+    }
     // Adiciona um jogo à mão (executável, prefixo do Wine, nome).
     function add(exe, prefix, title) {
         const args = ["game", "add", "--exe", exe];

@@ -1843,8 +1843,11 @@ class Games(unittest.TestCase):
         self.assertIn('nenhum jogo',self.refused('game','pick'))
         gid = self.data('game','add','--exe',str(self.exe),'--title','Um')['added']['id']
         self.assertEqual(self.data('game','pick','--time','short'),
-                         {'id':gid,'title':'Um','why':['você ainda não começou'],'time':'short','pool':1,'again':False})
+                         {'id':gid,'title':'Um','why':['você ainda não começou'],'time':'short','duo':False,'pool':1,'again':False})
         self.assertTrue(self.data('game','pick','--not',gid)['again'])
+        self.assertIn('a dois',self.refused('game','pick','--duo'))
+        self.data('game','set',gid,'duo=true')
+        self.assertEqual(self.data('game','pick','--duo')['why'],['dá para dois no mesmo PC','você ainda não começou'])
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             cli.main(['game','pick','--time','ontem'])
 

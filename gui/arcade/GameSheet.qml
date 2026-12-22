@@ -38,7 +38,7 @@ Item {
     function nudgeProgress(step) { Games.set(gameId, ["progress=" + Math.max(0, Math.min(100, (game.progress || 0) + step))]); }
     // Passa para o próximo status.
     function cycleStatus() { setStatus(Games.statuses[(Games.statuses.indexOf(game.status) + 1) % Games.statuses.length]); }
-    // Teclas da ficha (Enter joga, s status, f favorito, b saves, setas progresso, Esc fecha).
+    // Teclas da ficha (Enter joga, s status, f favorito, d a dois, b saves, setas progresso, Esc fecha).
     function handleKey(event) {
         if (!shown) return false;
         if (notes.activeFocus || est.inputFocus) return false;
@@ -48,6 +48,7 @@ Item {
         if (event.key === Qt.Key_Right) { nudgeProgress(5); return true; }
         if (t === "s") { cycleStatus(); return true; }
         if (t === "f") { Games.toggleFav(gameId); return true; }
+        if (t === "d") { Games.toggleDuo(gameId); return true; }
         if (t === "b" && hasSaves) { saves(gameId); return true; }
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { launch(gameId); return true; }
         return true;   // the sheet is modal: nothing reaches the grid behind it
@@ -240,7 +241,12 @@ Item {
                     on: !!body.g.fav
                     onClicked: Games.toggleFav(root.gameId)
                 }
-                RiceText { anchors.verticalCenter: parent.verticalCenter; leftPadding: 8; text: "s troca · f ★"; color: Theme.faint; font.pixelSize: 10 }
+                Chip {
+                    label: "2P"
+                    on: !!body.g.duo
+                    onClicked: Games.toggleDuo(root.gameId)
+                }
+                RiceText { anchors.verticalCenter: parent.verticalCenter; leftPadding: 8; text: "s · f · d"; color: Theme.faint; font.pixelSize: 10 }
             }
 
             // How it runs: Proton (umu), gamescope (+FSR), gamemoderun, mangohud.

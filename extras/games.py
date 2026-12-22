@@ -68,7 +68,7 @@ STATUSES = ('want', 'playing', 'done', 'dropped')
 EDITABLE = {'status': str, 'progress': int, 'est_hours': float, 'notes': str, 'fav': bool, 'igdb_id': int,
             'order': int, 'gamemode': bool, 'mangohud': bool, 'title': str,
             'proton': bool, 'gamescope': bool, 'fsr': bool, 'complete': bool, 'prefix': str,
-            'steam_appid': int}
+            'steam_appid': int, 'duo': bool}
 # Steam "games" that are tools.
 STEAM_TOOLS = re.compile(r'^(Proton|Steam Linux Runtime|Steamworks Common|SteamVR)', re.I)
 ROM_EXT = {
@@ -773,6 +773,8 @@ def set_fields(gid, pairs):
             game[key] = value
             if key == 'title':
                 game['title_edited'] = True
+            if key == 'duo':
+                game['duo_edited'] = True       # o IGDB não desfaz o que a pessoa marcou
             if key == 'prefix':
                 value = str(Path(value).expanduser())
                 game['prefix'] = value
@@ -1668,6 +1670,26 @@ def rec_hide(igdb_id=None, clear=False):
     return update(write)
 
 
+def local_players(api, ids):
+    """{id do IGDB: quantos jogam no mesmo PC} (0: só um, ou o IGDB não sabe). Serve qualquer modo local:
+    cooperativo, um contra o outro ou tela dividida."""
+    ids = sorted(set(ids))
+    if not ids:
+        return {}
+    fields = ','.join('multiplayer_modes.' + f for f in ('offlinecoop', 'offlinecoopmax', 'offlinemax', 'splitscreen'))
+    out = dict.fromkeys(ids, 0)
+    for i in range(0, len(ids), 500):
+        part = ','.join(map(str, ids[i:i + 500]))
+        for hit in api.query('games', f'fields game_modes.name,{fields}; where id = ({part}); limit 500;'):
+            players = [0]
+            for mode in hit.get('multiplayer_modes', []):
+                players += [mode.get('offlinecoopmax') or 0, mode.get('offlinemax') or 0, 2 if mode.get('offlinecoop') or mode.get('splitscreen') else 0]
+            if any(m.get('name') == 'Split screen' for m in hit.get('game_modes', [])):
+                players.append(2)
+            out[hit['id']] = max(players)
+    return out
+
+
 def meta(ids=None, everything=False):
     """Busca metadados no IGDB e preenche só os campos vazios (capa, gêneros, duração estimada...).
     Também consulta, uma vez, os jogos que já joguei e estão fora da biblioteca: gêneros e
@@ -1679,7 +1701,9 @@ def meta(ids=None, everything=False):
     played_todo = [] if ids else [p for p in played_titles() if everything or p['n'] not in known]
     # Parecidos guardados antes de existir o campo "pc": buscados de novo para ganhar as plataformas.
     stale = [] if ids else [int(k) for k, v in doc.get('igdb_similar', {}).items() if 'pc' not in v]
-    if not todo and not played_todo and not stale:
+    # Consultados antes de existir o "a dois": só falta perguntar quantos jogam no mesmo PC.
+    unmarked = [] if ids else [g['igdb']['id'] for g in games_now if (g.get('igdb') or {}).get('id') and 'local' not in g['igdb']]
+    if not todo and not played_todo and not stale and not unmarked:
         return {'matched': [], 'missed': []}
     api = Igdb()
     found = {}
@@ -1721,6 +1745,7 @@ def meta(ids=None, everything=False):
     similar_ids = sorted({i for v in found.values() if v['match'] for i in v['match']['similar']}
                          | {i for v in played.values() if 'igdb' in v for i in v['igdb']['similar']} | set(stale))
     similar = similar_details(api, similar_ids)
+    local = local_players(api, [v['match']['id'] for v in found.values() if v['match']] + unmarked)
     def write(d):
         """Grava o que foi encontrado, dentro da trava."""
         matched, missed = [], []
@@ -1738,6 +1763,12 @@ def meta(ids=None, everything=False):
                     g['est_hours'] = m['ttb']['normally']
             else:
                 missed.append(g['title'])
+        for g in d['games']:
+            known_id = (g.get('igdb') or {}).get('id')
+            if known_id in local:
+                g['igdb']['local'] = local[known_id]
+                if not g.get('duo_edited'):
+                    g['duo'] = local[known_id] >= 2
         d.setdefault('igdb_similar', {}).update(similar)
         d.setdefault('played', {}).update(played)
         return {'matched': matched, 'missed': missed,

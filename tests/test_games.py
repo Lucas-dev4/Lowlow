@@ -613,6 +613,27 @@ class Games(unittest.TestCase):
         self.assertEqual(games.best_match('Need For Speed Hot Pursuit', results)['id'], 9)
         self.assertIsNone(games.best_match('Jogo Inventado', results))
 
+    def test_meta_marks_games_for_two_and_respects_the_hand(self):
+        class Api:
+            asked = []
+            def query(self, endpoint, body):
+                if endpoint != 'games': return []
+                Api.asked.append(body)
+                return [{'id': 1, 'multiplayer_modes': [{'offlinecoop': False}, {'offlinecoop': True, 'offlinecoopmax': 2}]},
+                        {'id': 2, 'multiplayer_modes': [{'onlinecoop': True}]}, {'id': 3, 'game_modes': [{'name': 'Split screen'}]},
+                        {'id': 4, 'multiplayer_modes': [{'offlinemax': 4}]}]
+        entry = lambda n, **more: {'id': f'wine:{n}', 'title': str(n), 'source': 'wine', 'status': 'want', 'igdb': {'id': n, 'name': str(n)}, **more}
+        games.data_dir().mkdir(parents=True)
+        games.save({'games': [entry(1), entry(2), entry(3), entry(4), entry(5)]})
+        games.set_fields('wine:5', ['duo=true'])            # o IGDB não sabe deste
+        games.set_fields('wine:4', ['duo=false'])
+        with patch.object(games, 'Igdb', Api), patch.object(games, 'played_titles', lambda: []):
+            self.assertEqual(games.meta()['matched'], [])   # não é dado novo: nada a anunciar
+            games.meta()
+        self.assertEqual({g['igdb']['id']: (g['duo'], g['igdb']['local']) for g in games.load()['games']},
+                         {1: (True, 2), 2: (False, 0), 3: (True, 2), 4: (False, 4), 5: (True, 0)})
+        self.assertEqual(len(Api.asked), 1)                 # pergunta uma vez só
+
     def test_meta_fills_only_empty_fields(self):
         played = patch.object(games, 'played_titles', return_value=[])
         played.start()
