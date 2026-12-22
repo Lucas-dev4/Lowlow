@@ -22,7 +22,7 @@ A grade de capas com filtros (todos, jogando, quero jogar, zerado, largado, `★
 
 **Exemplo:** baixei um jogo pelo Hydra. Aperto `i` (INSTALAR): ele aparece em "prontos para jogar", `Enter` escolhe o executável certo e o jogo entra com prefixo próprio e Proton-GE ligado. Se for um instalador (`setup.exe`), o mesmo `Enter` roda a instalação num prefixo novo e depois pergunta qual `.exe` é o jogo.
 
-**Escolhe pra mim:** `e` (ou `Select` no controle), aqui e no BACKLOG. Você diz quanto tempo tem (até 1 hora, uma noite, sem pressa) e o LW sorteia um jogo de "quero jogar" ou "jogando" e diz o motivo. Pesam o que falta para zerar, quanto costumam durar as suas sessões nele e os favoritos. Não gostou? `e` (ou `X`) pede outro.
+**Escolhe pra mim:** `e` (ou `Select` no controle), aqui e no BACKLOG. Você diz quanto tempo tem (até 1 hora, uma noite, sem pressa) e o LW sorteia um jogo de "quero jogar" ou "jogando" e diz o motivo. Pesam o que falta para zerar, quanto costumam durar as suas sessões nele e os favoritos. Não gostou? `e` (ou `X`) pede outro. Mudar o tempo volta à pergunta: só `Enter` (ou `A`) sorteia.
 
 ### BACKLOG
 

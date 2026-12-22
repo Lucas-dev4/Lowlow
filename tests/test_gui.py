@@ -485,6 +485,12 @@ class GamesSection(Window):
         self.pad('x')                                       # outro: nunca o mesmo
         second = self.until(lambda: pick()['id'] != first and pick()['id'])
         self.assertEqual({first, second}, ids)
+        self.pad('right')                                   # outro tempo: volta à pergunta, sem sortear
+        self.pad('x')
+        time.sleep(0.6)
+        self.assertEqual(pick(), {'time': 'evening', 'id': '', 'problem': ''})
+        self.pad('a')
+        second = self.until(lambda: pick()['id'])
         self.pad('a')
         self.until(lambda: (self.state().get('session') or {}).get('id') == second)
         self.assertIsNone(pick())

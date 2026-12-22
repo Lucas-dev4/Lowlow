@@ -36,12 +36,14 @@ Item {
             if (ok) root.seen = (data.again ? [] : root.seen).concat([data.id]);
         }, Theme.lw);
     }
-    // Muda o tempo; com um jogo na tela, sorteia de novo.
+    // Muda o tempo e volta à pergunta: só Enter (ou A) sorteia. Os que já saíram continuam fora.
     function setTime(index) {
         const next = Math.max(0, Math.min(times.length - 1, index));
         if (next === time) return;
         time = next;
-        if (result) { seen = []; draw(); }
+        result = null;
+        problem = "";
+        asked++;
     }
     // Enter: sorteia (na pergunta) ou joga.
     function act() { if (result) { const id = result.id; close(); launch(id); } else draw(); }
@@ -52,7 +54,7 @@ Item {
         else if (event.key === Qt.Key_Left) setTime(time - 1);
         else if (event.key === Qt.Key_Right) setTime(time + 1);
         else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) act();
-        else if (event.text === "e") draw();
+        else if (event.text === "e" && result) draw();
         return true;
     }
 
@@ -98,7 +100,7 @@ Item {
                         required property int index
                         label: modelData[1]
                         on: root.time === index
-                        onClicked: { root.setTime(index); if (!root.result) root.draw(); }
+                        onClicked: root.setTime(index)
                     }
                 }
             }

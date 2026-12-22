@@ -96,7 +96,7 @@ LwModule {
             if (code) open.handleKey(padKey(code));
             else if (k === "a") open.handleKey(padKey(Qt.Key_Return));
             else if (k === "b") open.handleKey(padKey(Qt.Key_Escape));
-            else if (k === "x" && open === sheets.pickSheet) open.draw();
+            else if (k === "x" && open === sheets.pickSheet && open.result) open.draw();
             return;
         }
         const at = screenItem;
