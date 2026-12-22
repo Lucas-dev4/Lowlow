@@ -168,7 +168,7 @@ Item {
                                 anchors.rightMargin: 8
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: 2
-                                RiceText { width: parent.width; elide: Text.ElideRight; text: (column.index === 0 ? (card.index + 1) + ". " : "") + card.modelData.title; font.weight: Font.DemiBold }
+                                RiceText { width: parent.width; elide: Text.ElideRight; text: (column.index === 0 ? (card.index + 1) + ". " : "") + (card.modelData.fav ? "★ " : "") + card.modelData.title; font.weight: Font.DemiBold }
                                 RiceText {
                                     width: parent.width
                                     elide: Text.ElideRight

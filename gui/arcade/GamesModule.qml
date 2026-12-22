@@ -53,7 +53,7 @@ LwModule {
     property bool padShift: false            // Y apertado: no BACKLOG, leva o jogo junto
     property var padName: undefined          // undefined: ainda não se sabe; null: nenhum
     readonly property var layerHints: !openLayer ? null
-        : openLayer === sheets.sheet ? [["A", "jogar"], ["X", "status"], ["B", "fechar"]]
+        : openLayer === sheets.sheet ? [["A", "jogar"], ["X", "status"], ["Y", "favorito"], ["B", "fechar"]]
         : openLayer === sheets.installSheet ? [["↑↓", "escolher"], ["A", "confirmar"], ["B", "voltar"]] : [["B", "fechar"]]
     Binding { target: Games; property: "padHints"; value: !root.padUsed ? null : root.layerHints || (root.screenItem && root.screenItem.padHints) || null }
     Process {
@@ -87,6 +87,7 @@ LwModule {
             // ←→ não chega aqui: na ficha ele muda o progresso.
             if (k === "a") launchGame(open.gameId);
             else if (k === "x") open.cycleStatus();
+            else if (k === "y") Games.toggleFav(open.gameId);
             else if (k === "b") open.close();
             return;
         }
@@ -108,6 +109,7 @@ LwModule {
         }
         else if (k === "a" && at.chosenId) at.handleKey(padKey(Qt.Key_Return));
         else if (k === "x" && at instanceof LibraryView) at.handleKey(padKey(Qt.Key_Tab));
+        else if (k === "y" && at instanceof LibraryView && at.chosenId) Games.toggleFav(at.chosenId);
         // B aqui não faz nada: Esc na tela fecharia o LW.
     }
 

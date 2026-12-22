@@ -18,7 +18,7 @@ Os dados ficam em `~/.local/share/lw/games.json`, e só o `extras/games.py` escr
 
 ### BIBLIOTECA
 
-A grade de capas com filtros (todos, jogando, quero jogar, zerado, largado), busca, o último jogado em destaque com `▶ JOGAR` e os números do topo (horas, zerados). Abrir um jogo mostra a ficha: horas, sessões, notas, como ele roda (Proton-GE, gamescope, mangohud, gamemode) e os dados do IGDB.
+A grade de capas com filtros (todos, jogando, quero jogar, zerado, largado, `★` favoritos), busca, o último jogado em destaque com `▶ JOGAR` e os números do topo (horas, zerados). Abrir um jogo mostra a ficha: horas, sessões, notas, como ele roda (Proton-GE, gamescope, mangohud, gamemode) e os dados do IGDB.
 
 **Exemplo:** baixei um jogo pelo Hydra. Aperto `i` (INSTALAR): ele aparece em "prontos para jogar", `Enter` escolhe o executável certo e o jogo entra com prefixo próprio e Proton-GE ligado. Se for um instalador (`setup.exe`), o mesmo `Enter` roda a instalação num prefixo novo e depois pergunta qual `.exe` é o jogo.
 
@@ -54,6 +54,7 @@ Ajustes rápidos de PCSX2, Dolphin, PPSSPP, RetroArch, Ryujinx, shadPS4 e Azahar
 | setas / `Enter` | BIBLIOTECA | anda, abre a ficha |
 | `Tab` / `/` | BIBLIOTECA | troca o filtro, busca |
 | `i` / `a` / `r` | BIBLIOTECA | instalar, adicionar à mão, procurar de novo |
+| `f` | BIBLIOTECA, ficha | põe ou tira dos favoritos |
 | `Enter` (na ficha) | BIBLIOTECA | joga |
 | setas / `Enter` | BACKLOG | anda, abre a ficha |
 | `Shift+←→` / `Shift+↑↓` | BACKLOG | muda de coluna, muda a prioridade |
@@ -72,6 +73,7 @@ Com um controle ligado, dá para andar em JOGOS sem teclado. O rodapé troca as 
 | `A` | BIBLIOTECA, BACKLOG | abre a ficha; na ficha, joga |
 | `B` | ficha, INSTALAR | volta; na tela não faz nada (não fecha o LW) |
 | `X` | BIBLIOTECA / ficha | troca o filtro / troca o status |
+| `Y` | BIBLIOTECA, ficha | põe ou tira dos favoritos |
 | `Y` + direção | BACKLOG | muda de coluna, muda a prioridade |
 | `L1` / `R1` | JOGOS | troca de tela |
 | `Start` | BIBLIOTECA, BACKLOG | joga direto o selecionado |
@@ -104,6 +106,12 @@ lw game list --json
 {"ok": true, "action": "game list", "data": {"games": [{"id": "wine:exemplo0", "title": "Cavernas de Sal",
   "source": "wine", "status": "playing", "hours": 31.5, "est_hours": 50, "fav": true,
   "sessions": [{"start": 1795637473, "end": 1795642873}, …], …}, …]}, "warnings": []}
+```
+
+Favoritar pela linha de comando:
+
+```sh
+lw game set ID fav=true
 ```
 
 O que está rodando agora:

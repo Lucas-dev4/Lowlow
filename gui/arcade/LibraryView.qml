@@ -15,18 +15,20 @@ Item {
     signal open(string id)
     signal launch(string id)
     signal installer()           // INSTALAR: the install sheet, owned by the window
-    readonly property var hints: Games.padHints || [["←↑↓→", "mover"], ["⏎", "abrir"], ["tab", "filtro"], ["/", "buscar"], ["i", "instalar"], ["a", "adicionar"], ["r", "procurar"]]
+    readonly property var hints: Games.padHints || [["←↑↓→", "mover"], ["⏎", "abrir"], ["tab", "filtro"], ["f", "favorito"], ["/", "buscar"], ["i", "instalar"], ["a", "adicionar"], ["r", "procurar"]]
 
-    readonly property var filters: [["todos", ""], ["jogando", "playing"], ["quero jogar", "want"], ["zerado", "done"], ["largado", "dropped"]]
+    readonly property var filters: [["todos", ""], ["jogando", "playing"], ["quero jogar", "want"], ["zerado", "done"], ["largado", "dropped"], ["★", "fav"]]
     property int filter: 0
+    // O jogo passa nesse filtro? ("" é todos; "fav" junta os favoritos de qualquer status)
+    function passes(g, key) { return !key || (key === "fav" ? !!g.fav : g.status === key); }
     readonly property string needle: search.text.toLowerCase()
     readonly property var shown: Games.games
-        .filter(g => !filters[filter][1] || g.status === filters[filter][1])
+        .filter(g => passes(g, filters[filter][1]))
         .filter(g => !needle || (g.title + " " + g.source).toLowerCase().includes(needle))
         .sort((a, b) => (a.missing - b.missing) || (b.last_played || 0) - (a.last_played || 0) || a.title.localeCompare(b.title, "pt"))
 
     // O controle (GamesModule.qml): as dicas daqui e o jogo que o Start abre.
-    readonly property var padHints: [["←↑↓→", "mover"], ["A", "abrir"], ["start", "jogar"], ["X", "filtro"], ["L1/R1", "tela"]]
+    readonly property var padHints: [["←↑↓→", "mover"], ["A", "abrir"], ["start", "jogar"], ["X", "filtro"], ["Y", "favorito"], ["L1/R1", "tela"]]
     readonly property string chosenId: shown[grid.currentIndex] ? shown[grid.currentIndex].id : ""
 
     // Horas → texto ("—" sem dados).
@@ -79,10 +81,29 @@ Item {
         }
     }
 
+    // A seleção é de um jogo, não de um lugar: a grade recomeça a cada mudança no games.json, e o
+    // cursor volta para o mesmo jogo (ou para o lugar dele, se saiu do filtro).
+    property string keptId: ""
+    property int keptIndex: 0
+    function choose(index) {
+        keptIndex = Math.max(0, Math.min(shown.length - 1, index));
+        keptId = shown[keptIndex] ? shown[keptIndex].id : "";
+        grid.currentIndex = keptIndex;
+    }
+    function restoreChoice() {
+        const at = shown.findIndex(g => g.id === keptId);
+        choose(at >= 0 ? at : keptIndex);
+        grid.positionViewAtIndex(grid.currentIndex, GridView.Contain);
+    }
+    onShownChanged: Qt.callLater(restoreChoice)
+    // Filtro ou busca nova: do começo.
+    onNeedleChanged: { keptId = ""; keptIndex = 0; }
+    onFilterChanged: { keptId = ""; keptIndex = 0; }
+
     // Move a seleção na grade.
     function moveCursor(step) {
         if (!shown.length) return;
-        grid.currentIndex = Math.max(0, Math.min(shown.length - 1, grid.currentIndex + step));
+        choose(grid.currentIndex + step);
     }
     // Teclas da tela.
     function handleKey(event) {
@@ -92,8 +113,9 @@ Item {
         if (event.key === Qt.Key_Right) { moveCursor(1); return true; }
         if (event.key === Qt.Key_Down) { moveCursor(grid.columns); return true; }
         if (event.key === Qt.Key_Up) { moveCursor(-grid.columns); return true; }
-        if (event.key === Qt.Key_Tab) { filter = (filter + 1) % filters.length; grid.currentIndex = 0; return true; }
+        if (event.key === Qt.Key_Tab) { filter = (filter + 1) % filters.length; choose(0); return true; }
         if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && shown[grid.currentIndex]) { open(shown[grid.currentIndex].id); return true; }
+        if (t === "f") { if (chosenId) Games.toggleFav(chosenId); return true; }
         if (t === "a") { addGame(); return true; }
         if (t === "i") { installer(); return true; }
         if (t === "r") { Games.scan(); return true; }
@@ -248,9 +270,9 @@ Item {
             Chip {
                 required property var modelData
                 required property int index
-                label: modelData[0] + " " + Games.games.filter(g => !modelData[1] || g.status === modelData[1]).length
+                label: modelData[0] + " " + Games.games.filter(g => root.passes(g, modelData[1])).length
                 on: root.filter === index
-                onClicked: { root.filter = index; grid.currentIndex = 0; root.keyTarget.forceActiveFocus(); }
+                onClicked: { root.filter = index; root.choose(0); root.keyTarget.forceActiveFocus(); }
             }
         }
     }
@@ -312,6 +334,7 @@ Item {
                 border.color: hover.containsMouse || cell.chosen ? Theme.accent : Theme.line2
                 Behavior on y { NumberAnimation { duration: 250; easing.type: Theme.ease } }
                 Behavior on border.color { ColorAnimation { duration: 200 } }
+                Tag { x: 6; y: 6; visible: !!cell.modelData.fav; label: "★"; tint: Theme.accent }
             }
             Item {
                 anchors.top: cover.bottom
@@ -333,7 +356,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: { grid.currentIndex = cell.index; root.open(cell.modelData.id); }
+                onClicked: { root.choose(cell.index); root.open(cell.modelData.id); }
             }
         }
         RiceText {

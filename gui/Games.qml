@@ -141,6 +141,11 @@ Singleton {
     function set(id, pairs, message) {
         run(["game", "set", id].concat(pairs), (ok, data, error) => ok ? (message ? changed(message) : null) : failed(error));
     }
+    // Põe ou tira dos favoritos.
+    function toggleFav(id) {
+        const g = byId(id);
+        if (g) set(id, ["fav=" + !g.fav], g.fav ? "[ - ] " + g.title + " saiu dos favoritos" : "[ ★ ] " + g.title + " nos favoritos");
+    }
     // Adiciona um jogo à mão (executável, prefixo do Wine, nome).
     function add(exe, prefix, title) {
         const args = ["game", "add", "--exe", exe];

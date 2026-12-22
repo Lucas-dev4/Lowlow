@@ -435,6 +435,37 @@ class GamesSection(Window):
         self.assertEqual(self.state()['view'], 0)
         self.until(lambda: self.state()['pad']['on'])      # o jogo fechou: volta ao menu
 
+    def test_favorites_by_key_and_by_pad(self):
+        for name in ('b1', 'b2', 'b3'):
+            self.program(name, '#!/bin/sh\nexit 0\n')
+            self.game(name)
+        self.enter()
+        self.until(lambda: self.state().get('games') == 3 and self.state()['pad']['on'])
+        favs = lambda: {g['id'] for g in self.doc()['games'] if g['fav']}
+        chosen = lambda: self.state()['pad']['chosen']
+        self.ipc('key', 'Right')
+        second = chosen()
+        self.ipc('key', 'f')
+        self.until(lambda: favs() == {second})
+        self.until(lambda: 'nos favoritos' in self.state()['message'])
+        time.sleep(0.3)
+        self.assertEqual(chosen(), second)                  # a seleção não sai do lugar
+        self.pad('right')
+        third = chosen()
+        self.pad('y')
+        self.until(lambda: favs() == {second, third})
+        self.pad('a', 'y')                                  # na ficha
+        self.until(lambda: favs() == {second})
+        self.pad('b')
+        for _ in range(5): self.pad('x')                    # até o filtro ★
+        self.assertEqual(chosen(), second)
+        self.pad('right')
+        self.assertEqual(chosen(), second)                  # só ele está no filtro
+        self.pad('y')                                       # sai do filtro, que fica vazio
+        self.until(lambda: not favs() and chosen() == '')
+        self.pad('a', 'start', 'y')                         # sem jogo: nada acontece
+        self.assertIsNone(self.state()['sheet'])
+
     def test_the_pad_carries_a_game_in_the_backlog_one_step_at_a_time(self):
         for name in ('b1', 'b2', 'b3'):
             self.program(name, '#!/bin/sh\nexit 0\n')
