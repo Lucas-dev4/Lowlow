@@ -203,8 +203,10 @@ def steam_roots():
 def steam_cover(root, appid):
     """Capa de um jogo da Steam no cache local (vertical primeiro, depois o banner)."""
     cache = root/'appcache'/'librarycache'
+    # A Steam de 2025 em diante grava <appid>/<hash>/library_capsule.jpg (300x450) e library_header.jpg.
     for pattern in (f'{appid}_library_600x900.jpg', f'{appid}/library_600x900.jpg', f'{appid}/*/library_600x900.jpg',
-                    f'{appid}_header.jpg', f'{appid}/header.jpg', f'{appid}/*/header.jpg'):
+                    f'{appid}/*/library_capsule.jpg',
+                    f'{appid}_header.jpg', f'{appid}/header.jpg', f'{appid}/*/header.jpg', f'{appid}/*/library_header.jpg'):
         found = sorted(cache.glob(pattern))
         if found:
             return str(found[0])
