@@ -6,8 +6,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import signal
 import tempfile
+import time
 from theme import drawing, theme, profiles, video
 import backups
 import lockscreen
@@ -254,6 +256,61 @@ def wallpaper_apply(path):
         warnings.append(f'O wallpaper ativo é {effective}, não a imagem pedida')
     return {'requested':str(path),'effective':str(effective) if effective else None,'result':result,
             'generation':(theme.STATE/'current').resolve().name},warnings
+
+
+# Wallpaper do mês: {"month": "2026-12", "shown": [caminhos já sorteados nesta volta]}.
+MONTHLY = 'monthly.json'
+
+
+def monthly_state():
+    """O mês da última troca mensal e os já sorteados.
+
+    Sem o arquivo (primeira vez), vale o mês da paleta atual: quem trocou neste mês espera o próximo."""
+    try:
+        data=json.loads((theme.STATE/MONTHLY).read_text())
+        if isinstance(data['month'],str) and isinstance(data['shown'],list):
+            return data
+    except (OSError,ValueError,KeyError,TypeError):
+        pass
+    created=theme.read_palette().get('created_ns')
+    return {'month':time.strftime('%Y-%m',time.localtime(created/1e9)) if created else None,'shown':[]}
+
+
+def monthly_pick(shown):
+    """Sorteia uma imagem legível que ainda não saiu nesta volta; com todas usadas, começa outra.
+
+    Devolve (imagem, usadas na volta). O wallpaper que está na tela nunca é o sorteado e conta como usado."""
+    current=theme.current_wallpaper()
+    current=current.resolve() if current else None
+    library=[p for p in theme.images() if p.resolve()!=current]
+    seen=[str(current)] if current else []
+    for used in ([*(p for p in shown if p not in seen),*seen],seen):
+        fresh=[p for p in library if str(p.resolve()) not in used]
+        random.shuffle(fresh)
+        for path in fresh:
+            try:
+                return theme.image_file(path),used
+            except ValueError:      # arquivo quebrado: tenta o próximo
+                continue
+    raise ValueError('Não há outra imagem na pasta de wallpapers para a troca do mês')
+
+
+def wallpaper_monthly():
+    """Na primeira vez de cada mês, aplica um wallpaper sorteado (o scripts/session.py chama no login).
+
+    O mês só é marcado depois que a imagem entrou: se algo falhar, o próximo login tenta de novo."""
+    month=time.strftime('%Y-%m')
+    if not settings.get('system','monthly_wallpaper'):
+        return {'changed':False,'reason':'disabled','month':month}
+    state=monthly_state()
+    if state['month']==month:
+        return {'changed':False,'reason':'already-done','month':month}
+    path,used=monthly_pick(state['shown'])
+    data,warnings=wallpaper_apply(path)
+    if data['effective'] and Path(data['effective']).resolve()==path:
+        theme.save_choices(MONTHLY,{'month':month,'shown':[*used,str(path)]})
+        theme.log_action('wallpaper','OK',f'wallpaper do mês: {path.name}')
+    return {'changed':True,'month':month,**data},warnings
 
 
 def preview_palette(path):
@@ -659,6 +716,8 @@ def register(actions,common):
     add(wallpaper,'list',lambda args: wallpaper_list())
     wallpaper.add_parser('thumbs').set_defaults(run=lambda args: wallpaper_thumbs(),stream=True)
     add(wallpaper,'apply',lambda args: wallpaper_apply(args.path)).add_argument('path')
+    # Wallpaper do mês: só troca na primeira vez de cada mês.
+    add(wallpaper,'monthly',lambda args: wallpaper_monthly())
     # Troca rápida (Super+W): os wallpapers por cor do destaque e a janela que anda neles.
     add(wallpaper,'groups',lambda args: wallpaper_groups())
     wallpaper.add_parser('quick').set_defaults(run=lambda args: wallpaper_quick(),stream=True)

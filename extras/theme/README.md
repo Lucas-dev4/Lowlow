@@ -188,7 +188,7 @@ lw sync
 
 ## Ao entrar na sessão
 
-O autostart abre o `scripts/session.py`. Ele espera o Noctalia, confere e reaproveita a paleta `current`, devolve pelo Noctalia o wallpaper gravado no Waypaper e abre a Waybar. **O Matugen nunca roda no login.** Se a Waybar cair, a barra do Noctalia volta. Fish, Kitty e Neovim novos leem as cores do cache; o Hyprland carrega o include gerado ao ler a config.
+O autostart abre o `scripts/session.py`. Ele espera o Noctalia, confere e reaproveita a paleta `current`, devolve pelo Noctalia o wallpaper gravado no Waypaper e abre a Waybar. **O Matugen não roda no login**, a não ser na troca do wallpaper do mês (`lw wallpaper monthly`), que espera o chaveiro abrir e não segura a Waybar. Se a Waybar cair, a barra do Noctalia volta. Fish, Kitty e Neovim novos leem as cores do cache; o Hyprland carrega o include gerado ao ler a config.
 
 ## Comandos e recuperação
 

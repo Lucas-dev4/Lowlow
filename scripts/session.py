@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[1]
 RESTART_FIRST, RESTART_MAX, HEALTHY = 1, 30, 60
 # De quanto em quanto tempo o servidor de notificações escolhido no lw setup é conferido.
 NOTIFICATIONS_EVERY = 15
+# Quanto o wallpaper do mês espera o chaveiro abrir; depois disso, fica para o próximo login.
+KEYRING_EVERY, KEYRING_LIMIT = 2, 600
 
 def waybar_files(directory):
     """Config e estilo da Waybar com os caminhos deste usuário e desta pasta, gravados em directory."""
@@ -65,6 +67,49 @@ def keep_notifications(stopping, pause, every=NOTIFICATIONS_EVERY):
             pass
         pause(every)
 
+def secrets(*arguments):
+    """Uma chamada ao chaveiro (org.freedesktop.secrets) pelo busctl; None se ele não respondeu."""
+    try:
+        done = subprocess.run(['busctl', '--user', '--timeout=5', *arguments],
+                              capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+def wait_keyring(stopping, pause, ask=secrets, clock=time.monotonic):
+    """Espera o chaveiro padrão ficar aberto (a senha pedida logo depois do login). True se abriu.
+    Só olha o estado: nunca pede, lê nem guarda senha."""
+    service = ('org.freedesktop.secrets', '/org/freedesktop/secrets')
+    end = clock() + KEYRING_LIMIT
+    tried = False
+    while not stopping() and clock() < end:
+        alias = ask('call', *service, 'org.freedesktop.Secret.Service', 'ReadAlias', 's', 'default')
+        if alias == 'o "/"':
+            return True     # não há chaveiro padrão: não há segunda senha para esperar
+        if alias:
+            path = alias.split('"')[1]
+            if not tried:
+                # Um chaveiro sem senha abre só com este pedido; com senha, nada aparece na tela
+                # (a janela só viria com o Prompt, que ninguém chama aqui).
+                tried = True
+                ask('call', *service, 'org.freedesktop.Secret.Service', 'Unlock', 'ao', '1', path)
+            if ask('get-property', service[0], path, 'org.freedesktop.Secret.Collection', 'Locked') == 'b false':
+                return True
+        pause(KEYRING_EVERY)
+    return False
+
+def monthly_wallpaper(stopping, pause):
+    """Depois do chaveiro aberto, pede o wallpaper do mês (lw wallpaper monthly decide se é hora)."""
+    if not wait_keyring(stopping, pause):
+        return
+    try:
+        done = subprocess.run([sys.executable, str(ROOT/'extras/rice.py'), 'wallpaper', 'monthly', '--json'],
+                              capture_output=True, text=True, timeout=180)
+        if done.returncode:
+            print('lw: o wallpaper do mês falhou: '+(done.stdout or done.stderr).strip(), file=sys.stderr, flush=True)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f'lw: o wallpaper do mês falhou: {exc}', file=sys.stderr, flush=True)
+
 def main():
     """Inicia a Waybar do rice uma única vez por sessão (trava em XDG_RUNTIME_DIR) e a mantém rodando."""
     runtime = Path(os.environ['XDG_RUNTIME_DIR'])
@@ -103,6 +148,7 @@ def main():
                     while not stopped and time.monotonic() < end:
                         time.sleep(0.5)
                 threading.Thread(target=keep_notifications, args=(lambda: bool(stopped), pause), daemon=True).start()
+                threading.Thread(target=monthly_wallpaper, args=(lambda: bool(stopped), pause), daemon=True).start()
                 def busy():
                     return subprocess.run(['pgrep', '-u', str(os.getuid()), '-x', 'waybar'], capture_output=True).returncode == 0
                 supervise(start, lambda: bool(stopped), pause, busy=busy)

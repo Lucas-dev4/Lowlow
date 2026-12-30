@@ -165,6 +165,10 @@ description = "Apps (pedaço do nome) cujas notificações vão só pro históri
 default = "full"
 description = "Pausa do wallpaper em vídeo: full (janela em tela cheia), max (também maximizada) ou off"
 
+[config.monthly_wallpaper]
+default = true
+description = "Sorteia um wallpaper novo no primeiro login de cada mês, depois que o chaveiro abre"
+
 [config.fullscreen]
 default = true
 description = "Abre o LW em tela cheia; false: janela flutuante"
