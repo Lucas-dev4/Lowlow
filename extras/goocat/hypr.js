@@ -9,9 +9,10 @@ import Layer from 'gi://Gtk4LayerShell?version=1.0';
 import System from 'system';
 import {Act} from './act.js';
 import {LOOKS, lift, shapes} from './cat/draw.js';
-import {MOVES} from './cat/moves.js';
+import {LANDS, MOVES} from './cat/moves.js';
 import {paint} from './cat/paint-cairo.js';
 import {FLOOR, HIGH, WIDE} from './cat/size.js';
+import {BALL, drawBall, drawBowl, drawHearts, drawNotes} from './coisas.js';
 import {now} from './day.js';
 import {Perch} from './perch.js';
 import {does, holds} from './quirks.js';
@@ -23,6 +24,8 @@ const PAUSE = [pause / 2, pause * 1.5];        // segundos entre uma ação e ou
 const START = 0.85;             // onde aparece: 0 = esquerda, 1 = direita
 const ROAM = 220;               // até quantos pixels ele anda para cada lado por passeio
 const WALK = 0.35;              // chance de a ação ser um passeio, mesmo nos dias em que ele acorda com preguiça ou de mau humor
+const PLAY = 0.35;              // chance de a ação ser uma brincadeira: novelo, vaga-lume, corrida ou chamar você
+const DANCE = 0.6;              // com música tocando, a chance de ele dançar
 const TOUCHES = 4;              // toques do mouse nele (entrar ou clicar) em 4 segundos para ele sair atrás do cursor
 const CHASE = 15;               // segundos que a perseguição dura
 const SPEED = 420;              // pixels por segundo, no máximo, correndo atrás do mouse
@@ -63,6 +66,9 @@ Layer.set_keyboard_mode(win, Layer.KeyboardMode.NONE);
 const fixed = new Gtk.Fixed({overflow: Gtk.Overflow.HIDDEN});
 const area = new Gtk.DrawingArea({content_width: W, content_height: H});
 fixed.put(area, 0, 0);
+const R = Math.ceil((BALL + 2) * U);            // meia largura do quadro do novelo
+const yarn = new Gtk.DrawingArea({content_width: 2 * R, content_height: 2 * R, visible: false});
+fixed.put(yarn, 0, 0);
 win.set_child(fixed);
 
 const perch = new Perch('gone');
@@ -95,6 +101,20 @@ function sleeping(yaw) {
     return frames.list[breath];
 }
 
+// o que aparece junto com um movimento
+function things(cr) {
+    const t = perch._t;
+    cr.translate(WIDE / 2 * U, FLOOR * U);
+    cr.scale(U, U);
+    if (perch.move === 'rub')
+        drawHearts(cr, look, t);
+    else if (perch.move === 'sway')
+        drawNotes(cr, look, GLib.get_monotonic_time() / 1e6);
+    if (bowl)
+        drawBowl(cr, look, 27, bowl);
+}
+let bowl = 0;                   // quanto se vê da tigela, de 0 a 1
+
 area.set_draw_func((_, cr) => {
     const p = perch.pose();
     if (asleep()) {
@@ -103,7 +123,10 @@ area.set_draw_func((_, cr) => {
         cr.setSourceSurface(image, 0, 0);
         cr.paint();
     } else {
+        cr.save();
         draw(cr, p, perch.sunk);
+        cr.restore();
+        things(cr);
     }
     cr.$dispose();
 });
@@ -119,6 +142,8 @@ function place() {
     if (perch.held !== 'gone')
         region.unionRectangle({x: Math.round(x + (WIDE - BODY[0]) / 2 * U), y: Math.round((FLOOR - BODY[1]) * U),
             width: Math.round(BODY[0] * U), height: Math.round(BODY[1] * U)});
+    if (ball)
+        region.unionRectangle({x: Math.round(ball.x - R), y: Math.round(FLOOR * U + ball.y - R), width: 2 * R, height: 2 * R});
     win.get_surface()?.set_input_region(region);
 }
 
@@ -127,17 +152,20 @@ let ticker = 0;
 const figure = {
     unit: U,
     go() {
-        if (ticker || perch.still && !hunt)
+        if (ticker || perch.still && !hunt && !game)
             return;
         let last = GLib.get_monotonic_time();
         ticker = GLib.timeout_add(GLib.PRIORITY_DEFAULT, FRAME, () => {
             const time = GLib.get_monotonic_time();
-            chase((time - last) / 1e6);
-            perch.tick((time - last) / 1e6);
+            const dt = Math.min(0.1, (time - last) / 1e6);
+            hunt ? chase(dt) : game?.(dt);
+            roll(dt);
+            perch.tick(dt);
+            bowl = Math.max(0, Math.min(1, bowl + (perch.move === 'eat' ? dt : -dt) * 4));
             last = time;
             place();
             area.queue_draw();
-            if (!perch.still || hunt)
+            if (!perch.still || hunt || game || ball || bowl)
                 return GLib.SOURCE_CONTINUE;
             ticker = 0;
             act.rested();
@@ -187,6 +215,8 @@ function touched() {
         return;
     touches = [];
     act.stop();
+    game = null;
+    drop();
     perch.drop();
     if (perch.held === 'sleep')
         perch.hold('sit');      // acordou, e não gostou
@@ -235,16 +265,180 @@ function chase(dt) {
             perch.play(Math.random() < 0.5 ? 'pounce' : Math.random() < 0.5 ? 'dabLeft' : 'dabRight');
         return;
     }
-    if (!perch.move) {
+    dash(off, dt, SPEED);
+}
+
+// um quadro de corrida para o lado de `off`, que é quanto falta em pixels
+function dash(off, dt, most) {
+    if (perch.move !== 'dash') {
         perch._leave(0.2);
         Object.assign(perch, {move: 'dash', _rounds: Infinity, _next: null, _t: 0, _left: 0});
     }
     perch.turn(Math.sign(off) * 1.35);
-    const speed = Math.min(SPEED, Math.max(120, far * 2.5)), {speed: pace, seconds} = MOVES.dash;
-    const step = Math.min(far, speed * Math.min(dt, 0.1) * Math.max(0, Math.cos(perch._side - perch._yaw)));
+    const far = Math.abs(off), speed = Math.min(most, Math.max(120, far * 2.5)), {speed: pace, seconds} = MOVES.dash;
+    const step = Math.min(far, speed * dt * Math.max(0, Math.cos(perch._side - perch._yaw)));
     perch.x += Math.sign(off) * step / U;
     // as patas acompanham o chão; perch.tick() já soma dt / seconds
-    perch._t = Math.max(0, perch._t + step / U / (pace * seconds) - Math.min(dt, 0.1) / seconds) % 1;
+    perch._t = Math.max(0, perch._t + step / U / (pace * seconds) - dt / seconds) % 1;
+}
+
+// ── o novelo: cai, quica, rola e para; o gato e o mouse empurram ──
+let ball = null;                // {x, y, vx, vy, angle, fade}: y para baixo a partir do chão, sempre <= -BALL * U
+const LOWEST = -BALL * U;
+yarn.set_draw_func((_, cr) => {
+    if (ball) {
+        cr.translate(R, R);
+        cr.scale(U, U);
+        drawBall(cr, look, ball.angle, ball.fade);
+    }
+    cr.$dispose();
+});
+
+function push(vx, vy) {
+    Object.assign(ball, {vx, vy});
+}
+
+function drop() {
+    ball = null;
+    yarn.visible = false;
+}
+
+function roll(dt) {
+    if (!ball)
+        return;
+    const x = ball.x;
+    ball.vy += 1500 * dt;
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+    if (ball.y >= LOWEST) {
+        ball.y = LOWEST;
+        ball.vy = ball.vy > 90 ? -ball.vy * 0.5 : 0;
+        ball.vx *= Math.max(0, 1 - dt * 1.1);
+        if (Math.abs(ball.vx) < 8)
+            ball.vx = 0;
+    }
+    if (ball.x < R || ball.x > width - R) {
+        ball.x = Math.max(R, Math.min(width - R, ball.x));
+        ball.vx *= -0.7;
+    }
+    ball.angle += (ball.x - x) / (BALL * U);
+    if (ball.leaving && (ball.fade -= dt) <= 0)
+        return drop();
+    fixed.move(yarn, Math.round(ball.x - R), Math.round(FLOOR * U + ball.y - R));
+    yarn.queue_draw();
+}
+
+// ── brincadeiras: `game` anda um quadro por vez, no lugar da rotina, até se dar por terminada ──
+let game = null;
+function over(steps) {
+    game = null;
+    if (ball)
+        ball.leaving = true;
+    if (perch.move === 'dash')
+        halt();
+    perch.look(0, 0);
+    act.run(steps, null, rest);
+}
+
+const HITS = ['dabLeft', 'dabRight', 'dabLeft', 'pounce'];
+let hits = 0;
+function yarnGame() {
+    const x = middle(), side = x > width / 2 ? -1 : 1;
+    ball = {x: x + side * (170 + Math.random() * 120), y: -FLOOR * U + R, vx: side * 60, vy: 0, angle: 0, fade: 1};
+    yarn.visible = true;
+    hits = 0;
+    let hit = true, clock = 0;
+    perch.play('perk');
+    game = dt => {
+        clock += dt;
+        const off = ball.x - middle(), way = Math.sign(off) || 1;
+        if (perch.move && perch.move !== 'dash') {
+            if (!hit && HITS.includes(perch.move) && perch._t >= LANDS) {
+                hit = true;
+                if (Math.abs(off) < 45 * U)
+                    push(way * (330 + Math.random() * 280), -120 - Math.random() * 200);
+            }
+            return;
+        }
+        perch.look(off / (24 * U), 0.8);
+        if (Math.abs(off) > (perch.move ? 27 : 36) * U) {
+            if (clock > 40)
+                over([{play: 'wash'}]);
+            else
+                dash(off - way * 24 * U, dt, SPEED);
+        } else if (perch.move) {
+            halt();
+            perch.turn(way * 0.9);
+        } else if (Math.abs(ball.vx) < 120 && ball.y > LOWEST - 12 && perch._blend >= 1) {
+            if (hits >= HITS.length || clock > 40)
+                return over([{play: 'perk'}, {play: 'wash'}]);
+            hit = false;
+            perch.play(HITS[hits++]);
+        }
+    };
+}
+
+// de um lado para o outro da tela sem motivo nenhum, como todo gato; no fim fica tonto
+function raceGame() {
+    const edge = W / 2 + 10, start = middle(), near = start > width / 2 ? width - edge : edge, goals = [width - near, near, start];
+    game = dt => {
+        if (perch.move && perch.move !== 'dash')
+            return;
+        const off = goals[0] - middle();
+        if (Math.abs(off) > 12 * U)
+            return dash(off, dt, SPEED * 1.6);
+        goals.shift();
+        if (!goals.length)
+            over([{play: 'topple'}]);
+    };
+}
+
+const steps = list => () => act.run(list, null, rest);
+const GAMES = {
+    novelo: yarnGame,
+    vagalume: steps([{play: 'watch', times: 2}, {play: 'pounce'}, {play: 'gaze'}]),
+    corrida: raceGame,
+    chama: steps([{turn: 0, wait: 0.4}, {play: 'call'}, {play: 'beckon'}, {look: [0, 0], turn: 0, wait: 2}]),
+};
+const SHOWS = {
+    ...GAMES,
+    danca: steps([{turn: 0}, {play: 'sway', times: 6}]),
+    comida: steps([{turn: 1.2, wait: 0.5}, {play: 'eat', times: 12}, {play: 'wash'}]),
+    paozinho: steps([{play: 'knead', times: 6}]),
+};
+function start(name) {
+    SHOWS[name]();
+    figure.go();
+}
+
+// ── a música: qualquer player que fale MPRIS (cliamp, Spotify, navegador) ──
+function playing(then) {
+    const ask = (name, path, iface, method, args, done) => Gio.DBus.session.call(name, path, iface, method, args, null, Gio.DBusCallFlags.NO_AUTO_START, 500, null,
+        (bus, res) => {
+            try {
+                done(bus.call_finish(res).recursiveUnpack());
+            } catch {
+                done(null);     // sem D-Bus ou player que não responde: é como não ter música
+            }
+        });
+    try {
+        ask('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ListNames', null, found => {
+            const players = (found?.[0] ?? []).filter(name => name.startsWith('org.mpris.MediaPlayer2.'));
+            let left = players.length, any = false;
+            if (!left)
+                then(false);
+            for (const name of players) {
+                ask(name, '/org/mpris/MediaPlayer2', 'org.freedesktop.DBus.Properties', 'Get',
+                    new GLib.Variant('(ss)', ['org.mpris.MediaPlayer2.Player', 'PlaybackStatus']), status => {
+                        any ||= status?.[0] === 'Playing';
+                        if (!--left)
+                            then(any);
+                    });
+            }
+        });
+    } catch {
+        then(false);
+    }
 }
 
 // ── dormindo ele respira e o zZ aparece e some; não conta como movimento, então nada mais precisa esperar por isso ──
@@ -266,9 +460,10 @@ function dream() {
 
 // ── a rotina: day.js diz o que ele faz a esta hora, quirks.js como ──
 const FLOOR_SEAT = {type: 'floor', on: 'floor'};
+let showing = false;            // no goocat show ele não dorme entre uma e outra
 const day = () => {
     const is = now(new Date());
-    return awake && ['sleep', 'nap'].includes(is.what) ? {...is, what: 'explore'} : is;
+    return (awake || showing) && ['sleep', 'nap'].includes(is.what) ? {...is, what: 'explore'} : is;
 };
 function rest() {
     perch.hold(holds(day(), FLOOR_SEAT));
@@ -281,18 +476,56 @@ function seat() {
     return {...FLOOR_SEAT, x: home, from: Math.max(edge, x - ROAM), to: Math.min(width - edge, x + ROAM)};
 }
 
-let count = 0;
+let count = 0, last = null, meal = null;
+const busy = () => act.on || ticker || hunt || game;
+
+// o que fazer agora, acordado: comer na hora de comer, dançar se há música, brincar, passear ou o que o original faria
+function choose(music) {
+    const is = day();
+    if (is.what === 'eat' && meal !== is.key) {
+        meal = is.key;
+        return start('comida');
+    }
+    if (music && Math.random() < DANCE)
+        return start('danca');
+    const by = Math.random();
+    if (is.what !== 'rest' && by < PLAY) {
+        const names = Object.keys(GAMES).filter(name => name !== last);
+        return start(last = names[Math.floor(Math.random() * names.length)]);
+    }
+    act.run(by < PLAY + WALK ? [{walk: Math.random()}, {play: 'sniff'}] : does(is, FLOOR_SEAT, Math.random(), `${count++}.${Math.random()}`), seat(), rest);
+}
+
 function beat() {
     later((PAUSE[0] + Math.random() * (PAUSE[1] - PAUSE[0])) * 1000, () => {
         beat();
-        if (act.on || ticker || hunt)
+        if (busy())
             return;
+        const is = day(), sleeps = ['sleep', 'nap'].includes(is.what);
+        if (sleeps && perch.held !== 'sleep')
+            return start('paozinho');           // amassa o lugar antes de deitar; rest() vem depois
         rest();
         if (ticker)             // mudou de pose agora: a ação fica para a próxima
             return;
-        const is = day(), walks = !['sleep', 'nap'].includes(is.what) && Math.random() < WALK;
-        act.run(walks ? [{walk: Math.random()}, {play: 'sniff'}] : does(is, FLOOR_SEAT, Math.random(), `${count++}.${Math.random()}`), seat(), rest);
+        if (sleeps)
+            act.run(does(is, FLOOR_SEAT, Math.random(), count++), seat(), rest);
+        else
+            playing(music => busy() || choose(music));
     });
+}
+
+// goocat show, ou os nomes: uma atrás da outra, sem esperar a hora de cada uma
+function show(names) {
+    if (busy() || ball)
+        return later(300, () => show(names));
+    const [name, ...others] = names;
+    showing = !!name;
+    if (!name) {
+        rest();
+        return beat();
+    }
+    start(name);
+    later(600, () => show(others));
 }
 
 // ── o mouse ──
@@ -333,6 +566,16 @@ button.connect('released', () => {
 });
 area.add_controller(button);
 
+// clicou no novelo: ele foge do mouse e a brincadeira recomeça
+const kick = new Gtk.GestureClick();
+kick.connect('pressed', (_, n, x) => {
+    if (!ball || ball.leaving)
+        return;
+    push((x < R ? 1 : -1) * 620, -320);
+    hits = 0;
+});
+yarn.add_controller(kick);
+
 const scroll = new Gtk.EventControllerScroll({flags: Gtk.EventControllerScrollFlags.BOTH_AXES});
 scroll.connect('scroll', () => {
     if (hunt)
@@ -358,8 +601,10 @@ win.connect('realize', () => win.get_surface().connect('layout', (_, w) => {
     GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
         place();
         if (first) {
+            const names = ARGV.includes('show') ? Object.keys(SHOWS) : ARGV.filter(a => Object.hasOwn(SHOWS, a));
+            showing = names.length > 0;
             rest();
-            beat();
+            names.length ? show(names) : beat();
         }
         return GLib.SOURCE_REMOVE;
     });
