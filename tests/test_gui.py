@@ -736,6 +736,21 @@ class GamesSection(Window):
                 self.until(lambda: self.state()['sheet'] == {'id': gid, 'hours': text or '0 h'}, 5)
                 self.ipc('openSheet', '')
 
+    def test_the_sheet_edits_the_name(self):
+        gid = self.game()
+        self.enter()
+        self.ipc('openSheet', gid)
+        self.until(lambda: self.state()['sheet'])
+        self.ipc('key', 'e')
+        self.until(lambda: self.state()['typing'], 5)           # o cursor já está no nome
+        self.ipc('act', 'sheetTitle', 'Nome Certo')
+        self.until(lambda: self.doc()['games'][0]['title'] == 'Nome Certo', 10)
+        self.assertTrue(self.doc()['games'][0]['title_edited'])
+        self.until(lambda: self.state()['message'].startswith('nome: Nome Certo'), 10)
+        self.assertFalse(self.state()['typing'])
+        self.assertEqual(self.state()['sheet']['id'], gid)      # a ficha continua aberta
+        self.assertNotIn('GameSheet.qml', (self.home/'log').read_text())
+
     def steam(self, seconds=6, hidden=False):
         """Uma Steam falsa na forma da real: fechada, o comando vira o cliente, que fica aberto; ela põe um
         reaper na frente do jogo e o SteamAppId nele. client.pid diz se já estava aberta."""

@@ -149,6 +149,8 @@ LwModule {
         switch (op) {
         // Abre a ficha de um jogo (vazio fecha).
         case "openSheet": if (arg) sheets.sheet.openGame(arg); else sheets.sheet.close(); break;
+        // Digita um nome na edição da ficha e grava.
+        case "sheetTitle": sheets.sheet.typeTitle(arg); break;
         case "installer": openSection(); sheets.installSheet.openSheet(); break;
         // Uma linha do pad-nav, como se viesse do controle.
         case "pad": padEvent(JSON.parse(arg)); break;

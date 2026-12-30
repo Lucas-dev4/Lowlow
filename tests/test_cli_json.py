@@ -1810,6 +1810,7 @@ class Games(unittest.TestCase):
 
     def test_refusals_keep_their_message(self):
         self.assertEqual(self.refused('game','launch','x'),'jogo não encontrado: x')
+        self.assertEqual(self.refused('game','edit','x','--title','Y'),'jogo não encontrado: x')
         self.assertEqual(self.refused('game','remove','x'),'jogo não encontrado: x')
         self.assertEqual(self.refused('game','set','x','status=done'),'jogo não encontrado: x')
         self.assertEqual(self.refused('game','arrange','nada'),'status inválido: nada')
@@ -1824,6 +1825,10 @@ class Games(unittest.TestCase):
         with patch.object(cmd_games.games,'meta',return_value={'matched':[],'missed':[]}) as meta:
             self.data('game','meta','a','b')
             self.data('game','meta','--all')
+        with patch.object(cmd_games.games,'edit',return_value=({'game':{}},[])) as edit:
+            self.data('game','edit','a','--title=--T','--cover','/c.png')
+            self.data('game','edit','a','--find-cover')
+        self.assertEqual([c.args for c in edit.call_args_list],[('a','--T','/c.png',False),('a',None,None,True)])
         self.assertEqual([c.args for c in meta.call_args_list],[(['a','b'],False),([],True)])
         with patch.object(cmd_games.games,'install',return_value={}) as install, patch.object(cmd_games.games,'add_ready',return_value={}) as ready:
             self.data('game','install','/s','--name','N')

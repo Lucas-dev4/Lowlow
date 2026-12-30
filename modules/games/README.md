@@ -22,6 +22,8 @@ A grade de capas com filtros (todos, jogando, quero jogar, zerado, largado, `★
 
 **Exemplo:** baixei um jogo pelo Hydra. Aperto `i` (INSTALAR): ele aparece em "prontos para jogar", `Enter` escolhe o executável certo e o jogo entra com prefixo próprio e Proton-GE ligado. Se for um instalador (`setup.exe`), o mesmo `Enter` roda a instalação num prefixo novo e depois pergunta qual `.exe` é o jogo.
 
+**Editar:** `e` na ficha (ou `EDITAR`) corrige o nome e a capa. Nome novo busca capa e dados no IGDB de novo; a capa também pode ser uma imagem do PC (JPG, PNG ou WebP), e a que você escolher a procura não troca. `CAPA: DO IGDB` desfaz.
+
 **Escolhe pra mim:** `e` (ou `Select` no controle), aqui e no BACKLOG. Você diz quanto tempo tem (até 1 hora, uma noite, sem pressa) e o LW sorteia um jogo de "quero jogar" ou "jogando" e diz o motivo. Pesam o que falta para zerar, quanto costumam durar as suas sessões nele e os favoritos. Não gostou? `e` (ou `X`) pede outro. Mudar o tempo volta à pergunta: só `Enter` (ou `A`) sorteia.
 
 **A dois:** `2P` na capa marca os jogos de jogar em dupla no mesmo PC. O LW pergunta ao IGDB; quando ele não sabe ou erra, `d` (ou `L1` na ficha) corrige, e a sua marca vale para sempre. No "Escolhe pra mim", `↑↓` troca para "a dois": sorteia só esses, até os já zerados.
@@ -73,6 +75,7 @@ Ajustes rápidos de PCSX2, Dolphin, PPSSPP, RetroArch, Ryujinx, shadPS4 e Azahar
 | `e` | BIBLIOTECA, BACKLOG | escolhe pra mim; de novo, pede outro |
 | `d` | BIBLIOTECA, ficha | marca ou desmarca a dois |
 | `f` | BIBLIOTECA, ficha | põe ou tira dos favoritos |
+| `e` (na ficha) | BIBLIOTECA | edita o nome e a capa (`Enter` grava, `Esc` cancela) |
 | `b` (na ficha) | BIBLIOTECA | saves: `Enter` restaura, `c` copia agora, `p` troca a pasta |
 | `Enter` (na ficha) | BIBLIOTECA | joga |
 | setas / `Enter` | BACKLOG | anda, abre a ficha |
@@ -195,6 +198,20 @@ lw game set ID status=done
 
 ```sh
 lw game set ID steam_appid=123456
+```
+
+Corrigir o nome (busca capa e dados de novo) ou a capa:
+
+```sh
+lw game edit ID --title "Nome certo"
+```
+
+```sh
+lw game edit ID --cover ~/Imagens/capa.png
+```
+
+```sh
+lw game edit ID --find-cover
 ```
 
 Lançar e parar:
