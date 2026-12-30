@@ -47,6 +47,7 @@ FILES = [
     ('config/yazi/yazi.toml', '.config/yazi/yazi.toml'),
     ('config/nemo/actions/rice-neovim.nemo_action', '.local/share/nemo/actions/rice-neovim.nemo_action'),
     ('config/autostart/rice-minimal.desktop', '.config/autostart/rice-minimal.desktop'),
+    ('config/autostart/goocat.desktop', '.config/autostart/goocat.desktop'),
     ('config/noctalia/rice-bar.toml', '.config/noctalia/rice-bar.toml'),
     ('config/noctalia/rice-notifications.toml', '.config/noctalia/rice-notifications.toml'),
     # O autostart XDG vira a unidade app-rice\x2dminimal@autostart.service; o drop-in a reinicia se cair.
@@ -56,7 +57,7 @@ FILES = [
 SEEDS = [('config/cliamp/config.toml', '.config/cliamp/config.toml')]
 # `lw` is the name; `rice` stays so shortcuts and scripts keep working.
 LAUNCHERS = [('lw', 'extras/rice.py'), ('rice', 'extras/rice.py'), ('supers', 'extras/supers/Supers'),
-             ('wallpapers', 'extras/wallpapers/wallpaper_tui.py')]
+             ('wallpapers', 'extras/wallpapers/wallpaper_tui.py'), ('goocat', 'extras/goocat/goocat.py')]
 HYPR_MODULES = ['rice-minimal', 'rice-integration', 'rice-adaptive', 'rice-appearance']
 # Minimal, nearly monochrome themes that ship with the system (adwaita-icon-theme).
 ICON_THEME = 'Adwaita'

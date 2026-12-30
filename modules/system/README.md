@@ -390,6 +390,12 @@ Obrigatórias (valem também para o núcleo do LW):
 sudo pacman -S --needed quickshell hyprland noctalia matugen waypaper kitty fish lua python-pillow ttf-jetbrains-mono-nerd waybar
 ```
 
+E as do [gato](../../extras/goocat/README.md) da borda da tela (com `cat = "off"`, nenhuma):
+
+```sh
+sudo pacman -S --needed gjs gtk4-layer-shell
+```
+
 E as do editor escolhido no `lw setup` (tecla `t`). Com Neovim, o padrão (o `git` baixa os plugins):
 
 ```sh
@@ -501,6 +507,8 @@ notifications_quiet = ["discord", "steam"]  # o padrão: apps que vão só pro h
 wallpapers = "xdg:PICTURES/Wallpapers"  # o padrão: Wallpapers dentro da pasta de imagens (xdg-user-dir PICTURES)
 video_auto_pause = "full"  # o padrão: o vídeo pausa com janela em tela cheia; "max" também com maximizada; "off" nunca
 monthly_wallpaper = true  # o padrão: um wallpaper sorteado no primeiro login do mês; false desliga
+cat = "on"            # o padrão: o gato abre no login; "off" não abre nem pede os pacotes dele
+cat_pause = 80        # o padrão: segundos entre uma ação do gato e outra, em média
 ```
 
 O `video_auto_pause` vale no próximo apply de vídeo. Uma janela lado a lado do Hyprland não conta como maximizada.

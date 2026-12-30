@@ -120,6 +120,19 @@ command = "waybar"
 package = "waybar"
 why = "é a barra da sessão (a do Noctalia fica desligada)"
 
+# O gato (extras/goocat). O gtk4-layer-demo vem no gtk4-layer-shell, que só tem a biblioteca além dele.
+[[dependency]]
+command = "gjs"
+package = "gjs"
+when = "cat=on"
+why = "roda o gato da borda da tela"
+
+[[dependency]]
+command = "gtk4-layer-demo"
+package = "gtk4-layer-shell"
+when = "cat=on"
+why = "prende o gato na borda da tela"
+
 [[dependency]]
 command = "wpctl"
 package = "wireplumber"
@@ -168,6 +181,14 @@ description = "Pausa do wallpaper em vídeo: full (janela em tela cheia), max (t
 [config.monthly_wallpaper]
 default = true
 description = "Sorteia um wallpaper novo no primeiro login de cada mês, depois que o chaveiro abre"
+
+[config.cat]
+default = "on"
+description = "O gato na borda da tela (goocat): on abre no login; off não abre nem pede os pacotes dele"
+
+[config.cat_pause]
+default = 80
+description = "Segundos entre uma ação do gato e outra, em média"
 
 [config.fullscreen]
 default = true

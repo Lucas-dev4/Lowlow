@@ -77,7 +77,8 @@ class Pkgbuild(unittest.TestCase):
         self.assertEqual(arrays()['source'][0], 'lowlow::git+https://github.com/Lucas-dev4/Lowlow.git')
 
     def test_licenca_mit(self):
-        self.assertEqual(arrays()['license'], ['MIT'])
+        # O gato (extras/goocat) é GPL e vai junto no pacote.
+        self.assertEqual(arrays()['license'], ['MIT', 'GPL-3.0-or-later'])
         self.assertIn('Copyright (c) 2026 Lucas Cândido Pereira', (ROOT/'LICENSE').read_text())
         self.assertIn('lowlow/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"', PKGBUILD.read_text())
         self.assertIn('license = MIT', (ROOT/'packaging/.SRCINFO').read_text())
