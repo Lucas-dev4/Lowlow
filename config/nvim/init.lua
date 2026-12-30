@@ -1273,8 +1273,13 @@ local function run_tests(cmd, file, tests, gen)
 		local t = tests[i]
 		if not t then
 			local total = passed + failed
-			return write({ "", string.format("[ %s ] %d/%d casos certos", failed == 0 and "OK" or "FAIL", passed, total) },
+			write({ "", string.format("[ %s ] %d/%d casos certos", failed == 0 and "OK" or "FAIL", passed, total) },
 				failed == 0 and "DiagnosticOk" or "DiagnosticError")
+			-- O :Enviar espera o resultado desta execução.
+			local after = run.after
+			run.after = nil
+			if after and after.gen == gen then after.done(passed == #tests, passed, #tests) end
+			return
 		end
 		local stdout, stderr, timed_out = {}, {}, false
 		local started = vim.uv.hrtime()
@@ -2629,13 +2634,31 @@ do
 		rice_questao(body)
 	end
 
-	-- Um pedido HTTP: só POST com JSON. Um site qualquer não consegue mandar isso, porque
-	-- o navegador pergunta antes (OPTIONS) e a resposta aqui é não.
+	-- Envio esperando o Firefox. Fica num arquivo porque o dono da porta pode ser outro nvim;
+	-- quem consegue renomear leva, então nunca sai duas vezes. Velho demais, não sai.
+	local pending = vim.fn.stdpath("state") .. "/rice-enviar.json"
+	local PICKUP = 15   -- segundos
+
+	local function take()
+		local stat = vim.uv.fs_stat(pending)
+		if not stat then return end
+		local mine = pending .. "." .. vim.uv.os_getpid()
+		if not vim.uv.fs_rename(pending, mine) then return end
+		local text = table.concat(vim.fn.readfile(mine), "\n")
+		vim.uv.fs_unlink(mine)
+		return os.time() - stat.mtime.sec <= PICKUP and text or nil
+	end
+
+	-- Um pedido HTTP: POST com JSON (questão chegando) ou GET com o cabeçalho cph-submit (a
+	-- extensão de envio pergunta a cada 3 s se há algo). Um site qualquer não consegue mandar
+	-- nenhum dos dois, porque o navegador pergunta antes (OPTIONS) e a resposta aqui é não.
 	local function serve(client)
 		local data, done = "", false
-		local function reply(status)
+		local function reply(status, text)
 			done = true
-			client:write("HTTP/1.1 " .. status .. "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", function()
+			text = text or ""
+			client:write("HTTP/1.1 " .. status .. "\r\nContent-Type: application/json\r\nContent-Length: " .. #text
+				.. "\r\nConnection: close\r\n\r\n" .. text, function()
 				if not client:is_closing() then client:close() end
 			end)
 		end
@@ -2651,6 +2674,10 @@ do
 			local head, stop = data:match("^(.-\r\n)\r\n()")
 			if not head then return end
 			local low = head:lower()
+			if low:match("^get /getsubmit ") and low:match("\r\ncph%-submit:%s*true\r\n") then
+				done = true
+				return vim.schedule(function() reply("200 OK", take() or '{"empty":true}') end)
+			end
 			if not low:match("^post ") or not low:match("\r\ncontent%-type:%s*application/json") then
 				return reply("403 Forbidden")
 			end
@@ -2695,15 +2722,189 @@ do
 		end,
 	})
 
-	vim.api.nvim_create_user_command("Questao", function()
+	-- O link da questão, no comentário do topo do arquivo; devolve também o arquivo e o buffer.
+	local function question()
 		local file = code_file()
-		local buf = file and vim.fn.bufnr(file) or 0
-		for _, line in ipairs(vim.api.nvim_buf_get_lines(math.max(buf, 0), 0, 5, false)) do
-			local url = line:match("^// (https?://%S+)$")
-			if url then return vim.ui.open(url) end
+		local buf = file and vim.fn.bufnr(file) or -1
+		if buf < 0 then return end
+		for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, 5, false)) do
+			local url = line:match("^[/#]+ (https?://%S+)$")
+			if url then return url, file, buf end
 		end
-		vim.notify("Questao: este arquivo não veio de uma questão. No Firefox, abra a questão e clique no + do Competitive Companion")
+	end
+
+	local NO_QUESTION = "este arquivo não veio de uma questão. No Firefox, abra a questão e clique no + do Competitive Companion"
+
+	vim.api.nvim_create_user_command("Questao", function()
+		local url = question()
+		if url then return vim.ui.open(url) end
+		vim.notify("Questao: " .. NO_QUESTION)
 	end, { desc = "Abre a questão deste arquivo no navegador" })
+
+	-- ---- :Enviar (Codeforces) ------------------------------------------------------
+	-- O Codeforces não aceita envio de programas. Quem envia é o Firefox já logado, pela
+	-- extensão cph-submit; o resultado vem da API pública, pelo nome de usuário.
+	-- Os números são os do seletor de linguagem do site (os mesmos do CPH do VSCode).
+	local LANGS = { cpp = 89, cc = 89, cxx = 89, c = 43, py = 70 }   -- G++20, C11, PyPy 3.10
+	local API = vim.env.LW_CODEFORCES_API or "https://codeforces.com/api"
+	local handle_file = vim.fn.stdpath("state") .. "/rice-codeforces"
+	local sending = false
+
+	local function say(text, group)
+		vim.schedule(function()
+			if not (run.win and vim.api.nvim_win_is_valid(run.win)) then panel() end
+			write({ text }, group)
+		end)
+	end
+
+	-- Página de envio da questão e como a API a identifica (contestId, index).
+	local function submit_page(url)
+		local base, id, index = url:match("^(https?://codeforces%.com/problemset)/problem/(%d+)/(%w+)")
+		if base then return base .. "/submit/" .. id .. "/" .. index, tonumber(id), index end
+		base, id, index = url:match("^(https?://codeforces%.com/.-(%d+))/problem/(%w+)")
+		if base then return base .. "/submit", tonumber(id), index end
+	end
+
+	-- As últimas submissões do usuário: done(lista) ou done(nil, motivo).
+	local function submissions(handle, done)
+		local ok = pcall(vim.system, { "curl", "-s", "-m", "15", API .. "/user.status?handle=" .. handle .. "&from=1&count=20" },
+			{ text = true }, vim.schedule_wrap(function(p)
+				local good, d = pcall(vim.json.decode, p.stdout or "", { luanil = { object = true, array = true } })
+				if not good or type(d) ~= "table" then return done(nil, "sem resposta") end
+				if d.status ~= "OK" or type(d.result) ~= "table" then return done(nil, tostring(d.comment)) end
+				done(d.result)
+			end))
+		if not ok then done(nil, "falta o curl") end
+	end
+
+	local VERDICT = { OK = "Accepted", WRONG_ANSWER = "Wrong answer", TIME_LIMIT_EXCEEDED = "Time limit exceeded",
+		MEMORY_LIMIT_EXCEEDED = "Memory limit exceeded", RUNTIME_ERROR = "Runtime error", COMPILATION_ERROR = "Compilation error",
+		IDLENESS_LIMIT_EXCEEDED = "Idleness limit exceeded", CHALLENGED = "Hacked" }
+
+	-- Pergunta à API até sair o veredito da submissão nova (id maior que `last`, ou criada
+	-- depois de `since` quando não deu para saber a última).
+	local function follow(handle, id, index, last, since)
+		local started, seen = vim.uv.now(), false
+		local function again()
+			submissions(handle, function(list)
+				local s
+				for _, item in ipairs(list or {}) do
+					local p = item.problem or {}
+					if p.contestId == id and p.index == index
+						and (last and item.id > last or not last and (item.creationTimeSeconds or 0) >= since - 60) then
+						s = item
+						break
+					end
+				end
+				if s and s.verdict and s.verdict ~= "TESTING" then
+					local text = VERDICT[s.verdict] or s.verdict
+					if s.verdict ~= "OK" and s.verdict ~= "COMPILATION_ERROR" then text = text .. " no teste " .. ((s.passedTestCount or 0) + 1) end
+					text = ("[ %s ] %s  (%d ms, %.1f MB)"):format(s.verdict == "OK" and "OK" or "FAIL", text,
+						s.timeConsumedMillis or 0, (s.memoryConsumedBytes or 0) / 1048576)
+					say(text, s.verdict == "OK" and "DiagnosticOk" or "DiagnosticError")
+					return vim.notify(("%d%s: %s"):format(id, index, text))
+				end
+				if s and not seen then seen = true; say("< o Codeforces recebeu; julgando…", "Comment") end
+				local secs = (vim.uv.now() - started) / 1000
+				if not seen and secs > 60 then
+					return say("[ !! ] o envio não apareceu no Codeforces: veja a aba do Firefox (login, captcha ou código repetido)", "WarningMsg")
+				end
+				if secs > 600 then return say("[ !! ] ainda sem resultado; veja no site", "WarningMsg") end
+				vim.defer_fn(again, 3000)
+			end)
+		end
+		vim.defer_fn(again, 2000)
+	end
+
+	-- Deixa o código para o Firefox buscar e espera; ninguém buscou, desiste (não sai depois).
+	local function hand_over(url, buf, lang, picked)
+		local source = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") .. "\n"
+		local title = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1]:gsub("^[/#]+ ", "")
+		put(pending, { vim.json.encode({ empty = false, problemName = title, url = url, sourceCode = source, languageId = lang }) })
+		say("< esperando o Firefox…", "Comment")
+		local started = vim.uv.now()
+		local function check()
+			if not vim.uv.fs_stat(pending) then
+				sending = false
+				say("< o Firefox pegou o código e está enviando", "Comment")
+				return picked()
+			end
+			if vim.uv.now() - started > (PICKUP - 3) * 1000 and vim.uv.fs_unlink(pending) then
+				sending = false
+				return say("[ !! ] nada foi enviado: o Firefox não respondeu. Ele está aberto, com a extensão cph-submit? "
+					.. ":Enviar! copia o código e abre a página de envio", "WarningMsg")
+			end
+			vim.defer_fn(check, 300)
+		end
+		check()
+	end
+
+	-- O usuário do Codeforces: pergunta uma vez e guarda. done(nil) se a pessoa não quis dizer.
+	local function with_handle(done)
+		local saved = vim.fn.filereadable(handle_file) == 1 and vim.fn.readfile(handle_file)[1] or ""
+		if saved ~= "" then return done(saved) end
+		vim.ui.input({ prompt = "Seu usuário do Codeforces (para mostrar o resultado; vazio pula): " }, function(name)
+			name = vim.trim(name or "")
+			if not name:match("^[%w_.-]+$") then return done(nil) end
+			put(handle_file, { name })
+			done(name)
+		end)
+	end
+
+	local function submit(url, buf, lang, manual)
+		local page, id, index = submit_page(url)
+		sending = true
+		local function go_on(handle, last)
+			local since = os.time()
+			local function watch() if handle then follow(handle, id, index, last, since) end end
+			if manual then
+				sending = false
+				vim.fn.setreg("+", table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") .. "\n")
+				vim.ui.open(page)
+				say("< código copiado: cole na página (Ctrl+V), confira a linguagem e envie", "Comment")
+				return watch()
+			end
+			local ok, err = pcall(hand_over, url, buf, lang, watch)
+			if not ok then sending = false; vim.notify("Enviar: " .. tostring(err), vim.log.levels.ERROR) end
+		end
+		with_handle(function(handle)
+			if not handle then return go_on(nil) end
+			submissions(handle, function(list, why)
+				if why and why:match("not found") then
+					sending = false
+					vim.uv.fs_unlink(handle_file)
+					return vim.notify("Enviar: nada foi enviado; o usuário " .. handle .. " não existe no Codeforces. Rode :Enviar de novo", vim.log.levels.WARN)
+				end
+				-- Sem resposta da API o envio segue; o resultado se acha pela hora.
+				go_on(handle, list and (list[1] and list[1].id or 0) or nil)
+			end)
+		end)
+	end
+
+	vim.api.nvim_create_user_command("Enviar", function(o)
+		local url, file, buf = question()
+		if not url then return vim.notify("Enviar: " .. NO_QUESTION, vim.log.levels.WARN) end
+		if not submit_page(url) then return vim.notify("Enviar: só funciona com o Codeforces; :Questao abre a página desta", vim.log.levels.WARN) end
+		local lang = LANGS[vim.fn.fnamemodify(file, ":e")]
+		if not lang then return vim.notify("Enviar: só C++, C e Python", vim.log.levels.WARN) end
+		if sending then return vim.notify("Enviar: já há um envio em andamento", vim.log.levels.WARN) end
+		local function ask(why)
+			if vim.fn.confirm(why .. " Enviar mesmo assim?", "&Não\n&Sim", 1) == 2 then return submit(url, buf, lang, o.bang) end
+			say("< nada foi enviado", "Comment")
+		end
+		if #split_cases(box_lines(expected_path(file))) == 0 then return ask("Não há exemplos para conferir.") end
+		-- Confere os exemplos antes; se não compilar, a execução para aí e nada sai.
+		vim.api.nvim_win_call(vim.fn.bufwinid(buf) > 0 and vim.fn.bufwinid(buf) or 0, function() vim.cmd("silent! update") end)
+		local gen = run.gen
+		run_file()
+		if run.gen == gen then return end
+		run.after = { gen = run.gen, done = function(good, passed, total)
+			vim.schedule(function()
+				if good then return submit(url, buf, lang, o.bang) end
+				ask(("Só %d de %d exemplos certos."):format(passed, total))
+			end)
+		end }
+	end, { bang = true, desc = "Confere os exemplos e envia para o Codeforces (:Enviar! copia e abre a página)" })
 end
 
 -- -----------------------------------------------------------------------------

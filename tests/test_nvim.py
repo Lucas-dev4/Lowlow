@@ -3,6 +3,7 @@
 # falsos locais (url.insteadOf), com o mínimo que o init.lua usa de cada plugin.
 import hashlib
 import http.client
+import http.server
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import threading
 import time
 import unittest
 
@@ -467,6 +469,124 @@ class FirstOpen(unittest.TestCase):
         out = self.panel(file, '<C-R>', 'casos certos')
         self.assertIn('[ OK ] 2/2 casos certos', out)
         self.assertIn('limite de 1.5 s', out)
+
+    # ---- :Enviar -------------------------------------------------------------------------
+
+    SOLUTION = ('// A. Watermelon\n// https://codeforces.com/contest/4/problem/A\n#include <iostream>\n'
+                'int main() { int n; std::cin >> n; std::cout << (n > 2 && n % 2 == 0 ? "YES" : "NO"); }\n')
+
+    def codeforces(self, answers):
+        """API falsa: cada pedido leva a próxima resposta (a última repete)."""
+        test = self
+        test.asked = []
+        class Api(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                test.asked.append(self.path)
+                body = json.dumps(answers.pop(0) if len(answers) > 1 else answers[0]).encode()
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            def log_message(self, *args):
+                pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Api)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        os.environ['LW_CODEFORCES_API'] = f'http://127.0.0.1:{server.server_port}'
+        self.addCleanup(os.environ.pop, 'LW_CODEFORCES_API')
+
+    def solution(self, text=None, out='YES\n---\nNO\n', handle='fulano'):
+        file = self.write('Vscode/Codeforces/4A.cpp', text or self.SOLUTION)
+        self.boxes(file, '8\n---\n3\n', out)
+        if handle:
+            (self.home/'.local/state/nvim/rice-codeforces').write_text(handle + '\n')
+        return file
+
+    def fetch(self, port, headers=None):
+        """Pergunta por um envio, como a cph-submit; devolve (status, JSON)."""
+        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+        try:
+            conn.request('GET', '/getSubmit', headers={'cph-submit': 'true'} if headers is None else headers)
+            answer = conn.getresponse()
+            return answer.status, json.loads(answer.read() or 'null')
+        finally:
+            conn.close()
+
+    def output(self, sock):
+        """O texto do painel de saída."""
+        return self.remote(sock, "luaeval('(function() for _, b in ipairs(vim.api.nvim_list_bufs()) do "
+                                 'if vim.api.nvim_buf_get_name(b):match("%[saida%]$") then '
+                                 'return table.concat(vim.api.nvim_buf_get_lines(b, 0, -1, false), "\\n") end end '
+                                 "return \"\" end)()')")
+
+    def sent(self, port):
+        return self.until(lambda: (lambda d: d if not d['empty'] else None)(self.fetch(port)[1]), 25)
+
+    @staticmethod
+    def result(number, **changes):
+        return dict({'id': number, 'creationTimeSeconds': 1, 'problem': {'contestId': 4, 'index': 'A'}}, **changes)
+
+    @unittest.skipUnless(shutil.which('g++'), 'precisa do g++')
+    def test_enviar_checks_the_examples_hands_the_code_once_and_shows_the_verdict(self):
+        old = self.result(10, verdict='OK', passedTestCount=9)
+        self.codeforces([{'status': 'OK', 'result': [old]}, {'status': 'OK', 'result': [self.result(11, verdict='TESTING'), old]},
+                         {'status': 'OK', 'result': [self.result(11, verdict='WRONG_ANSWER', passedTestCount=4,
+                                                                 timeConsumedMillis=46, memoryConsumedBytes=1048576), old]}])
+        port, file = self.port(), self.solution()
+        self.start(port)                      # o dono da porta é outro nvim
+        _, sock = self.start(port, file)
+        self.assertEqual(self.fetch(port), (200, {'empty': True}))
+        self.remote(sock, 'execute("Enviar")')
+        got = self.sent(port)
+        self.assertEqual(got, {'empty': False, 'problemName': 'A. Watermelon', 'languageId': 89, 'sourceCode': self.SOLUTION,
+                               'url': 'https://codeforces.com/contest/4/problem/A'})
+        self.assertEqual(self.fetch(port)[1], {'empty': True})
+        out = self.until(lambda: (lambda t: t if 'Wrong' in t else None)(self.output(sock)), 25)
+        self.assertIn('[ OK ] 2/2 casos certos', out)
+        self.assertIn('[ FAIL ] Wrong answer no teste 5  (46 ms, 1.0 MB)', out)
+        self.assertIn('handle=fulano', self.asked[0])
+
+    @unittest.skipUnless(shutil.which('g++'), 'precisa do g++')
+    def test_enviar_sends_nothing_with_a_wrong_example_or_a_compile_error(self):
+        self.codeforces([{'status': 'OK', 'result': []}])
+        port, file = self.port(), self.solution(out='NO\n---\nNO\n')
+        _, sock = self.start(port, file)
+        self.remote(sock, r'luaeval("(function() vim.fn.confirm = function(m) vim.g.pergunta = m return 1 end end)()")')
+        self.remote(sock, 'execute("Enviar")')
+        self.until(lambda: 'nada foi enviado' in self.output(sock), 25)
+        self.assertEqual(self.remote(sock, 'g:pergunta'), 'Só 1 de 2 exemplos certos. Enviar mesmo assim?')
+        self.remote(sock, 'execute("call setline(4, \'int main() { return x; }\')")')
+        self.remote(sock, 'execute("Enviar")')
+        self.until(lambda: 'FAIL' in self.output(sock) and 'casos certos' not in self.output(sock), 25)
+        self.assertEqual(self.fetch(port)[1], {'empty': True})
+        self.assertEqual(self.asked, [])
+
+    def test_only_the_extension_reads_the_code_and_an_old_submission_never_leaves(self):
+        port = self.port()
+        self.start(port)
+        pending = self.home/'.local/state/nvim/rice-enviar.json'
+        pending.write_text('{"empty":false}')
+        self.assertEqual(self.fetch(port, headers={})[0], 403)      # um site não consegue pôr o cabeçalho
+        self.assertTrue(pending.exists())
+        os.utime(pending, (time.time() - 60,) * 2)
+        self.assertEqual(self.fetch(port)[1], {'empty': True})
+        self.assertFalse(pending.exists())
+
+    @unittest.skipUnless(shutil.which('g++'), 'precisa do g++')
+    def test_enviar_gives_up_without_firefox_and_the_manual_way_copies_and_opens(self):
+        self.codeforces([{'status': 'OK', 'result': []}])
+        port, file = self.port(), self.solution()
+        _, sock = self.start(port, file)
+        self.remote(sock, 'execute("Enviar")')
+        self.until(lambda: 'o Firefox não respondeu' in self.output(sock), 30)
+        self.assertEqual(self.fetch(port)[1], {'empty': True})
+        self.remote(sock, r'luaeval("(function() vim.ui.open = function(u) vim.g.aberto = u end; '
+                          r'vim.fn.setreg = function(r, t) vim.g.copiado = r .. t end end)()")')
+        self.remote(sock, 'execute("Enviar!")')
+        self.until(lambda: 'código copiado' in self.output(sock), 25)
+        self.assertEqual(self.remote(sock, 'g:aberto'), 'https://codeforces.com/contest/4/submit')
+        self.assertTrue(self.remote(sock, 'g:copiado').startswith('+// A. Watermelon'))
 
 
 class Files(unittest.TestCase):
