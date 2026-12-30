@@ -2,12 +2,16 @@
 # (vim.pack) têm que carregar na mesma abertura. Sem rede: o git troca o GitHub por repositórios
 # falsos locais (url.insteadOf), com o mínimo que o init.lua usa de cada plugin.
 import hashlib
+import http.client
+import json
 import os
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -336,6 +340,133 @@ class FirstOpen(unittest.TestCase):
                         'return vars() .. "\\n## " .. tostring(pc) end)()', timeout=90)
         self.assertRegex(out, r'int\s+a\s+2\nint\s+b\s+3')
         self.assertTrue(out.endswith('## 6'), out)
+
+    # ---- Questões pelo Competitive Companion ---------------------------------------------
+
+    def start(self, port, *argv):
+        """Um nvim headless que fica aberto, escutando questões; devolve (processo, socket)."""
+        sock = self.home/f'nvim-{len(list(self.home.glob("nvim-*")))}.sock'
+        env = dict(self.env(), LW_QUESTAO_PORTA=str(port))
+        p = subprocess.Popen(['nvim', '--headless', '--listen', str(sock), *map(str, argv)], env=env, cwd=self.home,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(p.wait)
+        self.addCleanup(p.kill)
+        self.until(lambda: sock.exists() and self.remote(sock, 'exists("*nvim_exec2") && v:vim_did_enter') == '1')
+        return p, sock
+
+    def until(self, check, seconds=15):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            value = check()
+            if value:
+                return value
+            time.sleep(.05)
+        self.fail('não aconteceu a tempo')
+
+    def remote(self, sock, expr):
+        return subprocess.run(['nvim', '--server', str(sock), '--remote-expr', expr], capture_output=True, text=True,
+                              env=self.env(), timeout=20).stdout.strip()
+
+    def port(self):
+        with socket.socket() as s:
+            s.bind(('127.0.0.1', 0))
+            return s.getsockname()[1]
+
+    def post(self, port, body, kind='application/json', method='POST'):
+        """Manda como a extensão; devolve o status HTTP."""
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+        try:
+            conn.request(method, '/', data, {'Content-Type': kind})
+            return conn.getresponse().status
+        finally:
+            conn.close()
+
+    def problem(self, **changes):
+        return dict({'name': 'A. Watermelon', 'group': 'Codeforces - Beta Round 4', 'interactive': False,
+                     'url': 'https://codeforces.com/problemset/problem/4/A', 'memoryLimit': 64, 'timeLimit': 1500,
+                     'tests': [{'input': '8\n', 'output': 'YES\n'}, {'input': '3\n', 'output': 'NO\n'}],
+                     'input': {'type': 'stdin'}, 'batch': {'id': 'x', 'size': 1}}, **changes)
+
+    def box(self, file, ext):
+        name = f'{file.name}-{hashlib.sha256(str(file).encode()).hexdigest()[:12]}.{ext}'
+        return (self.home/'.local/state/nvim/rice-run'/name).read_text()
+
+    def shown(self, sock, file):
+        self.until(lambda: self.remote(sock, 'expand("%:p")') == str(file))
+
+    def test_a_problem_from_the_browser_opens_with_examples_and_limit(self):
+        port = self.port()
+        _, sock = self.start(port)
+        self.assertEqual(self.post(port, self.problem()), 200)
+        file = self.home/'Vscode/Codeforces/4A.cpp'
+        self.shown(sock, file)
+        text = file.read_text()
+        self.assertTrue(text.startswith('// A. Watermelon\n// https://codeforces.com/problemset/problem/4/A\n\n#include <bits/stdc++.h>\n'), text)
+        self.assertEqual((self.box(file, 'in'), self.box(file, 'out'), self.box(file, 'limite')),
+                         ('8\n---\n3\n', 'YES\n---\nNO\n', '1.5\n'))
+        # O cursor fica na linha vazia do main, e a coluna da direita abre.
+        self.until(lambda: self.remote(sock, 'line(".")') == '13')
+        self.assertEqual(self.remote(sock, 'winnr("$")'), '3')
+        # De novo: o código e as caixas de quem já mexeu ficam.
+        file.write_text('// meu\n')
+        self.boxes(file, '5\n', 'NO\n')
+        self.post(port, self.problem(url='https://codeforces.com/contest/4/problem/A'))
+        self.post(port, self.problem(name='outra', url='https://cses.fi/problemset/task/1068', group='CSES - Intro'))
+        self.shown(sock, self.home/'Vscode/CSES/outra.cpp')
+        self.assertEqual((file.read_text(), self.box(file, 'in')), ('// meu\n', '5\n'))
+
+    def test_a_whole_contest_creates_all_and_opens_the_first(self):
+        port = self.port()
+        _, sock = self.start(port)
+        for letter in 'ABC':
+            self.post(port, self.problem(url=f'https://codeforces.com/contest/9/problem/{letter}', batch={'id': 'b', 'size': 3}))
+        folder = self.home/'Vscode/Codeforces'
+        self.until(lambda: (folder/'9C.cpp').exists())
+        self.shown(sock, folder/'9A.cpp')
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), ['9A.cpp', '9B.cpp', '9C.cpp'])
+
+    def test_names_never_leave_the_folder_and_bad_requests_are_refused(self):
+        port = self.port()
+        _, sock = self.start(port)
+        self.assertEqual(self.post(port, self.problem(), kind='text/plain'), 403)   # o que um site conseguiria mandar
+        self.assertEqual(self.post(port, b'', method='OPTIONS'), 403)
+        for bad in (b'{quebrado', self.problem(url='file:///etc/passwd'), self.problem(name=7), [1]):
+            self.assertEqual(self.post(port, bad), 200)
+        self.post(port, self.problem(name='../../fora\\\n#include "x"', url='https://exemplo.com/a', group='../.. - x'))
+        self.until(lambda: (self.home/'Vscode').exists() and list((self.home/'Vscode').rglob('*.cpp')))
+        made = list((self.home/'Vscode').rglob('*.cpp'))
+        self.assertEqual([p.relative_to(self.home).as_posix() for p in made], ['Vscode/questao/fora_include_x.cpp'])
+        self.assertEqual(made[0].read_text().splitlines()[1], '// https://exemplo.com/a')
+
+    def test_the_last_focused_nvim_gets_it_and_another_takes_over_the_port(self):
+        port = self.port()
+        first, one = self.start(port)
+        _, two = self.start(port)       # abriu por último: é o do foco, mas a porta é do primeiro
+        self.post(port, self.problem())
+        self.shown(two, self.home/'Vscode/Codeforces/4A.cpp')
+        self.assertEqual(self.remote(one, 'expand("%:p")'), '')
+        first.kill()
+        first.wait()
+        def sent():
+            try:
+                return self.post(port, self.problem(url='https://codeforces.com/contest/5/problem/B')) == 200
+            except OSError:
+                return False
+        self.until(sent)
+        self.shown(two, self.home/'Vscode/Codeforces/5B.cpp')
+
+    @unittest.skipUnless(shutil.which('g++'), 'precisa do g++')
+    def test_ctrl_r_checks_the_examples_that_came_from_the_browser(self):
+        port = self.port()
+        _, sock = self.start(port)
+        self.post(port, self.problem())
+        file = self.home/'Vscode/Codeforces/4A.cpp'
+        self.shown(sock, file)
+        file.write_text('#include <iostream>\nint main() { int n; std::cin >> n; std::cout << (n > 2 && n % 2 == 0 ? "YES" : "NO"); }\n')
+        out = self.panel(file, '<C-R>', 'casos certos')
+        self.assertIn('[ OK ] 2/2 casos certos', out)
+        self.assertIn('limite de 1.5 s', out)
 
 
 class Files(unittest.TestCase):

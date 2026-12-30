@@ -2495,6 +2495,217 @@ vim.api.nvim_create_autocmd("BufNewFile", {
 	end,
 })
 
+-- ---- Questões pelo Firefox (Competitive Companion) ------------------------------
+-- O + verde da extensão manda a questão (JSON, por HTTP) para esta porta do próprio
+-- PC. Daqui sai ~/Vscode/<site>/<questão>.cpp com o modelo, os exemplos nas caixas
+-- e o :Limite. Nada do que chega é executado, e o que já existe não é trocado.
+-- Só um nvim fica com a porta; ele repassa a questão ao último que teve o foco.
+do
+	local port = tonumber(vim.env.LW_QUESTAO_PORTA or "") or 27121   -- a variável é dos testes
+	local focus = vim.fn.stdpath("state") .. "/rice-questao"         -- endereço do último nvim com foco
+	local MAX = 4 * 1024 * 1024
+	local server, batch
+
+	local function put(path, lines)
+		vim.fn.mkdir(vim.fs.dirname(path), "p")
+		local tmp = path .. ".tmp"
+		if vim.fn.writefile(lines, tmp) ~= 0 then error("não consegui gravar " .. path) end
+		assert(vim.uv.fs_rename(tmp, path))
+	end
+
+	-- Nome de arquivo ou pasta: letras (com acento), números, _ e -; o resto vira _.
+	local function safe(text)
+		local name = text:gsub("[^%w\128-\255_-]+", "_"):gsub("^_+", ""):gsub("_+$", ""):sub(1, 60)
+		return name ~= "" and name or "questao"
+	end
+
+	-- codeforces.com/problemset/problem/4/A -> 4A; atcoder.jp/.../tasks/abc300_a -> abc300_a.
+	local function short_name(q)
+		if q.url:match("^https?://[%w.]*codeforces%.com/") then
+			local id, letter = q.url:match("/problemset/problem/(%d+)/(%w+)")
+			if not id then id, letter = q.url:match("/(%d+)/problem/(%w+)") end
+			if id then return (q.url:find("/gym/", 1, true) and "gym" or "") .. id .. letter end
+		end
+		return safe(q.url:match("^https?://atcoder%.jp/.*/tasks/([%w_]+)") or q.name)
+	end
+
+	local function blank(path)
+		return not table.concat(box_lines(path)):match("%S")
+	end
+
+	-- Cria o que falta da questão; devolve o arquivo e se ele é novo.
+	local function create(q)
+		local file = vim.fn.expand("~/Vscode") .. "/" .. safe(q.group:match("^(.-) %- ") or q.group)
+			.. "/" .. short_name(q) .. ".cpp"
+		local new = not vim.uv.fs_stat(file)
+		if new then
+			-- Uma \ no fim da linha continuaria o comentário na linha de baixo.
+			local lines = { "// " .. q.name:gsub("[%c\\]", " "), "// " .. q.url, "" }
+			vim.list_extend(lines, (TEMPLATES.cpp(file:gsub("%.cpp$", ""), vim.fn.fnamemodify(file, ":t:r"))))
+			put(file, lines)
+		end
+		if #q.tests > 0 and blank(input_path(file)) and blank(expected_path(file)) then
+			local ins, outs = {}, {}
+			for i, t in ipairs(q.tests) do
+				if i > 1 then table.insert(ins, "---"); table.insert(outs, "---") end
+				vim.list_extend(ins, vim.split(vim.trim(t.input:gsub("\r", "")), "\n"))
+				vim.list_extend(outs, vim.split(vim.trim(t.output:gsub("\r", "")), "\n"))
+			end
+			put(input_path(file), ins)
+			put(expected_path(file), outs)
+		end
+		if q.limit and not vim.uv.fs_stat(limit_path(file)) then
+			put(limit_path(file), { ("%g"):format(q.limit) })
+		end
+		vim.cmd("silent! checktime")   -- caixa vazia que já estava aberta
+		return file, new
+	end
+
+	local function open(file, new)
+		local win = run.code_win
+		if not (win and vim.api.nvim_win_is_valid(win)) then
+			win = nil
+			for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+				if is_code(vim.api.nvim_win_get_buf(w)) then win = w break end
+			end
+		end
+		if win then vim.api.nvim_set_current_win(win) end
+		vim.cmd("edit " .. vim.fn.fnameescape(file))
+		run.code_win = vim.api.nvim_get_current_win()
+		open_all()
+		if new then
+			vim.schedule(function()
+				local row = vim.fn.search([[^\t$]], "nw")
+				if row > 0 then vim.api.nvim_win_set_cursor(0, { row, 1 }) end
+			end)
+		end
+	end
+
+	-- Confere o que chegou: só segue com os campos certos, dos tipos certos.
+	local function parse(body)
+		local ok, d = pcall(vim.json.decode, body, { luanil = { object = true, array = true } })
+		if not ok or type(d) ~= "table" then return end
+		if type(d.name) ~= "string" or type(d.url) ~= "string" or not d.url:match("^https?://[^%s%c\\]+$") then return end
+		local q = { name = d.name, url = d.url, group = type(d.group) == "string" and d.group or "Outros", tests = {} }
+		for _, t in ipairs(type(d.tests) == "table" and d.tests or {}) do
+			if type(t) == "table" and type(t.input) == "string" and type(t.output) == "string" then table.insert(q.tests, t) end
+		end
+		if type(d.timeLimit) == "number" and d.timeLimit > 0 then q.limit = d.timeLimit / 1000 end
+		if type(d.batch) == "table" and type(d.batch.size) == "number" and d.batch.size > 1 then q.batch = d.batch.id end
+		q.interactive = d.interactive == true
+		q.file = type(d.input) == "table" and d.input.type == "file"
+		return q
+	end
+
+	-- Global: o nvim dono da porta chama esta função no nvim que teve o foco por último.
+	function _G.rice_questao(body)
+		local q = parse(body)
+		if not q then return vim.notify("Questão: não entendi o que a extensão mandou", vim.log.levels.WARN) end
+		local ok, err = pcall(function()
+			local file, new = create(q)
+			-- Contest inteiro: abre só a primeira.
+			if not (q.batch and q.batch == batch) then open(file, new) end
+			batch = q.batch
+			local text = ("%s: %d %s, limite de %s"):format(vim.fn.fnamemodify(file, ":t"), #q.tests,
+				#q.tests == 1 and "exemplo" or "exemplos", seconds(time_limit(file)))
+			if not new then text = text .. " (já existia)" end
+			if q.interactive then text = text .. " · interativa: o Ctrl+R não conversa com o juiz" end
+			if q.file then text = text .. " · esta lê de arquivo, não do teclado" end
+			vim.notify(text)
+		end)
+		if not ok then vim.notify("Questão: " .. tostring(err), vim.log.levels.ERROR) end
+	end
+
+	local function deliver(body)
+		local target = vim.fn.filereadable(focus) == 1 and vim.fn.readfile(focus)[1] or ""
+		if target ~= "" and target ~= vim.v.servername then
+			local ok, chan = pcall(vim.fn.sockconnect, "pipe", target, { rpc = true })
+			if ok and chan > 0 then
+				vim.rpcnotify(chan, "nvim_exec_lua", "rice_questao(...)", { body })
+				vim.defer_fn(function() pcall(vim.fn.chanclose, chan) end, 2000)
+				return
+			end
+		end
+		rice_questao(body)
+	end
+
+	-- Um pedido HTTP: só POST com JSON. Um site qualquer não consegue mandar isso, porque
+	-- o navegador pergunta antes (OPTIONS) e a resposta aqui é não.
+	local function serve(client)
+		local data, done = "", false
+		local function reply(status)
+			done = true
+			client:write("HTTP/1.1 " .. status .. "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", function()
+				if not client:is_closing() then client:close() end
+			end)
+		end
+		client:read_start(function(err, chunk)
+			if done then return end
+			if err or not chunk then
+				done = true
+				if not client:is_closing() then client:close() end
+				return
+			end
+			data = data .. chunk
+			if #data > MAX then return reply("413 Payload Too Large") end
+			local head, stop = data:match("^(.-\r\n)\r\n()")
+			if not head then return end
+			local low = head:lower()
+			if not low:match("^post ") or not low:match("\r\ncontent%-type:%s*application/json") then
+				return reply("403 Forbidden")
+			end
+			local size = tonumber(low:match("\r\ncontent%-length:%s*(%d+)"))
+			if not size then return reply("411 Length Required") end
+			if #data - stop + 1 < size then return end
+			local body = data:sub(stop, stop + size - 1)
+			reply("200 OK")
+			vim.schedule(function() deliver(body) end)
+		end)
+	end
+
+	-- Tenta ficar com a porta; se outro nvim está com ela, tenta de novo mais tarde.
+	local function listen()
+		if server then return end
+		local tcp = vim.uv.new_tcp()
+		if tcp:bind("127.0.0.1", port) and tcp:listen(16, function(err)
+			if err then return end
+			local client = vim.uv.new_tcp()
+			tcp:accept(client)
+			serve(client)
+		end) then
+			server = tcp
+		else
+			tcp:close()
+		end
+	end
+
+	local function focused()
+		pcall(put, focus, { vim.v.servername })
+	end
+
+	vim.api.nvim_create_autocmd("VimEnter", {
+		callback = function()
+			-- Sem tela (scripts) ou aberto pelo git para uma mensagem: não recebe questões.
+			if #vim.api.nvim_list_uis() == 0 and not vim.env.LW_QUESTAO_PORTA then return end
+			if vim.bo.filetype:match("^git") then return end
+			focused()
+			vim.api.nvim_create_autocmd("FocusGained", { callback = focused })
+			listen()
+			vim.uv.new_timer():start(3000, 3000, vim.schedule_wrap(listen))
+		end,
+	})
+
+	vim.api.nvim_create_user_command("Questao", function()
+		local file = code_file()
+		local buf = file and vim.fn.bufnr(file) or 0
+		for _, line in ipairs(vim.api.nvim_buf_get_lines(math.max(buf, 0), 0, 5, false)) do
+			local url = line:match("^// (https?://%S+)$")
+			if url then return vim.ui.open(url) end
+		end
+		vim.notify("Questao: este arquivo não veio de uma questão. No Firefox, abra a questão e clique no + do Competitive Companion")
+	end, { desc = "Abre a questão deste arquivo no navegador" })
+end
+
 -- -----------------------------------------------------------------------------
 -- 10c. Dobrar blocos (como no VSCode)
 -- -----------------------------------------------------------------------------

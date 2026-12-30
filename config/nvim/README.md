@@ -105,6 +105,20 @@ Cada caso mostra o tempo e o pico de memória do programa, como num juiz online 
 
 **Exemplo:** quero testar um exercício com dois exemplos e limite de 1 s: abro `a.cpp`, `:Limite 1`, escrevo `3 4`, uma linha `---` e `10 20` na entrada; `Alt+O`, escrevo `7`, `---`, `30`; `Ctrl+R`. A saída mostra `caso 1: OK  (0.00 s, 3.1 MB)` e `caso 2: OK  (…)`.
 
+### QUESTÕES DO CODEFORCES
+
+Um clique no Firefox e a questão abre pronta no Neovim. Precisa da extensão [Competitive Companion](https://addons.mozilla.org/firefox/addon/competitive-companion/), sem configurar nada nela. Com o Neovim aberto, entre na questão e clique no `+` verde da extensão:
+
+- cria e abre `~/Vscode/Codeforces/4A.cpp` com o modelo, o nome e o link da questão no topo;
+- põe os exemplos nas caixas de entrada e de saída esperada, separados por `---`;
+- ajusta o `:Limite` para o da questão.
+
+Aí é escrever e apertar `Ctrl+R`. `:Questao` abre a página da questão no navegador. Outros sites que a extensão lê (AtCoder, CSES…) vão cada um para a sua pasta em `~/Vscode`.
+
+Clicar de novo numa questão que já existe só abre o arquivo: o código e as caixas já preenchidas não mudam. Na página de um contest, a extensão manda todas as questões; ele cria todas e abre a primeira. Com vários Neovim abertos, a questão vai para o último que você usou. O Neovim só escuta o próprio PC (porta 27121) e não executa nada do que chega.
+
+**Exemplo:** abro a 4A no Firefox, clico no `+`, leio `caso 1: OK` depois de escrever a solução e apertar `Ctrl+R`, e envio pelo site.
+
 ### PLACA
 
 Arquivos C, C++ e `.ino` numa pasta com `platformio.ini` (ESP32, Arduino) entram neste modo sozinhos: a barra de baixo mostra `PLACA` e a porta USB. O `Ctrl+R` compila, grava na placa e deixa o serial aberto na saída; `Ctrl+R` de novo grava outra vez, e `q` na saída fecha o serial. Sem placa ligada, ele só compila e avisa. No menu do `Espaço`, `b` só compila e `m` só abre o serial. O serial aqui é só leitura.
@@ -180,6 +194,7 @@ Dentro do Neovim:
 - `:RiceTheme` recarrega as cores do wallpaper.
 - `:Alterna`, `:Prototipos`, `:Asm [nível]`, e `:Memoria`: veja FERRAMENTAS DE C.
 - `:Limite [segundos]` mostra ou muda o limite de tempo de cada caso do arquivo: veja ENTRADA e SAÍDA.
+- `:Questao` abre no navegador a questão do arquivo: veja QUESTÕES DO CODEFORCES.
 - `:LwUpdate` procura atualizações dos plugins e mostra o que muda; `:w` confirma, `:q` desiste. O nome antigo, `:RiceUpdate`, ainda funciona e avisa do novo.
 
 ## Dependências
@@ -241,6 +256,14 @@ nvim --headless -c 'lua vim.pack.update(nil, { target = "lockfile", force = true
 **O completar e os erros enquanto digita não aparecem.** Falta o clangd (`sudo pacman -S clang`), ou o arquivo é de um projeto de placa sem `compile_commands.json` (veja COMPLETAR E ERROS ENQUANTO DIGITA). Para ver se ele ligou: `:checkhealth vim.lsp`.
 
 **O clangd acusa erro que o `Ctrl+R` não acusa.** Ele só conhece os padrões (C23 e C++20) e os arquivos da pasta. Para opções próprias, ponha um `compile_flags.txt` na pasta do projeto, com uma opção por linha (ex.: `-std=c17`).
+
+**Cliquei no `+` e nada abriu.** O Neovim precisa estar aberto antes do clique. Veja se ele está com a porta (tem que aparecer `nvim`; se for outro programa, como o VSCode com o CPH, feche-o):
+
+```sh
+ss -ltnp | grep 27121
+```
+
+**O código passa no site e estoura o limite aqui.** O `Ctrl+R` em C++ usa o sanitizer, que é mais lento que o juiz. `:Limite 5` dá mais folga.
 
 **Os casos não mostram a memória.** O medidor usa o `python3`; sem ele, só o tempo aparece. Programas que acabam em menos de 1 ms também ficam sem a memória.
 
