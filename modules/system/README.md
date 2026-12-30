@@ -140,6 +140,16 @@ lw wallpaper list --json
 lw wallpaper apply ~/Imagens/Wallpapers/noite.png
 ```
 
+Wallpaper do mês: no primeiro login de cada mês, um wallpaper sorteado da pasta (só imagens, sem repetir até passar por todas). O `scripts/session.py` espera o chaveiro do sistema abrir, por até 10 min, e roda este comando; sem o chaveiro aberto, ou se a troca falhar, o próximo login tenta de novo. Uma troca à mão vale até virar o mês. Na mão, o comando só troca se a troca do mês ainda não aconteceu (`reason` diz `already-done` ou `disabled`).
+
+```sh
+lw wallpaper monthly --json
+```
+
+```json
+{"ok": true, "action": "wallpaper", "data": {"changed": false, "reason": "already-done", "month": "2026-12"}, "warnings": []}
+```
+
 Prévia: o que aplicar a imagem faria com as cores, sem aplicar nada. Devolve as 7 amostras da paleta (as mesmas que o LW e o Noctalia recebem), as 7 cores do terminal, as cores de cada módulo da Waybar, o destaque de agora e o novo e se é a paleta que já está na tela (`same`). O Matugen roda uma vez por imagem e esquema; depois vem de `~/.cache/rice-minimal/preview/`. Também deixa o desenho da transição pronto. Num vídeo, começa a cópia 1080p em segundo plano, sem duplicar uma que já roda; `copy` diz `started`, `running`, `ready` ou `not-needed` (é `null` numa imagem). Se ele falhar, a prévia sai igual, com um aviso.
 
 ```sh
@@ -490,6 +500,7 @@ notifications = "noctalia"  # o padrão; "lw" põe o gui/notifications.qml no lu
 notifications_quiet = ["discord", "steam"]  # o padrão: apps que vão só pro histórico (modo LW)
 wallpapers = "xdg:PICTURES/Wallpapers"  # o padrão: Wallpapers dentro da pasta de imagens (xdg-user-dir PICTURES)
 video_auto_pause = "full"  # o padrão: o vídeo pausa com janela em tela cheia; "max" também com maximizada; "off" nunca
+monthly_wallpaper = true  # o padrão: um wallpaper sorteado no primeiro login do mês; false desliga
 ```
 
 O `video_auto_pause` vale no próximo apply de vídeo. Uma janela lado a lado do Hyprland não conta como maximizada.
@@ -497,7 +508,7 @@ O `video_auto_pause` vale no próximo apply de vídeo. Uma janela lado a lado do
 O `wallpapers` só vale quando o Waypaper ainda não tem pasta (`~/.config/waypaper/config.ini` sem `folder`): o `install.py` grava essa pasta nele e a cria se faltar. Depois, quem manda é o Waypaper.
 
 - Notificações (modo LW): histórico em `~/.local/share/lw/notifications.jsonl`, não perturbe em `~/.local/share/lw/notifications-dnd`
-- Estado: `~/.local/state/rice-minimal/theme/` (paletas, `actions.jsonl` do LOG, esquema escolhido) e `~/.local/state/rice-minimal/gui/` (favoritos e descrições de atalhos)
+- Estado: `~/.local/state/rice-minimal/theme/` (paletas, `actions.jsonl` do LOG, esquema escolhido, `monthly.json` do wallpaper do mês) e `~/.local/state/rice-minimal/gui/` (favoritos e descrições de atalhos)
 - Miniaturas: `~/.cache/rice-minimal/thumbs` (pode apagar à vontade)
 - Quadro estável dos vídeos para o bloqueio, o greeter e o Noctalia: `~/.local/state/rice-minimal/theme/stills/` (um PNG por vídeo e quadro escolhido; um apagado é refeito no próximo apply)
 - Vídeo: `~/.cache/rice-minimal/video/` (quadros, cópias 1080p com a trava `.lock` de cada uma e o `probe`; pode apagar, é refeito) e, enquanto toca, `$XDG_RUNTIME_DIR/rice-video.json` e `rice-video.sock` (`rice-video-next.json` enquanto o desenho roda)
