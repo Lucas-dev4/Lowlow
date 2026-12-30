@@ -1,6 +1,8 @@
 // GameSheet.qml — a ficha do jogo (abre por cima da lista): status, progresso, horas, notas,
 // e como o jogo roda (proton-ge, gamescope/fsr, mangohud, gamemode). Cada mudança vira Games.set().
 import QtQuick
+import Quickshell
+import Quickshell.Io
 import qs
 import qs.components
 import qs.arcade
@@ -38,16 +40,43 @@ Item {
     function nudgeProgress(step) { Games.set(gameId, ["progress=" + Math.max(0, Math.min(100, (game.progress || 0) + step))]); }
     // Passa para o próximo status.
     function cycleStatus() { setStatus(Games.statuses[(Games.statuses.indexOf(game.status) + 1) % Games.statuses.length]); }
-    // Teclas da ficha (Enter joga, s status, f favorito, b saves, setas progresso, Esc fecha).
+    // EDITAR: o nome e a capa, quando a procura errou.
+    property bool editing: false
+    onGameIdChanged: editing = false
+    // Abre ou fecha a edição; ao abrir, o cursor já está no nome.
+    function toggleEdit() {
+        editing = !editing;
+        if (editing) { titleInput.text = game.title; titleInput.forceActiveFocus(); titleInput.selectAll(); }
+        else if (keyTarget) keyTarget.forceActiveFocus();
+    }
+    // O nome como se fosse digitado, e grava (testes).
+    function typeTitle(text) { if (!editing) toggleEdit(); titleInput.text = text; saveTitle(); }
+    // Grava o nome digitado; um nome novo busca capa e dados no IGDB de novo.
+    function saveTitle() {
+        const title = titleInput.text.trim();
+        if (!title) return;
+        if (title !== game.title) Games.edit(gameId, ["--title=" + title], "nome: " + title);
+        toggleEdit();
+    }
+    Process {
+        id: pickCover
+        property string forId: ""            // a ficha pode mudar com o seletor aberto
+        command: ["zenity", "--file-selection", "--title=LW — a capa do jogo", "--filename=" + Quickshell.env("HOME") + "/",
+                  "--file-filter=Imagens | *.jpg *.jpeg *.png *.webp *.JPG *.JPEG *.PNG"]
+        stdout: StdioCollector { onStreamFinished: { const path = text.trim(); if (path) Games.edit(pickCover.forId, ["--cover=" + path], "capa trocada"); } }
+    }
+    // Teclas da ficha (Enter joga, s status, f favorito, d a dois, e editar, b saves, setas progresso, Esc fecha).
     function handleKey(event) {
         if (!shown) return false;
-        if (notes.activeFocus || est.inputFocus) return false;
+        if (notes.activeFocus || est.inputFocus || titleInput.activeFocus) return false;
         const t = event.text;
-        if (event.key === Qt.Key_Escape) { close(); return true; }
+        if (event.key === Qt.Key_Escape) { if (editing) toggleEdit(); else close(); return true; }
+        if (t === "e") { toggleEdit(); return true; }
         if (event.key === Qt.Key_Left) { nudgeProgress(-5); return true; }
         if (event.key === Qt.Key_Right) { nudgeProgress(5); return true; }
         if (t === "s") { cycleStatus(); return true; }
         if (t === "f") { Games.toggleFav(gameId); return true; }
+        if (t === "d") { Games.toggleDuo(gameId); return true; }
         if (t === "b" && hasSaves) { saves(gameId); return true; }
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) { launch(gameId); return true; }
         return true;   // the sheet is modal: nothing reaches the grid behind it
@@ -110,7 +139,12 @@ Item {
                 Column {
                     width: parent.width - cover.width - 16
                     spacing: 3
-                    RiceText { width: parent.width; elide: Text.ElideRight; text: body.g.title || ""; font.pixelSize: 18; font.weight: Font.ExtraBold }
+                    Item {
+                        width: parent.width
+                        height: titleText.implicitHeight
+                        RiceText { id: titleText; width: parent.width - editButton.width - 10; elide: Text.ElideRight; text: body.g.title || ""; font.pixelSize: 18; font.weight: Font.ExtraBold }
+                        AccentButton { id: editButton; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; ghost: true; label: root.editing ? "FECHAR" : "EDITAR (e)"; onClicked: root.toggleEdit() }
+                    }
                     RiceText {
                         textFormat: Text.StyledText
                         text: (body.g.system_name || body.g.source || "") + (body.g.missing ? " · <font color='" + Theme.red + "'>sumiu da fonte</font>" : "")
@@ -216,6 +250,45 @@ Item {
                 }
             }
 
+            // EDITAR: nome (Enter grava) e capa, do PC ou do IGDB.
+            Column {
+                visible: root.editing
+                width: parent.width
+                spacing: 8
+                Row {
+                    width: parent.width
+                    spacing: 10
+                    Rectangle {
+                        width: parent.width - saveTitleButton.width - 10
+                        height: saveTitleButton.height
+                        color: Theme.base
+                        border.width: 1
+                        border.color: titleInput.activeFocus ? Theme.accent : Theme.line2
+                        TextInput {
+                            id: titleInput
+                            anchors.fill: parent
+                            anchors.leftMargin: 8
+                            anchors.rightMargin: 8
+                            verticalAlignment: TextInput.AlignVCenter
+                            clip: true
+                            color: Theme.fg
+                            selectionColor: Theme.accent
+                            font.family: Theme.font
+                            font.pixelSize: Theme.fontSize
+                            Keys.onReturnPressed: root.saveTitle()
+                            Keys.onEnterPressed: root.saveTitle()
+                            Keys.onEscapePressed: root.toggleEdit()
+                        }
+                    }
+                    AccentButton { id: saveTitleButton; label: "SALVAR NOME ⏎"; enabledState: !Games.editing; onClicked: root.saveTitle() }
+                }
+                Row {
+                    spacing: 10
+                    AccentButton { ghost: true; label: "CAPA: IMAGEM DO PC"; enabledState: !Games.editing && !pickCover.running; onClicked: { pickCover.forId = root.gameId; pickCover.running = true; } }
+                    AccentButton { ghost: true; label: Games.editing ? "BUSCANDO…" : "CAPA: DO IGDB"; enabledState: !Games.editing; onClicked: Games.edit(root.gameId, ["--find-cover"], "capa do IGDB") }
+                }
+            }
+
             // Status
             Row {
                 spacing: 6
@@ -240,7 +313,12 @@ Item {
                     on: !!body.g.fav
                     onClicked: Games.toggleFav(root.gameId)
                 }
-                RiceText { anchors.verticalCenter: parent.verticalCenter; leftPadding: 8; text: "s troca · f ★"; color: Theme.faint; font.pixelSize: 10 }
+                Chip {
+                    label: "2P"
+                    on: !!body.g.duo
+                    onClicked: Games.toggleDuo(root.gameId)
+                }
+                RiceText { anchors.verticalCenter: parent.verticalCenter; leftPadding: 8; text: "s · f · d"; color: Theme.faint; font.pixelSize: 10 }
             }
 
             // How it runs: Proton (umu), gamescope (+FSR), gamemoderun, mangohud.

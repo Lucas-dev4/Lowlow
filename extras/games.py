@@ -9,6 +9,9 @@
                                 gamemode, mangohud, proton, gamescope, fsr, complete (100%), title,
                                 prefix (the Wine/Proton prefix; the launch command follows);
                                 becoming done/complete stamps done_at/complete_at
+  games.py edit ID [--title T] [--cover FILE | --find-cover]
+                                the name and the cover: a new name asks IGDB again; --cover copies
+                                your image, --find-cover takes IGDB's in place of the current one
   games.py remove ID            drop a game (meant for ones marked missing)
   games.py running              ids whose processes are alive now (see running())
   games.py launch ID            start the game and its watcher; Windows games run with Wine or,
@@ -68,7 +71,7 @@ STATUSES = ('want', 'playing', 'done', 'dropped')
 EDITABLE = {'status': str, 'progress': int, 'est_hours': float, 'notes': str, 'fav': bool, 'igdb_id': int,
             'order': int, 'gamemode': bool, 'mangohud': bool, 'title': str,
             'proton': bool, 'gamescope': bool, 'fsr': bool, 'complete': bool, 'prefix': str,
-            'steam_appid': int}
+            'steam_appid': int, 'duo': bool}
 # Steam "games" that are tools.
 STEAM_TOOLS = re.compile(r'^(Proton|Steam Linux Runtime|Steamworks Common|SteamVR)', re.I)
 ROM_EXT = {
@@ -684,7 +687,7 @@ def merge(data, fresh):
         if entry['id'] in by_id:
             game = by_id[entry['id']]
             for key in REFRESH:
-                if key in entry and entry[key] is not None and not (key == 'title' and game.get('title_edited')):
+                if key in entry and entry[key] is not None and not game.get(key + '_edited'):
                     game[key] = entry[key]
             game['missing'] = False
         elif entry.get('exe') and same_exe(entry['exe']) in known_exes:
@@ -773,6 +776,8 @@ def set_fields(gid, pairs):
             game[key] = value
             if key == 'title':
                 game['title_edited'] = True
+            if key == 'duo':
+                game['duo_edited'] = True       # o IGDB não desfaz o que a pessoa marcou
             if key == 'prefix':
                 value = str(Path(value).expanduser())
                 game['prefix'] = value
@@ -780,6 +785,73 @@ def set_fields(gid, pairs):
                 game['launch'] = re.sub(r'WINEPREFIX=(\'[^\']*\'|\S+)', lambda m: 'WINEPREFIX=' + shlex.quote(value), game['launch'])
         save(data)
     return {'game': game}
+
+
+def image_kind(head):
+    """Extensão pela assinatura do arquivo (o nome pode mentir), ou None se a janela não abre."""
+    if head.startswith(b'\xff\xd8\xff'):
+        return '.jpg'
+    if head.startswith(b'\x89PNG\r\n\x1a\n'):
+        return '.png'
+    return '.webp' if head[:4] == b'RIFF' and head[8:12] == b'WEBP' else None
+
+
+def cover_path(gid, ext='.jpg'):
+    """Onde gravar a capa de um jogo. Havendo uma, o nome é outro: a janela guarda a imagem pelo caminho."""
+    folder = data_dir()/'covers'
+    folder.mkdir(parents=True, exist_ok=True)
+    name = re.sub(r'[^A-Za-z0-9_-]', '_', gid)
+    path = folder/(name + ext)
+    return folder/f'{name}-{time.time_ns()}{ext}' if path.exists() else path
+
+
+def edit(gid, title=None, cover=None, find_cover=False):
+    """Corrige o nome e a capa. Nome novo consulta o IGDB de novo (sem par ou sem rede, fica o que havia);
+    a capa que a pessoa escolheu só sai com outra escolha. Devolve (dados, avisos)."""
+    game = next((g for g in load()['games'] if g['id'] == gid), None)
+    if not game:
+        raise ValueError('jogo não encontrado: ' + gid)
+    if title is None and not cover and not find_cover:
+        raise ValueError('nada para mudar: diga o nome ou a capa')
+    if title is not None:
+        title = re.sub(r'\s+', ' ', title).strip()
+        if not title:
+            raise ValueError('o nome não pode ficar vazio')
+    fields = {}
+    if cover:
+        source = Path(cover).expanduser()
+        if not source.is_file():
+            raise ValueError('imagem não encontrada: ' + str(source))
+        content = source.read_bytes()
+        ext = image_kind(content[:12])
+        if not ext:
+            raise ValueError('a capa precisa ser JPG, PNG ou WebP: ' + source.name)
+        path = cover_path(gid, ext)
+        path.write_bytes(content)
+        fields = {'cover': str(path), 'cover_edited': True}
+    renamed = title is not None and title != game['title']
+    if renamed:
+        fields.update(title=title, title_edited=True)
+    def write(d):
+        """Aplica os campos ao jogo, dentro da trava."""
+        found = next((g for g in d['games'] if g['id'] == gid), None)
+        if not found:
+            raise ValueError('jogo não encontrado: ' + gid)
+        found.update(fields)
+        return found
+    game = update(write)
+    warnings = []
+    if renamed or find_cover:
+        try:
+            result = meta([gid], replace='cover' if find_cover else 'data')
+            if not result['matched']:
+                warnings.append('o IGDB não achou um jogo com este nome')
+            elif find_cover and gid not in result['covers']:
+                warnings.append('o IGDB não tem capa para este jogo, ou ela não baixou')
+        except (ValueError, OSError) as exc:
+            warnings.append(f'IGDB não consultado: {exc}')
+        game = next((g for g in load()['games'] if g['id'] == gid), game)
+    return {'game': game}, warnings
 
 
 def arrange(status, ids):
@@ -1270,6 +1342,36 @@ def clean_name(text):
     return re.sub(r'\s+', ' ', text).strip() or 'Jogo'
 
 
+def loose_name(stem):
+    """Nome de um instalador solto: 'setup_jogo_bom_1.0.2.1a_(85691)' → 'jogo bom' → 'Jogo Bom'."""
+    text = re.sub(r'^(setup|install)[\W_]+', '', stem, flags=re.I)
+    text = clean_name(re.sub(r'(?<![^\W_])v?\d+(\.\d+)+[a-z]*(?![^\W_])', ' ', text, flags=re.I))
+    return text.title() if text.islower() else text
+
+
+# Pastas que só guardam o instalador ("Game Files", "Disc 1"): o nome do jogo está na de cima.
+GENERIC_DIR = re.compile(r'^(game ?files?|files?|game|setup|install(er|ador)?|instalador|(disc|disk|cd|dvd) ?\d*|win(dows|32|64)?|pc|x64|x86)$', re.I)
+
+
+def folder_name(folder, stop=()):
+    """Nome do jogo pela pasta do instalador: '…/Jogo_Bom_Win_Setup_EN/Game Files' → 'Jogo Bom'.
+    Não sobe até as pastas de `stop` (as de download, que guardam vários jogos)."""
+    folder = Path(folder)
+    at = folder
+    while GENERIC_DIR.match(clean_name(at.name)) and at.parent != at:
+        at = at.parent
+        if at in stop or at == home():
+            at = folder
+            break
+    name = clean_name(at.name)
+    return re.sub(r'(\s+(win(dows|32|64)?|pc))?\s+(setup|installer)(\s+[a-z]{2})?$', '', name, flags=re.I) or name
+
+
+def shared_dirs():
+    """Pastas que guardam vários jogos: as de download e as de jogos prontos."""
+    return set(download_dirs()) | {Path(d).expanduser() for d in config().get('ready_dirs', [])}
+
+
 def slug(text):
     """Nome → nome de pasta (minúsculas e hífens): "Dark Souls" → "dark-souls"."""
     return re.sub(r'[^a-z0-9]+', '-', text.lower()).strip('-') or 'jogo'
@@ -1277,13 +1379,16 @@ def slug(text):
 
 def installers():
     """Installers under the download folders (three levels deep), one per folder:
-    setup.exe first, then the shortest name. Each carries LW's record, if any."""
+    setup.exe first, then the shortest name. Each carries LW's record, if any.
+    Linked folders count (downloads moved to another disk), and an installer loose in a
+    download or ready folder is its own game, named after the file."""
     found = {}
+    shared = shared_dirs()
     for root in download_dirs():
         if not root.is_dir():
             continue
         base = len(root.parts)
-        for dirpath, dirs, files in os.walk(root):
+        for dirpath, dirs, files in os.walk(root, followlinks=True):
             if len(Path(dirpath).parts) - base >= 3:
                 dirs[:] = []
             dirs[:] = [d for d in dirs if not d.startswith('.')]
@@ -1292,10 +1397,11 @@ def installers():
                 if ext.lower() not in ('.exe', '.msi') or not SETUP_NAME.search(stem) or NOT_SETUP.search(stem):
                     continue
                 folder = Path(dirpath)
-                key = str(folder) if folder != root else os.path.join(dirpath, f)
+                loose = folder in shared
+                key = os.path.join(dirpath, f) if loose else str(folder)
                 rank = (f.lower() != 'setup.exe', len(f))
                 if key not in found or rank < found[key][0]:
-                    name = clean_name(folder.name if folder != root else stem)
+                    name = loose_name(stem) if loose else folder_name(folder, shared)
                     found[key] = (rank, {'setup': str(folder/f), 'name': name, 'folder': str(folder)})
     data = load()
     records = data.get('installs', {})
@@ -1425,7 +1531,7 @@ def install(setup, name=None):
         raise ValueError('instalador não encontrado: ' + setup)
     if not which('wine'):
         raise ValueError('wine não encontrado')
-    name = name or clean_name(Path(setup).parent.name)
+    name = name or folder_name(Path(setup).parent, shared_dirs())
     prefix = prefix_dir()/slug(name)
     def start(d):
         """Registra a instalação como "rodando" (recusa se já estiver instalando)."""
@@ -1588,10 +1694,9 @@ def year_of(stamp):
 
 def fetch_cover(image_id, gid):
     """Baixa a capa do IGDB para ~/.local/share/lw/covers."""
-    folder = data_dir()/'covers'
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder/(re.sub(r'[^A-Za-z0-9_-]', '_', gid) + '.jpg')
-    path.write_bytes(http(IGDB_IMAGE.format(image_id)))
+    content = http(IGDB_IMAGE.format(image_id))
+    path = cover_path(gid)
+    path.write_bytes(content)
     return str(path)
 
 
@@ -1668,8 +1773,30 @@ def rec_hide(igdb_id=None, clear=False):
     return update(write)
 
 
-def meta(ids=None, everything=False):
+def local_players(api, ids):
+    """{id do IGDB: quantos jogam no mesmo PC} (0: só um, ou o IGDB não sabe). Serve qualquer modo local:
+    cooperativo, um contra o outro ou tela dividida."""
+    ids = sorted(set(ids))
+    if not ids:
+        return {}
+    fields = ','.join('multiplayer_modes.' + f for f in ('offlinecoop', 'offlinecoopmax', 'offlinemax', 'splitscreen'))
+    out = dict.fromkeys(ids, 0)
+    for i in range(0, len(ids), 500):
+        part = ','.join(map(str, ids[i:i + 500]))
+        for hit in api.query('games', f'fields game_modes.name,{fields}; where id = ({part}); limit 500;'):
+            players = [0]
+            for mode in hit.get('multiplayer_modes', []):
+                players += [mode.get('offlinecoopmax') or 0, mode.get('offlinemax') or 0, 2 if mode.get('offlinecoop') or mode.get('splitscreen') else 0]
+            if any(m.get('name') == 'Split screen' for m in hit.get('game_modes', [])):
+                players.append(2)
+            out[hit['id']] = max(players)
+    return out
+
+
+def meta(ids=None, everything=False, replace=None):
     """Busca metadados no IGDB e preenche só os campos vazios (capa, gêneros, duração estimada...).
+    replace (do edit): 'data' troca também o que veio do IGDB antes (não a capa escolhida à mão nem a da
+    Steam); 'cover' troca a capa, seja qual for. Sem par, o que havia fica.
     Também consulta, uma vez, os jogos que já joguei e estão fora da biblioteca: gêneros e
     parecidos deles entram nas recomendações (campo "played" do games.json)."""
     doc = load()
@@ -1679,8 +1806,14 @@ def meta(ids=None, everything=False):
     played_todo = [] if ids else [p for p in played_titles() if everything or p['n'] not in known]
     # Parecidos guardados antes de existir o campo "pc": buscados de novo para ganhar as plataformas.
     stale = [] if ids else [int(k) for k, v in doc.get('igdb_similar', {}).items() if 'pc' not in v]
-    if not todo and not played_todo and not stale:
+    # Consultados antes de existir o "a dois": só falta perguntar quantos jogam no mesmo PC.
+    unmarked = [] if ids else [g['igdb']['id'] for g in games_now if (g.get('igdb') or {}).get('id') and 'local' not in g['igdb']]
+    if not todo and not played_todo and not stale and not unmarked:
         return {'matched': [], 'missed': []}
+    def keeps_cover(g):
+        """A capa atual fica? Sim, se o arquivo existe e a busca não veio trocá-la."""
+        free = replace == 'cover' or replace == 'data' and not g.get('cover_edited') and g.get('source') != 'steam'
+        return not free and bool(g.get('cover')) and Path(g['cover']).is_file()
     api = Igdb()
     found = {}
     for game in todo:
@@ -1703,7 +1836,7 @@ def meta(ids=None, everything=False):
                           'ttb': times, 'similar': hit.get('similar_games', [])[:10]},
                 'checked': int(time.time())}
         image = (hit.get('cover') or {}).get('image_id')
-        if image and not (game.get('cover') and Path(game['cover']).is_file()):
+        if image and not keeps_cover(game):
             try:
                 info['cover'] = fetch_cover(image, game['id'])
             except OSError:
@@ -1721,26 +1854,43 @@ def meta(ids=None, everything=False):
     similar_ids = sorted({i for v in found.values() if v['match'] for i in v['match']['similar']}
                          | {i for v in played.values() if 'igdb' in v for i in v['igdb']['similar']} | set(stale))
     similar = similar_details(api, similar_ids)
+    local = local_players(api, [v['match']['id'] for v in found.values() if v['match']] + unmarked)
     def write(d):
         """Grava o que foi encontrado, dentro da trava."""
-        matched, missed = [], []
+        matched, missed, covers = [], [], []
         for g in d['games']:
             info = found.get(g['id'])
             if info is None:
                 continue
             m = info['match']
+            if replace and not m:
+                missed.append(g['title'])
+                continue
+            # As horas que o par antigo preencheu saem com ele; as que a pessoa digitou ficam.
+            old = ((g.get('igdb') or {}).get('ttb') or {}).get('normally')
+            if replace and old and g.get('est_hours') == old:
+                g['est_hours'] = None
             g['igdb'] = dict(m, checked=info['checked']) if m else {'checked': info['checked']}
             if m:
                 matched.append(g['title'])
-                if info.get('cover') and not (g.get('cover') and Path(g['cover']).is_file()):
+                if info.get('cover') and not keeps_cover(g):
                     g['cover'] = info['cover']
+                    covers.append(g['id'])
+                    if replace == 'cover':
+                        g['cover_edited'] = g.get('source') == 'steam'   # senão o scan devolve a da Steam
                 if g.get('est_hours') is None and m['ttb'].get('normally'):
                     g['est_hours'] = m['ttb']['normally']
             else:
                 missed.append(g['title'])
+        for g in d['games']:
+            known_id = (g.get('igdb') or {}).get('id')
+            if known_id in local:
+                g['igdb']['local'] = local[known_id]
+                if not g.get('duo_edited'):
+                    g['duo'] = local[known_id] >= 2
         d.setdefault('igdb_similar', {}).update(similar)
         d.setdefault('played', {}).update(played)
-        return {'matched': matched, 'missed': missed,
+        return {'matched': matched, 'missed': missed, **({'covers': covers} if replace else {}),
                 'played': {'matched': sum(1 for v in played.values() if 'igdb' in v),
                            'missed': [k for k, v in played.items() if 'igdb' not in v]}}
     return update(write)
@@ -1761,6 +1911,12 @@ def main(argv=None):
     s = sub.add_parser('set')
     s.add_argument('id')
     s.add_argument('pairs', nargs='+')
+    e = sub.add_parser('edit')
+    e.add_argument('id')
+    e.add_argument('--title')
+    art = e.add_mutually_exclusive_group()
+    art.add_argument('--cover')
+    art.add_argument('--find-cover', action='store_true')
     r = sub.add_parser('remove')
     r.add_argument('id')
     for name in ('launch', 'watch', 'stop'):
@@ -1801,6 +1957,9 @@ def main(argv=None):
             data = add(args.exe, args.prefix, args.title, args.args)
         elif args.action == 'set':
             data = set_fields(args.id, args.pairs)
+        elif args.action == 'edit':
+            data, warnings = edit(args.id, args.title, args.cover, args.find_cover)
+            data['warnings'] = warnings
         elif args.action == 'launch':
             data = launch(args.id)
         elif args.action == 'watch':

@@ -18,11 +18,15 @@ Os dados ficam em `~/.local/share/lw/games.json`, e só o `extras/games.py` escr
 
 ### BIBLIOTECA
 
-A grade de capas com filtros (todos, jogando, quero jogar, zerado, largado, `★` favoritos), busca, o último jogado em destaque com `▶ JOGAR` e os números do topo (horas, zerados). Abrir um jogo mostra a ficha: horas, sessões, notas, como ele roda (Proton-GE, gamescope, mangohud, gamemode) e os dados do IGDB.
+A grade de capas com filtros (todos, jogando, quero jogar, zerado, largado, `★` favoritos, `2P` a dois), busca, o último jogado em destaque com `▶ JOGAR` e os números do topo (horas, zerados). Abrir um jogo mostra a ficha: horas, sessões, notas, como ele roda (Proton-GE, gamescope, mangohud, gamemode) e os dados do IGDB.
 
 **Exemplo:** baixei um jogo pelo Hydra. Aperto `i` (INSTALAR): ele aparece em "prontos para jogar", `Enter` escolhe o executável certo e o jogo entra com prefixo próprio e Proton-GE ligado. Se for um instalador (`setup.exe`), o mesmo `Enter` roda a instalação num prefixo novo e depois pergunta qual `.exe` é o jogo.
 
+**Editar:** `e` na ficha (ou `EDITAR`) corrige o nome e a capa. Nome novo busca capa e dados no IGDB de novo; a capa também pode ser uma imagem do PC (JPG, PNG ou WebP), e a que você escolher a procura não troca. `CAPA: DO IGDB` desfaz.
+
 **Escolhe pra mim:** `e` (ou `Select` no controle), aqui e no BACKLOG. Você diz quanto tempo tem (até 1 hora, uma noite, sem pressa) e o LW sorteia um jogo de "quero jogar" ou "jogando" e diz o motivo. Pesam o que falta para zerar, quanto costumam durar as suas sessões nele e os favoritos. Não gostou? `e` (ou `X`) pede outro. Mudar o tempo volta à pergunta: só `Enter` (ou `A`) sorteia.
+
+**A dois:** `2P` na capa marca os jogos de jogar em dupla no mesmo PC. O LW pergunta ao IGDB; quando ele não sabe ou erra, `d` (ou `L1` na ficha) corrige, e a sua marca vale para sempre. No "Escolhe pra mim", `↑↓` troca para "a dois": sorteia só esses, até os já zerados.
 
 **Saves:** `b` na ficha (ou `Select` no controle). Na primeira vez, o LW sugere a pasta do save e você confirma; daí em diante, copia sozinho quando o jogo fecha, se algo mudou, mesmo com o LW fechado. Tudo fica numa pasta só:
 
@@ -69,7 +73,9 @@ Ajustes rápidos de PCSX2, Dolphin, PPSSPP, RetroArch, Ryujinx, shadPS4 e Azahar
 | `Tab` / `/` | BIBLIOTECA | troca o filtro, busca |
 | `i` / `a` / `r` | BIBLIOTECA | instalar, adicionar à mão, procurar de novo |
 | `e` | BIBLIOTECA, BACKLOG | escolhe pra mim; de novo, pede outro |
+| `d` | BIBLIOTECA, ficha | marca ou desmarca a dois |
 | `f` | BIBLIOTECA, ficha | põe ou tira dos favoritos |
+| `e` (na ficha) | BIBLIOTECA | edita o nome e a capa (`Enter` grava, `Esc` cancela) |
 | `b` (na ficha) | BIBLIOTECA | saves: `Enter` restaura, `c` copia agora, `p` troca a pasta |
 | `Enter` (na ficha) | BIBLIOTECA | joga |
 | setas / `Enter` | BACKLOG | anda, abre a ficha |
@@ -92,8 +98,9 @@ Com um controle ligado, dá para andar em JOGOS sem teclado. O rodapé troca as 
 | `Y` | BIBLIOTECA, ficha | põe ou tira dos favoritos |
 | `Y` + direção | BACKLOG | muda de coluna, muda a prioridade |
 | `L1` / `R1` | JOGOS | troca de tela |
+| `L1` | ficha | marca ou desmarca a dois |
 | `Select` | ficha | saves: `A` restaura, `X` copia agora, `Y` troca a pasta, `B` volta |
-| `Select` | BIBLIOTECA, BACKLOG | escolhe pra mim (`←→` tempo, `A` joga, `X` outro, `B` fecha) |
+| `Select` | BIBLIOTECA, BACKLOG | escolhe pra mim (`←→` tempo, `↑↓` só eu ou a dois, `A` joga, `X` outro, `B` fecha) |
 | `Start` | BIBLIOTECA, BACKLOG | joga direto o selecionado |
 
 Se o controle informa a carga ao Linux, ela aparece na barra lateral, e o rodapé avisa em 20% e de novo em 10% (com o LW aberto em JOGOS e sem jogo rodando). Muitos controles com receptor USB não informam: aí não aparece nada.
@@ -128,7 +135,7 @@ lw game list --json
   "sessions": [{"start": 1795637473, "end": 1795642873}, …], …}, …]}, "warnings": []}
 ```
 
-Sortear um jogo para o tempo que você tem (`short`, `evening` ou `any`; `--not` pula os que já saíram):
+Sortear um jogo para o tempo que você tem (`short`, `evening` ou `any`; `--not` pula os que já saíram, `--duo` só os de jogar a dois):
 
 ```sh
 lw game pick --time evening --json
@@ -136,7 +143,7 @@ lw game pick --time evening --json
 
 ```json
 {"ok": true, "action": "game pick", "data": {"id": "wine:exemplo0", "title": "Cavernas de Sal",
-  "why": ["pela média, faltam 3 h para zerar: talvez dê hoje"], "time": "evening", "pool": 7, "again": false}, "warnings": []}
+  "why": ["pela média, faltam 3 h para zerar: talvez dê hoje"], "time": "evening", "duo": false, "pool": 7, "again": false}, "warnings": []}
 ```
 
 Os saves de um jogo: ver as cópias, achar a pasta, confirmar a pasta, copiar agora e restaurar:
@@ -191,6 +198,20 @@ lw game set ID status=done
 
 ```sh
 lw game set ID steam_appid=123456
+```
+
+Corrigir o nome (busca capa e dados de novo) ou a capa:
+
+```sh
+lw game edit ID --title "Nome certo"
+```
+
+```sh
+lw game edit ID --cover ~/Imagens/capa.png
+```
+
+```sh
+lw game edit ID --find-cover
 ```
 
 Lançar e parar:

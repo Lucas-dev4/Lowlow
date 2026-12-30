@@ -475,7 +475,7 @@ class GamesSection(Window):
         self.until(lambda: self.state().get('games') == 2 and self.state()['pad']['on'])
         pick = lambda: self.state()['pick']
         self.ipc('key', 'e')
-        self.assertEqual(pick(), {'time': 'evening', 'id': '', 'problem': ''})      # pergunta antes
+        self.assertEqual(pick(), {'duo': False, 'time': 'evening', 'id': '', 'problem': ''})      # pergunta antes
         self.pad('b')
         self.assertIsNone(pick())
         self.pad('select', 'left')
@@ -488,12 +488,41 @@ class GamesSection(Window):
         self.pad('right')                                   # outro tempo: volta à pergunta, sem sortear
         self.pad('x')
         time.sleep(0.6)
-        self.assertEqual(pick(), {'time': 'evening', 'id': '', 'problem': ''})
+        self.assertEqual(pick(), {'duo': False, 'time': 'evening', 'id': '', 'problem': ''})
         self.pad('a')
         second = self.until(lambda: pick()['id'])
         self.pad('a')
         self.until(lambda: (self.state().get('session') or {}).get('id') == second)
         self.assertIsNone(pick())
+
+    def test_games_for_two_have_a_mark_a_filter_and_their_own_draw(self):
+        ids = {}
+        for name in ('b1', 'b2', 'b3'):
+            self.program(name, '#!/bin/sh\nexit 0\n')
+            ids[name] = self.game(name)
+        self.lw('game', 'set', ids['b3'], 'status=done')
+        self.enter()
+        self.until(lambda: self.state().get('games') == 3 and self.state()['pad']['on'])
+        duos = lambda: {g['id'] for g in self.doc()['games'] if g.get('duo')}
+        self.ipc('key', 'd')                                # pela tecla, na BIBLIOTECA
+        first = self.until(duos)
+        self.ipc('openSheet', ids['b3'])
+        self.pad('l1')                                      # pelo controle, na ficha
+        self.until(lambda: duos() == first | {ids['b3']})
+        self.pad('b')
+        for _ in range(6): self.pad('x')                    # o filtro 2P é o último
+        seen = {self.state()['pad']['chosen']}
+        self.pad('right', 'right')
+        self.assertEqual(seen | {self.state()['pad']['chosen']}, duos())
+        self.pad('select', 'down')
+        self.assertTrue(self.state()['pick']['duo'])
+        self.pad('a')
+        one = self.until(lambda: self.state()['pick']['id'])
+        self.pad('x')
+        two = self.until(lambda: self.state()['pick']['id'] != one and self.state()['pick']['id'])
+        self.assertEqual({one, two}, duos())                # o zerado também entra
+        self.pad('up')                                      # só eu: volta à pergunta
+        self.assertEqual((self.state()['pick']['duo'], self.state()['pick']['id']), (False, ''))
 
     def test_pick_for_me_says_when_there_is_nothing_to_pick(self):
         self.game()
@@ -706,6 +735,21 @@ class GamesSection(Window):
                 self.ipc('openSheet', gid)
                 self.until(lambda: self.state()['sheet'] == {'id': gid, 'hours': text or '0 h'}, 5)
                 self.ipc('openSheet', '')
+
+    def test_the_sheet_edits_the_name(self):
+        gid = self.game()
+        self.enter()
+        self.ipc('openSheet', gid)
+        self.until(lambda: self.state()['sheet'])
+        self.ipc('key', 'e')
+        self.until(lambda: self.state()['typing'], 5)           # o cursor já está no nome
+        self.ipc('act', 'sheetTitle', 'Nome Certo')
+        self.until(lambda: self.doc()['games'][0]['title'] == 'Nome Certo', 10)
+        self.assertTrue(self.doc()['games'][0]['title_edited'])
+        self.until(lambda: self.state()['message'].startswith('nome: Nome Certo'), 10)
+        self.assertFalse(self.state()['typing'])
+        self.assertEqual(self.state()['sheet']['id'], gid)      # a ficha continua aberta
+        self.assertNotIn('GameSheet.qml', (self.home/'log').read_text())
 
     def steam(self, seconds=6, hidden=False):
         """Uma Steam falsa na forma da real: fechada, o comando vira o cliente, que fica aberto; ela põe um

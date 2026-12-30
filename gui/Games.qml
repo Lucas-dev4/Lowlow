@@ -85,7 +85,7 @@ Singleton {
     }
 
     // ---- commands ------------------------------------------------------------------
-    // Roda `lw <args> --json` e chama done(ok, data, erro). O que grava termina mesmo se o LW fechar
+    // Roda `lw <args> --json` e chama done(ok, data, erro, avisos). O que grava termina mesmo se o LW fechar
     // (Theme.rice); leituras, scan e IGDB param com ele (program: Theme.lw).
     function run(args, done, program) {
         runner.createObject(root, { done: done || null, program: program || Theme.rice }).call(args.concat(["--json"]));
@@ -141,10 +141,26 @@ Singleton {
     function set(id, pairs, message) {
         run(["game", "set", id].concat(pairs), (ok, data, error) => ok ? (message ? changed(message) : null) : failed(error));
     }
+    // Corrige o nome e/ou a capa (args: --title T, --cover ARQUIVO, --find-cover) e diz o que o IGDB não achou.
+    property bool editing: false
+    function edit(id, args, message) {
+        if (editing) return;
+        editing = true;
+        run(["game", "edit", id].concat(args), (ok, data, error, warnings) => {
+            editing = false;
+            if (!ok) failed(error);
+            else changed(message + (warnings.length ? " · " + warnings.join(" · ") : ""));
+        });
+    }
     // Põe ou tira dos favoritos.
     function toggleFav(id) {
         const g = byId(id);
         if (g) set(id, ["fav=" + !g.fav], g.fav ? "[ - ] " + g.title + " saiu dos favoritos" : "[ ★ ] " + g.title + " nos favoritos");
+    }
+    // Marca ou desmarca "a dois" (jogar em dupla no mesmo PC).
+    function toggleDuo(id) {
+        const g = byId(id);
+        if (g) set(id, ["duo=" + !g.duo], g.title + (g.duo ? " não é mais a dois" : " dá para jogar a dois"));
     }
     // Adiciona um jogo à mão (executável, prefixo do Wine, nome).
     function add(exe, prefix, title) {
@@ -295,8 +311,8 @@ Singleton {
             id: command
             property var done: null
             // Entrega a resposta e some.
-            function finish(ok, data, error) { if (done) done(ok, data, error); command.destroy(); }
-            onSucceeded: data => finish(true, data, "")
+            function finish(ok, data, error, warnings) { if (done) done(ok, data, error, warnings || []); command.destroy(); }
+            onSucceeded: (data, warnings) => finish(true, data, "", warnings)
             onFailed: message => finish(false, {}, message)
         }
     }

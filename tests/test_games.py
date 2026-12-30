@@ -545,6 +545,83 @@ class Games(unittest.TestCase):
         self.assertTrue(found['Jogo Bom']['setup'].endswith('Setup.exe'))
         self.assertIsNone(found['Jogo Bom']['install'])
 
+    def test_loose_installers_in_a_linked_hydra_folder(self):
+        disk = self.home/'ssd/Hydra'
+        disk.mkdir(parents=True)
+        for f in ('setup_jogo_bom_1.0.2.1a_(85691).exe', 'setup_outro_2.0_(1).exe'):
+            (disk/f).write_bytes(b'x')
+        (self.home/'Downloads').mkdir()
+        (self.home/'Downloads/hydra_Jogos').symlink_to(disk)
+        found = self.cli('installers')[1]['installers']
+        self.assertEqual([i['name'] for i in found], ['Jogo Bom', 'Outro'])
+
+    def test_a_generic_folder_takes_the_name_from_the_one_above(self):
+        down = self.home/'Downloads'
+        for path in ('Jogo_Bom_2_Win_Setup_EN/Game Files/JogoBom2_1.2_setup.exe', 'Setup/setup.exe'):
+            (down/path).parent.mkdir(parents=True)
+            (down/path).write_bytes(b'x')
+        found = self.cli('installers')[1]['installers']
+        self.assertEqual([i['name'] for i in found], ['Jogo Bom 2', 'Setup'])   # nunca "Downloads"
+        with patch('shutil.which', return_value='/usr/bin/wine'), patch.object(games.subprocess, 'Popen'):
+            self.assertEqual(games.install(found[0]['setup'])['install']['name'], 'Jogo Bom 2')
+
+    # ---- editar: nome e capa ---------------------------------------------------------
+    def editable(self):
+        exe = self.home/'x.exe'
+        exe.write_bytes(b'x')
+        gid = self.cli('add', '--exe', str(exe), '--title', 'Game Files')[1]['added']['id']
+        class Fake:
+            def query(self, endpoint, body):
+                if endpoint == 'game_time_to_beats':
+                    return [{'normally': 3600 * (20 if '= 7;' in body else 30)}]
+                name = body.split('"')[1] if body.startswith('search') else ''
+                ids = {'Jogo Bom': 7, 'Outro Jogo': 8}
+                return [{'id': ids[name], 'name': name, 'cover': {'image_id': name}}] if name in ids else []
+        for p in (patch.object(games, 'Igdb', Fake), patch.object(games, 'played_titles', return_value=[]),
+                  patch.object(games, 'http', side_effect=lambda url, *a, **k: b'\xff\xd8\xff' + url.encode())):
+            p.start()
+            self.addCleanup(p.stop)
+        return gid
+
+    def test_a_new_name_brings_its_cover_and_data(self):
+        gid = self.editable()
+        got = self.cli('edit', gid, '--title', '  Jogo  Bom ')[1]
+        first = got['game']
+        self.assertEqual((first['title'], first['igdb']['id'], first['est_hours'], got['warnings']), ('Jogo Bom', 7, 20.0, []))
+        self.assertIn(b'Jogo Bom', Path(first['cover']).read_bytes())
+        second = self.cli('edit', gid, '--title', 'Outro Jogo')[1]['game']
+        self.assertEqual((second['igdb']['id'], second['est_hours']), (8, 30.0))
+        self.assertNotEqual(second['cover'], first['cover'])       # caminho novo: a janela não mostra a antiga
+        self.assertIn(b'Outro Jogo', Path(second['cover']).read_bytes())
+        # Um apelido que o IGDB não conhece não apaga o que já se sabia.
+        got = self.cli('edit', gid, '--title', 'Apelido')[1]
+        self.assertEqual((got['game']['title'], got['game']['igdb']['id'], got['game']['cover']), ('Apelido', 8, second['cover']))
+        self.assertEqual(len(got['warnings']), 1)
+
+    def test_my_cover_stays_until_i_ask_for_another(self):
+        gid = self.editable()
+        mine = self.home/'capa.jpeg'                               # um PNG com nome de JPG
+        mine.write_bytes(b'\x89PNG\r\n\x1a\nminha')
+        cover = self.cli('edit', gid, '--cover', str(mine))[1]['game']['cover']
+        self.assertEqual((Path(cover).suffix, Path(cover).read_bytes()), ('.png', mine.read_bytes()))
+        self.assertEqual(self.cli('edit', gid, '--title', 'Jogo Bom')[1]['game']['cover'], cover)
+        games.merge(doc := games.load(), [dict(doc['games'][0], cover='/da/fonte.jpg')])
+        self.assertEqual(doc['games'][0]['cover'], cover)
+        game = self.cli('edit', gid, '--find-cover')[1]['game']
+        self.assertIn(b'Jogo Bom', Path(game['cover']).read_bytes())
+
+    def test_edit_refuses_what_makes_no_sense_and_survives_without_igdb(self):
+        gid = self.editable()
+        text = self.home/'capa.png'
+        text.write_text('não é imagem')
+        for args in (['--title', ' '], ['--cover', '/nada.png'], ['--cover', str(text)], []):
+            self.assertFalse(self.cli('edit', gid, *args)[1]['ok'], args)
+        self.assertFalse(self.cli('edit', 'x', '--title', 'Y')[1]['ok'])
+        with patch.object(games, 'Igdb', side_effect=OSError('sem rede')):
+            got = self.cli('edit', gid, '--title', 'Jogo Bom')[1]
+        self.assertEqual(got['game']['title'], 'Jogo Bom')
+        self.assertIn('sem rede', got['warnings'][0])
+
     def test_candidates_prefer_the_game_over_tools(self):
         prefix = self.home/'Games/jogo-bom'
         root = prefix/'drive_c/Games/Jogo Bom'
@@ -612,6 +689,27 @@ class Games(unittest.TestCase):
                    {'id': 3, 'name': 'Need for Speed: Hot Pursuit 2'}]
         self.assertEqual(games.best_match('Need For Speed Hot Pursuit', results)['id'], 9)
         self.assertIsNone(games.best_match('Jogo Inventado', results))
+
+    def test_meta_marks_games_for_two_and_respects_the_hand(self):
+        class Api:
+            asked = []
+            def query(self, endpoint, body):
+                if endpoint != 'games': return []
+                Api.asked.append(body)
+                return [{'id': 1, 'multiplayer_modes': [{'offlinecoop': False}, {'offlinecoop': True, 'offlinecoopmax': 2}]},
+                        {'id': 2, 'multiplayer_modes': [{'onlinecoop': True}]}, {'id': 3, 'game_modes': [{'name': 'Split screen'}]},
+                        {'id': 4, 'multiplayer_modes': [{'offlinemax': 4}]}]
+        entry = lambda n, **more: {'id': f'wine:{n}', 'title': str(n), 'source': 'wine', 'status': 'want', 'igdb': {'id': n, 'name': str(n)}, **more}
+        games.data_dir().mkdir(parents=True)
+        games.save({'games': [entry(1), entry(2), entry(3), entry(4), entry(5)]})
+        games.set_fields('wine:5', ['duo=true'])            # o IGDB não sabe deste
+        games.set_fields('wine:4', ['duo=false'])
+        with patch.object(games, 'Igdb', Api), patch.object(games, 'played_titles', lambda: []):
+            self.assertEqual(games.meta()['matched'], [])   # não é dado novo: nada a anunciar
+            games.meta()
+        self.assertEqual({g['igdb']['id']: (g['duo'], g['igdb']['local']) for g in games.load()['games']},
+                         {1: (True, 2), 2: (False, 0), 3: (True, 2), 4: (False, 4), 5: (True, 0)})
+        self.assertEqual(len(Api.asked), 1)                 # pergunta uma vez só
 
     def test_meta_fills_only_empty_fields(self):
         played = patch.object(games, 'played_titles', return_value=[])

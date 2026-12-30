@@ -195,6 +195,88 @@ class Wallpapers(Envelope):
         choice.assert_not_called()
 
 
+class Monthly(Envelope):
+    # lw wallpaper monthly: um wallpaper sorteado na primeira vez de cada mês.
+    def setUp(self):
+        super().setUp()
+        from PIL import Image
+        self.walls = [self.state/f'{name}.png' for name in 'abc']
+        for path in self.walls:
+            Image.new('RGB',(8,8),'red').save(path)
+        self.broken = self.state/'broken.png'
+        self.broken.write_text('não é imagem')
+        self.shown = self.walls[0]
+        self.month = '2027-01'
+        self.enabled = True
+        self.applied = []
+        def choose(path):
+            self.applied.append(path)
+            self.shown = path
+            return 'matugen'
+        real = time.strftime
+        for patcher in (patch.object(theme,'images',side_effect=lambda: [*self.walls,self.broken]),
+                        patch.object(theme,'current_wallpaper',side_effect=lambda: self.shown),
+                        patch.object(theme,'apply_choice',side_effect=choose),
+                        patch.object(cmd_system.settings,'get',side_effect=lambda *key: self.enabled),
+                        patch.object(cmd_system.signal,'signal'),
+                        patch.object(cmd_system.time,'strftime',side_effect=lambda form,*when: real(form,*when) if when else self.month)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def monthly(self):
+        code, result = self.run_cli('wallpaper','monthly','--json')
+        self.assertEqual(code,0,result)
+        return result['data']
+
+    def palette_from(self, *date):
+        created = int(time.mktime((*date,12,0,0,0,0,-1))*1e9)
+        (self.state/'current/palette.json').write_text(json.dumps({'colors':{},'created_ns':created}))
+
+    def test_changes_once_per_month(self):
+        self.assertTrue(self.monthly()['changed'])
+        self.assertEqual(self.monthly(),{'changed':False,'reason':'already-done','month':'2027-01'})
+        self.month = '2027-02'
+        self.assertTrue(self.monthly()['changed'])
+        self.assertEqual(len(self.applied),2)
+
+    def test_first_time_counts_the_month_of_the_current_palette(self):
+        self.palette_from(2027,1,20)
+        self.assertEqual(self.monthly()['reason'],'already-done')
+        self.palette_from(2026,12,20)
+        self.assertTrue(self.monthly()['changed'])
+
+    def test_does_not_repeat_until_all_were_shown(self):
+        for number in range(1,7):
+            self.month = f'2027-{number:02d}'
+            before = self.shown
+            self.monthly()
+            self.assertNotEqual(self.shown,before)
+        # A que já está na tela conta como usada: cada volta são as outras duas.
+        self.assertEqual(set(self.applied[:2]),set(self.walls[1:]))
+        self.assertEqual(set(self.applied[2:4]),set(self.walls)-{self.applied[1]})
+        self.assertEqual(set(self.applied[4:6]),set(self.walls)-{self.applied[3]})
+        self.assertNotIn(self.broken,self.applied)
+
+    def test_disabled_changes_nothing(self):
+        self.enabled = False
+        self.assertEqual(self.monthly()['reason'],'disabled')
+        self.assertEqual(self.applied,[])
+
+    def test_failure_leaves_the_month_open(self):
+        with patch.object(theme,'apply_choice',side_effect=RuntimeError('caiu')):
+            self.assertEqual(self.run_cli('wallpaper','monthly','--json')[0],1)
+        self.assertFalse((self.state/'monthly.json').exists())
+        with patch.object(theme,'apply_choice',return_value='matugen'):   # outra imagem ficou na tela
+            self.run_cli('wallpaper','monthly','--json')
+        self.assertFalse((self.state/'monthly.json').exists())
+        self.assertTrue(self.monthly()['changed'])
+
+    def test_folder_without_another_image_is_an_error(self):
+        self.walls = self.walls[:1]
+        self.assertEqual(self.run_cli('wallpaper','monthly','--json')[0],1)
+        self.assertEqual(self.applied,[])
+
+
 class Groups(Envelope):
     # lw wallpaper groups: a troca rápida por cor (gui/quick).
     HUES = {'vermelho':0,'laranja':30,'amarelo':57,'verde':110,'ciano':180,'azul':225,'roxo':272,'rosa':320}
@@ -1810,6 +1892,7 @@ class Games(unittest.TestCase):
 
     def test_refusals_keep_their_message(self):
         self.assertEqual(self.refused('game','launch','x'),'jogo não encontrado: x')
+        self.assertEqual(self.refused('game','edit','x','--title','Y'),'jogo não encontrado: x')
         self.assertEqual(self.refused('game','remove','x'),'jogo não encontrado: x')
         self.assertEqual(self.refused('game','set','x','status=done'),'jogo não encontrado: x')
         self.assertEqual(self.refused('game','arrange','nada'),'status inválido: nada')
@@ -1824,6 +1907,10 @@ class Games(unittest.TestCase):
         with patch.object(cmd_games.games,'meta',return_value={'matched':[],'missed':[]}) as meta:
             self.data('game','meta','a','b')
             self.data('game','meta','--all')
+        with patch.object(cmd_games.games,'edit',return_value=({'game':{}},[])) as edit:
+            self.data('game','edit','a','--title=--T','--cover','/c.png')
+            self.data('game','edit','a','--find-cover')
+        self.assertEqual([c.args for c in edit.call_args_list],[('a','--T','/c.png',False),('a',None,None,True)])
         self.assertEqual([c.args for c in meta.call_args_list],[(['a','b'],False),([],True)])
         with patch.object(cmd_games.games,'install',return_value={}) as install, patch.object(cmd_games.games,'add_ready',return_value={}) as ready:
             self.data('game','install','/s','--name','N')
@@ -1843,8 +1930,11 @@ class Games(unittest.TestCase):
         self.assertIn('nenhum jogo',self.refused('game','pick'))
         gid = self.data('game','add','--exe',str(self.exe),'--title','Um')['added']['id']
         self.assertEqual(self.data('game','pick','--time','short'),
-                         {'id':gid,'title':'Um','why':['você ainda não começou'],'time':'short','pool':1,'again':False})
+                         {'id':gid,'title':'Um','why':['você ainda não começou'],'time':'short','duo':False,'pool':1,'again':False})
         self.assertTrue(self.data('game','pick','--not',gid)['again'])
+        self.assertIn('a dois',self.refused('game','pick','--duo'))
+        self.data('game','set',gid,'duo=true')
+        self.assertEqual(self.data('game','pick','--duo')['why'],['dá para dois no mesmo PC','você ainda não começou'])
         with redirect_stderr(StringIO()), self.assertRaises(SystemExit):
             cli.main(['game','pick','--time','ontem'])
 

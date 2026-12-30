@@ -268,6 +268,36 @@ class Install(unittest.TestCase):
                               clock=lambda: 0, busy=lambda: others.pop(0) if others else False)
         self.assertEqual((len(starts), pauses), (1, [1]))  # viu duas vezes, esperou uma, subiu a sua
 
+    def keyring(self, locked, alias='o "/org/freedesktop/secrets/collection/Chaveiro"'):
+        """Roda wait_keyring com um chaveiro falso; devolve (abriu, chamadas, pausas)."""
+        now, calls, pauses = [0], [], []
+        def ask(*arguments):
+            calls.append(arguments)
+            if 'ReadAlias' in arguments:
+                return alias
+            if 'Locked' in arguments:
+                return locked.pop(0) if len(locked) > 1 else locked[0]
+        def pause(seconds):
+            pauses.append(seconds)
+            now[0] += seconds
+        return session.wait_keyring(lambda: False, pause, ask=ask, clock=lambda: now[0]), calls, pauses
+
+    def test_monthly_wallpaper_waits_for_the_keyring(self):
+        opened, calls, pauses = self.keyring(['b true', 'b true', 'b false'])
+        self.assertEqual((opened, len(pauses)), (True, 2))
+        # Um pedido só, e nunca o Prompt (que abriria a janela de senha).
+        self.assertEqual(sum('Unlock' in c for c in calls), 1)
+        self.assertFalse(any('Prompt' in c for c in calls))
+        self.assertEqual(self.keyring(['b false'], alias='o "/"')[0], True)
+
+    def test_monthly_wallpaper_gives_up_when_the_keyring_stays_locked(self):
+        opened, _, pauses = self.keyring(['b true'])
+        self.assertEqual((opened, sum(pauses)), (False, session.KEYRING_LIMIT))
+        self.assertFalse(self.keyring(['b false'], alias=None)[0])   # sem resposta
+        with patch.object(session, 'wait_keyring', return_value=False), patch.object(session.subprocess, 'run') as run:
+            session.monthly_wallpaper(lambda: False, lambda s: None)
+        run.assert_not_called()
+
     def test_the_supervisor_unit_restarts_when_it_fails(self):
         target = dict(install.FILES)['config/systemd/lw-restart.conf']
         self.assertEqual(target, '.config/systemd/user/app-rice\\x2dminimal@autostart.service.d/lw-restart.conf')
