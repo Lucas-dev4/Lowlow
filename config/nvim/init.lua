@@ -2757,6 +2757,27 @@ do
 		end)
 	end
 
+	local function source_of(buf)
+		return table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") .. "\n"
+	end
+
+	-- Códigos já enviados de cada arquivo (um sha256 por linha). O site recusa código repetido
+	-- só na página dele, e a API não conta: aqui dá para avisar antes.
+	local function sent_path(file)
+		return (input_path(file):gsub("%.in$", ".enviado"))
+	end
+
+	local function was_sent(file, source)
+		return vim.tbl_contains(box_lines(sent_path(file)), vim.fn.sha256(source))
+	end
+
+	local function remember(file, source)
+		if was_sent(file, source) then return end
+		local list = vim.list_slice(box_lines(sent_path(file)))
+		table.insert(list, vim.fn.sha256(source))
+		pcall(put, sent_path(file), list)
+	end
+
 	-- Página de envio da questão e como a API a identifica (contestId, index).
 	local function submit_page(url)
 		local base, id, index = url:match("^(https?://codeforces%.com/problemset)/problem/(%d+)/(%w+)")
@@ -2783,7 +2804,7 @@ do
 
 	-- Pergunta à API até sair o veredito da submissão nova (id maior que `last`, ou criada
 	-- depois de `since` quando não deu para saber a última).
-	local function follow(handle, id, index, last, since)
+	local function follow(handle, id, index, last, since, arrived)
 		local started, seen = vim.uv.now(), false
 		local function again()
 			submissions(handle, function(list)
@@ -2796,6 +2817,7 @@ do
 						break
 					end
 				end
+				if s and arrived then arrived(); arrived = nil end
 				if s and s.verdict and s.verdict ~= "TESTING" then
 					local text = VERDICT[s.verdict] or s.verdict
 					if s.verdict ~= "OK" and s.verdict ~= "COMPILATION_ERROR" then text = text .. " no teste " .. ((s.passedTestCount or 0) + 1) end
@@ -2806,8 +2828,9 @@ do
 				end
 				if s and not seen then seen = true; say("< o Codeforces recebeu; julgando…", "Comment") end
 				local secs = (vim.uv.now() - started) / 1000
-				if not seen and secs > 60 then
-					return say("[ !! ] o envio não apareceu no Codeforces: veja a aba do Firefox (login, captcha ou código repetido)", "WarningMsg")
+				if not seen and secs > 40 then
+					return say("[ !! ] o Codeforces não registrou o envio: o código é igual a um que você já mandou, "
+						.. "ou falta o login (veja a aba do Firefox)", "WarningMsg")
 				end
 				if secs > 600 then return say("[ !! ] ainda sem resultado; veja no site", "WarningMsg") end
 				vim.defer_fn(again, 3000)
@@ -2817,8 +2840,7 @@ do
 	end
 
 	-- Deixa o código para o Firefox buscar e espera; ninguém buscou, desiste (não sai depois).
-	local function hand_over(url, buf, lang, picked)
-		local source = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") .. "\n"
+	local function hand_over(url, buf, lang, source, picked)
 		local title = vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1]:gsub("^[/#]+ ", "")
 		put(pending, { vim.json.encode({ empty = false, problemName = title, url = url, sourceCode = source, languageId = lang }) })
 		say("< esperando o Firefox…", "Comment")
@@ -2873,20 +2895,26 @@ do
 		vim.notify("Usuário do Codeforces: " .. name)
 	end, { nargs = "?", desc = "Mostra ou troca o usuário do Codeforces do :Enviar" })
 
-	local function submit(url, buf, lang, manual)
+	local function submit(url, file, buf, lang, manual)
+		local source = source_of(buf)
 		local page, id, index = submit_page(url)
 		sending = true
 		local function go_on(handle, last)
 			local since = os.time()
-			local function watch() if handle then follow(handle, id, index, last, since) end end
+			local function arrived() remember(file, source) end
+			local function watch()
+				if handle then return follow(handle, id, index, last, since, arrived) end
+				if not manual then arrived() end
+				say("< sem o seu usuário, o resultado fica só no site (:EnviarUsuario nome)", "Comment")
+			end
 			if manual then
 				sending = false
-				vim.fn.setreg("+", table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") .. "\n")
+				vim.fn.setreg("+", source)
 				vim.ui.open(page)
 				say("< código copiado: cole na página (Ctrl+V), confira a linguagem e envie", "Comment")
 				return watch()
 			end
-			local ok, err = pcall(hand_over, url, buf, lang, watch)
+			local ok, err = pcall(hand_over, url, buf, lang, source, watch)
 			if not ok then sending = false; vim.notify("Enviar: " .. tostring(err), vim.log.levels.ERROR) end
 		end
 		local function cancel(why)
@@ -2914,9 +2942,10 @@ do
 		if not lang then return vim.notify("Enviar: só C++, C e Python", vim.log.levels.WARN) end
 		if sending then return vim.notify("Enviar: já há um envio em andamento", vim.log.levels.WARN) end
 		local function ask(why)
-			if vim.fn.confirm(why .. " Enviar mesmo assim?", "&Não\n&Sim", 1) == 2 then return submit(url, buf, lang, o.bang) end
+			if vim.fn.confirm(why .. " Enviar mesmo assim?", "&Não\n&Sim", 1) == 2 then return submit(url, file, buf, lang, o.bang) end
 			say("< nada foi enviado", "Comment")
 		end
+		if was_sent(file, source_of(buf)) then return ask("Você já enviou exatamente este código, e o Codeforces recusa repetido.") end
 		if #split_cases(box_lines(expected_path(file))) == 0 then return ask("Não há exemplos para conferir.") end
 		-- Confere os exemplos antes; se não compilar, a execução para aí e nada sai.
 		vim.api.nvim_win_call(vim.fn.bufwinid(buf) > 0 and vim.fn.bufwinid(buf) or 0, function() vim.cmd("silent! update") end)
@@ -2925,7 +2954,7 @@ do
 		if run.gen == gen then return end
 		run.after = { gen = run.gen, done = function(good, passed, total)
 			vim.schedule(function()
-				if good then return submit(url, buf, lang, o.bang) end
+				if good then return submit(url, file, buf, lang, o.bang) end
 				ask(("Só %d de %d exemplos certos."):format(passed, total))
 			end)
 		end }

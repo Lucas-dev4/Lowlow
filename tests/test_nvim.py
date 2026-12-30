@@ -546,6 +546,11 @@ class FirstOpen(unittest.TestCase):
         self.assertIn('[ OK ] 2/2 casos certos', out)
         self.assertIn('[ FAIL ] Wrong answer no teste 5  (46 ms, 1.0 MB)', out)
         self.assertIn('handle=fulano', self.asked[0])
+        # O mesmo código de novo: avisa antes, porque o site recusaria.
+        self.remote(sock, r'luaeval("(function() vim.fn.confirm = function(m) vim.g.pergunta = m return 1 end end)()")')
+        self.remote(sock, 'execute("Enviar")')
+        self.assertIn('já enviou exatamente este código', self.remote(sock, 'g:pergunta'))
+        self.assertEqual(self.fetch(port)[1], {'empty': True})
 
     @unittest.skipUnless(shutil.which('g++'), 'precisa do g++')
     def test_enviar_sends_nothing_with_a_wrong_example_or_a_compile_error(self):
