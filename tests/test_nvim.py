@@ -562,6 +562,22 @@ class FirstOpen(unittest.TestCase):
         self.assertEqual(self.fetch(port)[1], {'empty': True})
         self.assertEqual(self.asked, [])
 
+    @unittest.skipUnless(shutil.which('g++'), 'precisa do g++')
+    def test_a_bad_username_is_said_and_nothing_is_sent(self):
+        self.codeforces([{'status': 'FAILED', 'comment': 'handle: User with handle fulano not found'}])
+        port, file = self.port(), self.solution(handle=None)
+        saved = self.home/'.local/state/nvim/rice-codeforces'
+        _, sock = self.start(port, file)
+        self.remote(sock, r'luaeval("(function() vim.ui.input = function(_, f) f(vim.g.resposta) end end)()")')
+        for answer, why in (('eu@exemplo.com', 'não é um nome de usuário'), ('fulano', 'o usuário fulano não existe')):
+            self.remote(sock, f'execute("let g:resposta = \'{answer}\'")')
+            self.remote(sock, 'execute("Enviar")')
+            self.until(lambda: why in self.output(sock), 25)
+            self.assertEqual(self.fetch(port)[1], {'empty': True})
+            self.assertFalse(saved.exists())
+        self.remote(sock, 'execute("EnviarUsuario https://codeforces.com/profile/Beltrano_1")')
+        self.assertEqual(saved.read_text(), 'Beltrano_1\n')
+
     def test_only_the_extension_reads_the_code_and_an_old_submission_never_leaves(self):
         port = self.port()
         self.start(port)

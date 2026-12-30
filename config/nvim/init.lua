@@ -2839,17 +2839,39 @@ do
 		check()
 	end
 
-	-- O usuário do Codeforces: pergunta uma vez e guarda. done(nil) se a pessoa não quis dizer.
-	local function with_handle(done)
+	-- Nome de usuário escrito pela pessoa: aceita o @ na frente e o link do perfil. nil se não serve.
+	local function clean_handle(text)
+		text = vim.trim(text):gsub("^https?://[%w.]*codeforces%.com/profile/", ""):gsub("^@", ""):gsub("/$", "")
+		return text:match("^[%w_.-]+$")
+	end
+
+	local BAD_HANDLE = "isso não é um nome de usuário: é o que aparece no canto do site, não o e-mail"
+
+	-- O usuário do Codeforces: pergunta uma vez e guarda. done(nil) se deixou vazio (envia sem
+	-- mostrar o resultado); nome que não serve ou Esc cancela, e nada é enviado.
+	local function with_handle(done, cancel)
 		local saved = vim.fn.filereadable(handle_file) == 1 and vim.fn.readfile(handle_file)[1] or ""
 		if saved ~= "" then return done(saved) end
-		vim.ui.input({ prompt = "Seu usuário do Codeforces (para mostrar o resultado; vazio pula): " }, function(name)
-			name = vim.trim(name or "")
-			if not name:match("^[%w_.-]+$") then return done(nil) end
+		vim.ui.input({ prompt = "Seu usuário do Codeforces, não o e-mail (vazio envia sem mostrar o resultado): " }, function(text)
+			if not text then return cancel("cancelado") end
+			if vim.trim(text) == "" then return done(nil) end
+			local name = clean_handle(text)
+			if not name then return cancel(BAD_HANDLE) end
 			put(handle_file, { name })
 			done(name)
 		end)
 	end
+
+	vim.api.nvim_create_user_command("EnviarUsuario", function(o)
+		if o.args == "" then
+			local saved = vim.fn.filereadable(handle_file) == 1 and vim.fn.readfile(handle_file)[1]
+			return vim.notify(saved and ("Usuário do Codeforces: " .. saved) or "Sem usuário do Codeforces; use :EnviarUsuario nome")
+		end
+		local name = clean_handle(o.args)
+		if not name then return vim.notify("EnviarUsuario: " .. BAD_HANDLE, vim.log.levels.WARN) end
+		put(handle_file, { name })
+		vim.notify("Usuário do Codeforces: " .. name)
+	end, { nargs = "?", desc = "Mostra ou troca o usuário do Codeforces do :Enviar" })
 
 	local function submit(url, buf, lang, manual)
 		local page, id, index = submit_page(url)
@@ -2867,18 +2889,21 @@ do
 			local ok, err = pcall(hand_over, url, buf, lang, watch)
 			if not ok then sending = false; vim.notify("Enviar: " .. tostring(err), vim.log.levels.ERROR) end
 		end
+		local function cancel(why)
+			sending = false
+			say("[ !! ] nada foi enviado: " .. why .. ". Rode :Enviar de novo", "WarningMsg")
+		end
 		with_handle(function(handle)
 			if not handle then return go_on(nil) end
 			submissions(handle, function(list, why)
 				if why and why:match("not found") then
-					sending = false
 					vim.uv.fs_unlink(handle_file)
-					return vim.notify("Enviar: nada foi enviado; o usuário " .. handle .. " não existe no Codeforces. Rode :Enviar de novo", vim.log.levels.WARN)
+					return cancel("o usuário " .. handle .. " não existe no Codeforces")
 				end
 				-- Sem resposta da API o envio segue; o resultado se acha pela hora.
 				go_on(handle, list and (list[1] and list[1].id or 0) or nil)
 			end)
-		end)
+		end, cancel)
 	end
 
 	vim.api.nvim_create_user_command("Enviar", function(o)

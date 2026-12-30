@@ -119,7 +119,7 @@ Clicar de novo numa questão que já existe só abre o arquivo: o código e as c
 
 **Exemplo:** abro a 4A no Firefox, clico no `+`, leio `caso 1: OK` depois de escrever a solução e apertar `Ctrl+R`, e mando com `:Enviar`.
 
-**Enviar.** `:Enviar` confere os exemplos e, se todos passam, manda a solução para o Codeforces pelo Firefox, onde você já está logado. Precisa do Firefox aberto e da extensão [cph-submit](https://addons.mozilla.org/firefox/addon/cph-submit/), que abre a página, preenche e envia sozinha. O resultado aparece na saída, com o tempo e a memória: `[ OK ] Accepted  (46 ms, 0.7 MB)`. Na primeira vez ele pergunta o seu usuário do Codeforces, só para consultar o resultado na API pública (vazio pula).
+**Enviar.** `:Enviar` confere os exemplos e, se todos passam, manda a solução para o Codeforces pelo Firefox, onde você já está logado. Precisa do Firefox aberto e da extensão [cph-submit](https://addons.mozilla.org/firefox/addon/cph-submit/), que abre a página, preenche e envia sozinha. O resultado aparece na saída, com o tempo e a memória: `[ OK ] Accepted  (46 ms, 0.7 MB)`. Na primeira vez ele pergunta o seu usuário do Codeforces, o nome que aparece no site e não o e-mail, só para consultar o resultado na API pública (vazio envia sem mostrar o resultado). `:EnviarUsuario nome` troca.
 
 Com exemplo errado, ou sem exemplos, ele pergunta antes; se não compilar, nada sai. O envio vale de verdade: num contest, resposta errada conta penalidade. Se o Firefox não buscar o código em uns 12 s, o envio é cancelado e não sai depois. `:Enviar!` é o plano B: copia o código e abre a página de envio, para você colar. C++ vai como G++20, C como C11 e Python como PyPy 3.
 
@@ -267,7 +267,7 @@ nvim --headless -c 'lua vim.pack.update(nil, { target = "lockfile", force = true
 ss -ltnp | grep 27121
 ```
 
-**O `:Enviar` diz que o envio não apareceu no Codeforces.** Olhe a aba que o Firefox abriu: pode faltar o login, ter um captcha, ou o código ser igual a um já enviado (o site recusa). `:Enviar!` faz o envio à mão. Usuário errado: apague `~/.local/state/nvim/rice-codeforces` e o `:Enviar` pergunta de novo.
+**O `:Enviar` diz que o envio não apareceu no Codeforces.** Olhe a aba que o Firefox abriu: pode faltar o login, ter um captcha, ou o código ser igual a um já enviado (o site recusa). `:Enviar!` faz o envio à mão. Se o usuário salvo é de outra pessoa, troque com `:EnviarUsuario nome`.
 
 **O código passa no site e estoura o limite aqui.** O `Ctrl+R` em C++ usa o sanitizer, que é mais lento que o juiz. `:Limite 5` dá mais folga.
 
