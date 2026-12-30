@@ -10,7 +10,8 @@ pkgrel=1
 pkgdesc='LowLow: ambiente Hyprland com o app de controle lw (sistema, música, jogos, terminal, dispositivos)'
 arch=('any')
 url='https://github.com/Lucas-dev4/Lowlow'
-license=('MIT')
+# O gato (extras/goocat) é GPL; o resto é MIT.
+license=('MIT' 'GPL-3.0-or-later')
 # O mínimo do instalar.sh (python, git, lua, fish) e as obrigatórias do módulo SISTEMA.
 # quickshell: o noctalia-qs, que o manifesto lista como conflito, tem provides=quickshell e também serve.
 depends=(
@@ -35,6 +36,8 @@ optdepends=(
     'code: SISTEMA — o editor vscode do lw setup'
     'clang: SISTEMA — o clangd da extensão de C/C++ do editor vscode'
     'gcc: SISTEMA — compila os exemplos de C/C++ do editor vscode'
+    'gjs: SISTEMA — o gato da borda da tela'
+    'gtk4-layer-shell: SISTEMA — o gato da borda da tela'
     'wireplumber: MÚSICA (obrigatório) — o volume do sistema; SISTEMA — a checagem de áudio do doctor'
     'libpulse: MÚSICA (obrigatório) — aviso de volume e formato da saída; DISPOSITIVOS — saídas e microfones'
     'wl-clipboard: SISTEMA, IA — copiar cor, comando e código'

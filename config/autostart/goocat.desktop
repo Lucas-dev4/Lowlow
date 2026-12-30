@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Goocat
+Comment=O gato do Goo Shell na borda da tela (system.cat = "off" no config.toml do LW desliga)
+Exec=/usr/bin/python3 /home/lucas/lowlow/extras/goocat/goocat.py login
+OnlyShowIn=Hyprland;
+Terminal=false

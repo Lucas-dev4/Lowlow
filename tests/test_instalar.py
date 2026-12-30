@@ -21,11 +21,11 @@ PACOTES = {'lua': 'luac', 'fish': 'fish', 'git': 'git', 'python': 'python3'}
 
 
 def obrigatorias():
-    """{pacote: dependência} das obrigatórias de SISTEMA com o editor padrão (Neovim), lidas do manifesto."""
+    """{pacote: dependência} das obrigatórias de SISTEMA com a config padrão (Neovim, gato), lidas do manifesto."""
     manifesto = tomllib.loads((ROOT/'modules/system/module.toml').read_text())
-    editor = manifesto['config']['editor']['default']
+    padrao = {f'{chave}={c["default"]}' for chave, c in manifesto['config'].items()}
     return {d['package']: d for d in manifesto['dependency']
-            if not d.get('optional') and d.get('when', 'editor='+editor) == 'editor='+editor}
+            if not d.get('optional') and ('when' not in d or d['when'] in padrao)}
 # Tudo o que mexeria na sessão vira um falso que só anota a chamada.
 SESSAO = ['hyprctl', 'Hyprland', 'noctalia', 'systemctl', 'gsettings', 'dconf', 'xdg-mime', 'notify-send', 'pgrep']
 

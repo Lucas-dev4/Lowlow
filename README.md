@@ -168,6 +168,7 @@ Outras partes, fora do app:
 - [Tema que segue o wallpaper](extras/theme/README.md): como as cores são geradas e espalhadas.
 - [Seletor de wallpapers no terminal](extras/wallpapers/README.md): o comando `wallpapers`.
 - [Editor de atalhos no terminal](extras/supers/README.md): o comando `supers`.
+- [O gato](extras/goocat/README.md): o gatinho do [Goo Shell](https://github.com/exoxeph/goo-shell) que mora na borda da tela, dorme de noite e persegue o mouse. Abre no login; `goocat stop` fecha, e `cat = "off"` em `[system]` no `~/.config/lw/config.toml` desliga de vez.
 - [Terminal, Waybar e aparência](docs/terminal.md): Neovim, Fish, bat, fzf, fastfetch e a barra.
 
 O contrato que todo módulo segue está em [docs/modulos.md](docs/modulos.md), e o modelo dos READMEs em [docs/modelo-modulo.md](docs/modelo-modulo.md).
@@ -364,6 +365,6 @@ O que ficou pra 1.1 (SERVIDOR no lugar do ENVIAR, progresso dos agentes na IA…
 
 **Autor:** Lucas Cândido Pereira.
 
-Licença MIT — veja [LICENSE](LICENSE).
+Licença MIT — veja [LICENSE](LICENSE). A exceção é o gato, em [extras/goocat](extras/goocat/README.md), que é GPL-3.0-or-later como o projeto de onde veio.
 
-**Créditos:** [Hyprland](https://hypr.land), [Quickshell](https://quickshell.org), [Noctalia](https://github.com/noctalia-dev), [Matugen](https://github.com/InioX/matugen), [cliamp](https://github.com/bjarneo/cliamp) (MIT), [cava](https://github.com/karlstav/cava), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [radio-browser.info](https://www.radio-browser.info), [IGDB](https://www.igdb.com), [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), [Kitty](https://sw.kovidgoyal.net/kitty/), [Fish](https://fishshell.com), [Neovim](https://neovim.io) com vim.pack, pywal.nvim e which-key.nvim, [Yazi](https://yazi-rs.github.io), [Nemo](https://github.com/linuxmint/nemo), [Waybar](https://github.com/Alexays/Waybar), [Waypaper](https://github.com/anufrievroman/waypaper), [JetBrains Mono](https://www.jetbrains.com/lp/mono/) e o [CachyOS](https://cachyos.org).
+**Créditos:** [Hyprland](https://hypr.land), [Quickshell](https://quickshell.org), [Noctalia](https://github.com/noctalia-dev), [Matugen](https://github.com/InioX/matugen), [cliamp](https://github.com/bjarneo/cliamp) (MIT), [cava](https://github.com/karlstav/cava), [Goo Shell](https://github.com/exoxeph/goo-shell) de [exoxeph](https://github.com/exoxeph) (o gato, GPL-3.0), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [radio-browser.info](https://www.radio-browser.info), [IGDB](https://www.igdb.com), [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), [Kitty](https://sw.kovidgoyal.net/kitty/), [Fish](https://fishshell.com), [Neovim](https://neovim.io) com vim.pack, pywal.nvim e which-key.nvim, [Yazi](https://yazi-rs.github.io), [Nemo](https://github.com/linuxmint/nemo), [Waybar](https://github.com/Alexays/Waybar), [Waypaper](https://github.com/anufrievroman/waypaper), [JetBrains Mono](https://www.jetbrains.com/lp/mono/) e o [CachyOS](https://cachyos.org).
