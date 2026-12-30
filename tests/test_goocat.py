@@ -2,6 +2,7 @@
 # Testes do extras/goocat/goocat.py num HOME temporário; o gato de verdade (gjs, GTK) não abre.
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -76,6 +77,17 @@ class Goocat(unittest.TestCase):
         self.assertEqual(codigo, 1)
         self.assertIn('sudo pacman -S --needed gjs gtk4-layer-shell', erro)
         self.assertEqual(self.chamadas(), [])
+
+    def test_o_launcher_conhece_as_brincadeiras_do_gato(self):
+        texto = (GATO/'hypr.js').read_text()
+        nomes = set()
+        for bloco in ('GAMES', 'SHOWS'):
+            nomes |= set(re.findall(r'^    (\w+): ', texto.split(f'const {bloco} = {{')[1].split('\n};')[0], re.M))
+        self.assertEqual(len(nomes), 5)
+        self.assertEqual(self.rodar(*sorted(nomes))[0], 0)
+        self.assertEqual(self.rodar('nao-existe')[0], 2)
+        for nome in nomes:
+            self.assertIn(f'`{nome}`', (GATO/'README.md').read_text())
 
     def test_licenca_e_creditos_vao_junto(self):
         self.assertIn('GNU GENERAL PUBLIC LICENSE', (GATO/'LICENSE').read_text())
