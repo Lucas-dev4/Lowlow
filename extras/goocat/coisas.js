@@ -1,65 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// As coisas do gato: o novelo, a tigela, os corações e as notas de música. Só desenho e números, sem GTK.
+// As coisas do gato: os corações e as notas de música. Só desenho e números, sem GTK.
 // Unidades do gato: x para a direita, y para baixo, o chão no 0. O contorno segue as cores dele, para ler em fundo claro e escuro.
 const TAU = Math.PI * 2;
-const PINK = '#e06a86', LIGHT = '#f7a3b4';
-export const BALL = 8;          // raio do novelo
+const PINK = '#e06a86';
 
 const ink = (cr, color, alpha = 1) => cr.setSourceRGBA(...[1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255), alpha);
 const frac = v => v - Math.floor(v);
-
-/** O novelo no (0, 0), rodado de `angle`. */
-export function drawBall(cr, look, angle, alpha) {
-    cr.newPath();
-    cr.arc(0, 0, BALL, 0, TAU);
-    ink(cr, PINK, alpha);
-    cr.fillPreserve();
-    ink(cr, look.rim, alpha);
-    cr.setLineWidth(1.4);
-    cr.stroke();
-    cr.save();
-    cr.arc(0, 0, BALL - 0.7, 0, TAU);
-    cr.clip();
-    cr.rotate(angle);
-    ink(cr, LIGHT, alpha);
-    cr.setLineWidth(0.9);
-    for (const [turn, count] of [[0, 3], [TAU / 3, 2]]) {
-        cr.rotate(turn);
-        for (let i = 0; i < count; i++) {
-            cr.newPath();
-            cr.arc(0, BALL * 1.5, BALL * (0.9 + i * 0.35), 0, TAU);
-            cr.stroke();
-        }
-    }
-    cr.restore();
-}
-
-/** A tigela, com o meio da borda em `x`. */
-export function drawBowl(cr, look, x, alpha) {
-    const path = () => {
-        cr.newPath();
-        cr.moveTo(x - 11, -7);
-        cr.lineTo(x + 11, -7);
-        cr.lineTo(x + 8, 1);
-        cr.lineTo(x - 8, 1);
-        cr.closePath();
-    };
-    // a ração, um montinho por cima da borda
-    cr.save();
-    cr.translate(x, -7);
-    cr.scale(8.5, 3);
-    cr.newPath();
-    cr.arc(0, 0, 1, Math.PI, TAU);
-    cr.restore();
-    ink(cr, '#a8703c', alpha);
-    cr.fill();
-    path();
-    ink(cr, PINK, alpha);
-    cr.fillPreserve();
-    ink(cr, look.rim, alpha);
-    cr.setLineWidth(1.4);
-    cr.stroke();
-}
 
 /** Corações que sobem da cabeça; `t` de 0 a 1 é o carinho inteiro. */
 export function drawHearts(cr, look, t) {

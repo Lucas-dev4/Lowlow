@@ -83,7 +83,7 @@ class Goocat(unittest.TestCase):
         nomes = set()
         for bloco in ('GAMES', 'SHOWS'):
             nomes |= set(re.findall(r'^    (\w+): ', texto.split(f'const {bloco} = {{')[1].split('\n};')[0], re.M))
-        self.assertEqual(len(nomes), 7)
+        self.assertEqual(len(nomes), 5)
         self.assertEqual(self.rodar(*sorted(nomes))[0], 0)
         self.assertEqual(self.rodar('nao-existe')[0], 2)
         for nome in nomes:

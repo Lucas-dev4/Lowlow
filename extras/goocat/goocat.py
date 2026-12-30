@@ -6,7 +6,7 @@
   goocat snow     o branco
   goocat awake    sem hora de dormir
   goocat show     mostra todas as brincadeiras em seguida e volta à rotina; ou só as que você disser:
-                  goocat novelo · vagalume · corrida · chama · danca · comida · paozinho
+                  goocat vagalume · corrida · chama · danca · paozinho
   goocat stop     fecha
   goocat login    o que o autostart roda: respeita system.cat e não mexe num gato já aberto
 """
@@ -27,7 +27,7 @@ import settings  # noqa: E402
 LIB = Path('/usr/lib/libgtk4-layer-shell.so')
 RUNNING = r'gjs -m .*/goocat/hypr\.js'
 WORDS = {'snow', 'awake', 'stop', 'login', 'show',
-         'novelo', 'vagalume', 'corrida', 'chama', 'danca', 'comida', 'paozinho'}      # as do SHOWS, no hypr.js
+         'vagalume', 'corrida', 'chama', 'danca', 'paozinho'}      # as do SHOWS, no hypr.js
 
 
 def lock(wait):
